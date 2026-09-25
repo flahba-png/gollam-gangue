@@ -1,4 +1,4 @@
-import React, { useState, useMemo, lazy, Suspense } from "react";
+import React, { useState, useMemo, useEffect, lazy, Suspense } from "react";
 import { C, fmt } from "../theme";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
@@ -28,6 +28,23 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   const [categorie, setCategorie] = useState("toutes");
   const [marque, setMarque] = useState("toutes");
   const [creation, setCreation] = useState(false);
+  // Les photos ne sont pas chargées avec le catalogue (trop lourdes) : on va
+  // les chercher ici, une seule fois à l'ouverture de l'onglet Stock.
+  const [photos, setPhotos] = useState({}); // id produit -> data URL
+  useEffect(() => {
+    let annule = false;
+    if (!boutiqueId) { setPhotos({}); return; }
+    supabase.from("produits").select("id, photo").eq("boutique_id", boutiqueId).not("photo", "is", null)
+      .then(({ data, error }) => {
+        if (annule || error) return;
+        const map = {};
+        (data || []).forEach(p => { if (p.photo) map[p.id] = p.photo; });
+        setPhotos(map);
+      });
+    return () => { annule = true; };
+  }, [boutiqueId, produits.length]);
+
+  const photoDe = (p) => p.photo || photos[p.id] || "";
   const [nouveau, setNouveau] = useState({ nom: "", marque: "", categorie: "", prixAchat: "", prixVente: "", stock: "" });
 
   const creerProduit = async () => {
@@ -100,7 +117,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
     setEditData({ nom: p.nom, marque: p.marque || "", categorie: p.categorie || "", prixAchat: p.prix_achat, prixVente: p.prix_vente, stock: p.stock, seuil: p.seuil_alerte ?? 2, fournisseurId: p.fournisseur_id || "", codeBarre: p.code_barre || "", refOem: p.reference_oem || "", compat: p.compatibilite || "", frais: p.frais_unitaire || 0, carton: p.unites_par_carton || 1,
       prixDemiGros: p.prix_demi_gros || "", prixGros: p.prix_gros || "",
       seuilDemiGros: p.seuil_demi_gros ?? 3, seuilGros: p.seuil_gros ?? ((p.unites_par_carton || 0) > 1 ? p.unites_par_carton : ""),
-      photo: p.photo || "" });
+      photo: photoDe(p) });
   };
 
   const saveEdit = async () => {
@@ -136,6 +153,8 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
     }
     if (error) { setSauvegarde(false); onStatut && onStatut(msgErreur(error, "L'enregistrement")); return; }
     if (onAudit) await onAudit({ table: "produits", cibleId: editId, action: "modification", ancien, nouveau });
+    // La photo n'est pas dans `produits` : on tient notre liste locale à jour
+    setPhotos(m => ({ ...m, [editId]: editData.photo || undefined }));
     setEditId(null);
     setSauvegarde(false);
     onRefresh();
@@ -365,8 +384,8 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
               </div>
             ) : (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                {p.photo && (
-                  <img src={p.photo} alt="" style={{ width: 44, height: 44, borderRadius: 8, objectFit: "cover", border: `1px solid ${C.border}`, flexShrink: 0 }} />
+                {photoDe(p) && (
+                  <img src={photoDe(p)} alt={`Photo de ${p.nom}`} style={{ width: 44, height: 44, borderRadius: 8, objectFit: "cover", border: `1px solid ${C.border}`, flexShrink: 0 }} />
                 )}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: "bold", color: C.text, fontSize: 13 }}>
@@ -404,7 +423,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                     {p.stock || 0} u
                   </span>
                   {peutModifier && <div style={{ display: "flex", gap: 4 }}>
-                    <button onClick={() => p.photo ? partagerPubArticle(p, boutique, onStatut) : (onStatut && onStatut("📷 Ajoute d'abord une photo à l'article (✏️) pour créer sa pub."))}
+                    <button onClick={() => photoDe(p) ? partagerPubArticle({ ...p, photo: photoDe(p) }, boutique, onStatut) : (onStatut && onStatut("📷 Ajoute d'abord une photo à l'article (✏️) pour créer sa pub."))}
                       aria-label="Créer la pub" title="Créer le visuel publicitaire de cet article"
                       style={{ background: "#25D36618", color: "#25D366", border: "1px solid #25D36644", padding: "8px 12px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}>
                       📣

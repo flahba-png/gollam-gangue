@@ -40,6 +40,9 @@ import { msgErreur } from "./erreurs";
 import { synchroniserFilets, tailleFilet } from "./fallback";
 import { ecrireOperation } from "./operations";
 
+// Colonnes du catalogue chargées partout, SAUF `photo` (voir chargerProduitsSansPhoto)
+const COLS_PRODUIT = "id, boutique_id, nom, marque, categorie, prix_achat, prix_vente, prix_demi_gros, prix_gros, seuil_demi_gros, seuil_gros, stock, seuil_alerte, fournisseur_id, code_barre, reference_oem, compatibilite, frais_unitaire, unites_par_carton, created_at";
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [boutiques, setBoutiques] = useState([]);
@@ -318,6 +321,16 @@ export default function App() {
     setMonNom(m?.nom || session.user.email?.split("@")[0] || "Vendeur");
   }, [session, boutiqueActive, mesMembres]);
 
+  // Les photos produits sont lourdes (stockées en base). On ne les charge PAS
+  // avec le catalogue : elles ne servent que dans l'onglet Stock, qui va les
+  // chercher lui-même. Sinon chaque ouverture de l'app télécharge des Mo inutiles.
+  const chargerProduitsSansPhoto = async (ids) => {
+    const r = await supabase.from("produits").select(COLS_PRODUIT).in("boutique_id", ids).order("nom");
+    // Repli si une colonne récente (marque, tarifs gros…) n'existe pas encore en base
+    if (r.error) return await supabase.from("produits").select("*").in("boutique_id", ids).order("nom");
+    return r;
+  };
+
   const chargerDonnees = useCallback(async () => {
     if (!session) return;
 
@@ -339,7 +352,7 @@ export default function App() {
 
     try {
       const [{ data: prods }, { data: histo }, { data: creds }, { data: transf }] = await Promise.all([
-        supabase.from("produits").select("*").in("boutique_id", ids).order("nom"),
+        chargerProduitsSansPhoto(ids),
         supabase.from("historique").select("*").in("boutique_id", ids).order("created_at", { ascending: false }),
         supabase.from("credits").select("*").in("boutique_id", ids),
         supabase.from("transferts").select("*").eq("proprietaire_id", session.user.id).order("created_at", { ascending: false }),
