@@ -268,7 +268,8 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
         {/* LIENS LÉGAUX */}
         <div style={{ display: "flex", justifyContent: "center", gap: 14, marginBottom: 14, fontSize: 11 }}>
           <a href="/confidentialite.html" target="_blank" rel="noopener" style={{ color: C.muted }}>Confidentialité</a>
-          <a href="/cgu.html" target="_blank" rel="noopener" style={{ color: C.muted }}>Conditions d'utilisation</a>
+          <a href="/cgu.html" target="_blank" rel="noopener" style={{ color: C.muted }}>Conditions</a>
+          <a href="/remboursement.html" target="_blank" rel="noopener" style={{ color: C.muted }}>Remboursement</a>
         </div>
 
         {/* SUPPRESSION DE COMPTE */}
