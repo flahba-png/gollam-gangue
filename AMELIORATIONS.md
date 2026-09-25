@@ -49,6 +49,11 @@ Le menu de bureau suit désormais cette organisation. Les cases **manquantes** s
 
 - [ ] **Catalogue public en ligne** par boutique + QR code au comptoir, avec commande WhatsApp par article.
 - [ ] **Mobile Money par API** (Wave/Orange) — bloqué tant qu'il n'y a pas de compte marchand chez un agrégateur (CinetPay ou PayDunya).
+- [ ] **Assistant vocal (« Jarvis »)** — à faire seulement avec 5 clients payants et un peu de trésorerie. Le vrai angle n'est PAS « poser des questions sur les chiffres » (déjà visibles en un tap sur le tableau de bord), c'est :
+  - **l'illettrisme** : un commerçant qui parle mais lit mal. Marché que Sage n'atteindra jamais.
+  - **la saisie vocale** (« vends 2 pneus à Koffi à crédit »), mains occupées au comptoir.
+  - Techniquement : passer par **`recorder.js`** (WAV 16 kHz mono = format Whisper) + transcription dans une Edge Function Supabase. **Pas** `webkitSpeechRecognition` : ça n'existe pas sur iPhone.
+  - Pièges : exige le réseau (contredit l'argument hors-ligne), et coût variable par question alors que l'abonnement est fixe.
 - [ ] **Paie / CNPS** et **immobilisations** — uniquement si un client payant le demande.
 - [ ] **Suppression complète d'un compte** (Edge Function avec clé admin) — aujourd'hui les données sont effacées mais l'identifiant reste.
 
