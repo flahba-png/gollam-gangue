@@ -5,6 +5,7 @@ import { supabase } from "../supabase";
 import { ventesParProduit, stocksDormants, caMensuel, exporterAnalyseCSV, exporterAnalysePDF, exporterJournalComptable } from "../analytics";
 import { exporterSYSCOHADA } from "../compta";
 import { imprimerRapportMensuel, envoyerRapportWhatsApp } from "../rapport";
+import { imprimerDossierActivite } from "../dossier";
 
 const Row = ({ label, value, color, bold }) => (
   <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}>
@@ -31,7 +32,7 @@ const BarChart = ({ data, label }) => {
   );
 };
 
-export default function Stats({ kpi, historique, produits, credits = [], boutique, boutiqueActive, vueGlobale, onRefresh }) {
+export default function Stats({ kpi, historique, produits, credits = [], dettesFournisseurs = 0, boutique, boutiqueActive, vueGlobale, onRefresh }) {
   const [tauxEdit, setTauxEdit] = useState(String(boutiqueActive?.taux_tva ?? 0));
   const taux = parseFloat(boutiqueActive?.taux_tva) || 0;
 
@@ -129,6 +130,12 @@ export default function Stats({ kpi, historique, produits, credits = [], boutiqu
       <button onClick={() => exporterSYSCOHADA(historique, boutique, moisISO)}
         style={{ width: "100%", padding: "10px 0", marginBottom: 8, background: C.purple + "18", color: C.purple, border: `1px solid ${C.purple}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
         📚 Export SYSCOHADA du mois (journal + balance)
+      </button>
+
+      {/* DOSSIER D'ACTIVITÉ 12 MOIS : à présenter à une banque / microfinance */}
+      <button onClick={() => imprimerDossierActivite(historique, credits, produits, boutique, dettesFournisseurs)}
+        style={{ width: "100%", padding: "12px 0", marginBottom: 8, background: C.green, color: C.bg, border: "none", borderRadius: 8, fontSize: 13, fontWeight: "bold", cursor: "pointer" }}>
+        🏦 Dossier d'activité 12 mois (banque / microfinance)
       </button>
 
       {/* RAPPORT MENSUEL DU PATRON : PDF une page + envoi WhatsApp */}

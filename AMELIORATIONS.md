@@ -54,6 +54,11 @@ Le menu de bureau suit désormais cette organisation. Les cases **manquantes** s
   - **la saisie vocale** (« vends 2 pneus à Koffi à crédit »), mains occupées au comptoir.
   - Techniquement : passer par **`recorder.js`** (WAV 16 kHz mono = format Whisper) + transcription dans une Edge Function Supabase. **Pas** `webkitSpeechRecognition` : ça n'existe pas sur iPhone.
   - Pièges : exige le réseau (contredit l'argument hors-ligne), et coût variable par question alors que l'abonnement est fixe.
+- [ ] **« Gollam Score » / passeport financier** — vision long terme, le diagnostic est juste : l'accès au crédit est le vrai problème des boutiques, les microfinances (Advans, Baobab, COFINA) exigent des états que personne n'a. **Mais dans cet ordre, pas l'inverse** :
+  1. ✅ *Fait* : dossier d'activité 12 mois (honnête sur sa nature, non certifié).
+  2. **Mobile Money par API** → les transactions deviennent **vérifiées par un tiers**. C'est seulement là que la donnée vaut quelque chose pour un prêteur.
+  3. Score 0-100 et partenariat microfinance : exige une structure juridique, de l'antériorité, et de vérifier le cadre BCEAO (les Bureaux d'Information sur le Crédit sont réglementés). C'est une autre entreprise, pas une fonctionnalité.
+  - ⚠️ Piège à ne jamais oublier : la donnée saisie par le commerçant est **auto-déclarée**. Un PDF de chiffres qu'il a tapés lui-même ne prouve rien. Ne jamais le vendre comme une preuve de solvabilité.
 - [ ] **Paie / CNPS** et **immobilisations** — uniquement si un client payant le demande.
 - [ ] **Suppression complète d'un compte** (Edge Function avec clé admin) — aujourd'hui les données sont effacées mais l'identifiant reste.
 
