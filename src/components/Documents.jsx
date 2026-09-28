@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { C, fmt, today } from "../theme";
+import { C, fmt, today , styleCarte} from "../theme";
 import { supabase } from "../supabase";
 import { imprimerDocument, envoyerDocumentWhatsApp, envoyerDocumentSMS, LIBELLE_DOC } from "../documents";
 import { t } from "../i18n";
@@ -178,7 +178,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
           ➕ Nouveau {LIBELLE_DOC[type].toLowerCase()}
         </button>
       ) : (
-        <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+        <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
           <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>NOUVEAU {LIBELLE_DOC[type]}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
             <input list="doc-clients" value={client}
@@ -240,7 +240,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
       )}
 
       {/* LISTE */}
-      <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>{LIBELLE_DOC[type]}S ({docsFiltres.length})</div>
         {docsFiltres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun document. Crée le premier ci-dessus.</div>}
         {docsFiltres.map(d => (

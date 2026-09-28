@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { C } from "../theme";
+import { C , styleCarte} from "../theme";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 
@@ -66,7 +66,7 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 16, overflowY: "auto" }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.border}`, padding: 16, width: "100%", maxWidth: 540, marginTop: 24 }}>
+      <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 16, width: "100%", maxWidth: 540, marginTop: 24 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}>👁️ Surveillance — {boutiqueActive?.nom || ""}</div>
           <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 18, cursor: "pointer" }}>✕</button>

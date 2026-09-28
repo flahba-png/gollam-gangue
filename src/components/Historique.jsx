@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { C, fmt } from "../theme";
+import { C, fmt , styleCarte} from "../theme";
 import { supabase } from "../supabase";
 
 const exporterCSV = (historique) => {
@@ -54,7 +54,7 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>FILTRES</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input type="date" value={filtreDate} onChange={e => setFiltreDate(e.target.value)}
@@ -92,7 +92,7 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
         ))}
       </div>
 
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}>FLUX ({histoFiltre.length})</div>
           <button onClick={() => exporterCSV(histoFiltre)}

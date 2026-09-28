@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { C, fmt, MODES_PAIEMENT, appeler, envoyerWhatsApp } from "../theme";
+import { C, fmt, MODES_PAIEMENT, appeler, envoyerWhatsApp , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { CATEGORIES_PERMS, PERMS_VENDEUR, PERMS_GERANT } from "../permissions";
@@ -77,7 +77,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
   return (
     <div style={{ padding: "0 12px 12px" }}>
       {/* AJOUTER UN EMPLOYÉ */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>➕ {t("ajouter_employe").toUpperCase()}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <input value={nom} onChange={e => setNom(e.target.value)} placeholder="Nom de l'employé" style={inp} />
@@ -128,7 +128,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
       </div>
 
       {/* LISTE DES EMPLOYÉS */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🧑‍🤝‍🧑 ÉQUIPE ({membres.length})</div>
         {membres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun employé sur cette boutique.</div>}
         {membres.map(m => (
@@ -161,7 +161,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
       </div>
 
       {/* CAISSE PAR VENDEUR */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>💰 {t("caisse_par_vendeur").toUpperCase()}</div>
         {caisseParVendeur.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune vente enregistrée.</div>}
         {caisseParVendeur.map(v => (

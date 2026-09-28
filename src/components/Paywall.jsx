@@ -1,5 +1,5 @@
 import React from "react";
-import { C, fmt, envoyerWhatsApp } from "../theme";
+import { C, fmt, envoyerWhatsApp , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { ADMIN_WHATSAPP, PAIEMENT_INFOS, PRIX_ABONNEMENT, PRIX_ABONNEMENT_ANNUEL } from "../config";
 
@@ -88,7 +88,7 @@ export default function Paywall({ abonnement, nomBoutique, email, stats, onDecon
           </div>
         </div>
 
-        <div style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.border}`, padding: 16, marginBottom: 14 }}>
+        <div style={{ ...styleCarte(), padding: 16, marginBottom: 14 }}>
           <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 8 }}>💳 PAYER PAR MOBILE MONEY</div>
           <div style={{ fontSize: 13, color: C.text, lineHeight: 1.8 }}>
             🌊 Wave : <b>{PAIEMENT_INFOS.wave}</b><br />

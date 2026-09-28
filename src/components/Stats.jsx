@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { C, fmt, todayISO } from "../theme";
+import { C, fmt, todayISO , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { ventesParProduit, stocksDormants, caMensuel, exporterAnalyseCSV, exporterAnalysePDF, exporterJournalComptable } from "../analytics";
@@ -151,7 +151,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
       </div>
 
       {/* CA MENSUEL */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <BarChart data={mois} label="CHIFFRE D'AFFAIRES — 6 DERNIERS MOIS" />
       </div>
 
@@ -169,7 +169,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
       )}
 
       {/* PALMARÈS PAR BÉNÉFICE RÉEL */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🏆 {t("palmares").toUpperCase()}</div>
         {palmares.slice(0, 8).map((p, i) => (
           <div key={p.nom} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}` }}>
@@ -212,7 +212,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
       </div>
 
       {/* TVA / FISCALITÉ */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginTop: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginTop: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>💶 TVA & FISCALITÉ</div>
         {!vueGlobale && (
           <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 12 }}>

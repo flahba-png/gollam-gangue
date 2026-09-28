@@ -1,9 +1,8 @@
 import React, { useState } from "react";
 import { supabase } from "../supabase";
-import { C } from "../theme";
+import { C, styleCarte, themeActuel } from "../theme";
 import { t } from "../i18n";
 import { msgErreur } from "../erreurs";
-import { themeActuel } from "../theme";
 
 export default function Auth() {
   const [mode, setMode] = useState("login"); // login | register | reset
@@ -82,7 +81,7 @@ export default function Auth() {
         </div>
 
         {/* FORMULAIRE */}
-        <div style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.border}`, padding: 24 }}>
+        <div style={{ ...styleCarte(), padding: 24 }}>
           <div style={{ display: "flex", marginBottom: 20, background: C.surface2, borderRadius: 8, padding: 4 }}>
             {["login", "register"].map(m => (
               <button key={m} onClick={() => { setMode(m); setMessage(""); }}

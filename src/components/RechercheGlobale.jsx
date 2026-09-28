@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
-import { C, fmt } from "../theme";
+import { C, fmt , styleCarte} from "../theme";
 
 // Recherche globale : produits, clients (crédits), mouvements/factures (historique).
 // Un clic sur un résultat amène vers l'onglet concerné.
@@ -60,7 +60,7 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 16 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.border}`, padding: 16, width: "100%", maxWidth: 480, marginTop: 24, maxHeight: "85vh", display: "flex", flexDirection: "column" }}>
+      <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 16, width: "100%", maxWidth: 480, marginTop: 24, maxHeight: "85vh", display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 14 }}>
           <input ref={inputRef} value={q} onChange={e => setQ(e.target.value)}
             placeholder="🔍 Produit, client, facture..."

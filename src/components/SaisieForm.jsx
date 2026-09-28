@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { C, fmt, MODES_PAIEMENT } from "../theme";
+import { C, fmt, MODES_PAIEMENT , styleCarte} from "../theme";
 import { t } from "../i18n";
 import Scanner from "./Scanner";
 import ProduitSelect from "./ProduitSelect";
@@ -160,7 +160,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
       ];
 
   return (
-    <form onSubmit={submit} style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.border}`, padding: 14 }}>
+    <form onSubmit={submit} style={{ ...styleCarte(), padding: 14 }}>
       {scanOuvert && <Scanner onScan={onScan} onClose={() => setScanOuvert(false)} />}
 
       {/* TYPE */}

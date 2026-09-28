@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { C, fmt, heure, todayISO } from "../theme";
+import { C, fmt, heure, todayISO , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 
@@ -52,7 +52,7 @@ export default function Inventaire({ produits, boutiqueActive, monNom, onRefresh
           style={{ width: "100%", padding: "10px 14px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13, boxSizing: "border-box" }} />
       </div>
 
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>📋 {t("inventaire_physique").toUpperCase()}</div>
         {filtres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun produit.</div>}
         {filtres.map(p => {

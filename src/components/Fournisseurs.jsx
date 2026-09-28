@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { C, today, envoyerWhatsApp, appeler } from "../theme";
+import { C, today, envoyerWhatsApp, appeler , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 
@@ -130,7 +130,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
       )}
 
       {/* RÉASSORT SUGGÉRÉ */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🔔 {t("reassort_suggere").toUpperCase()}</div>
         {cles.length === 0 ? (
           <div style={{ color: C.green, fontSize: 12, fontStyle: "italic" }}>👍 Aucun produit sous le seuil. Stock OK.</div>
@@ -171,7 +171,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
       </div>
 
       {/* GESTION FOURNISSEURS */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🚚 MES FOURNISSEURS ({fournisseurs.length})</div>
         <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
           <input value={nom} onChange={e => setNom(e.target.value)} placeholder="Nom"

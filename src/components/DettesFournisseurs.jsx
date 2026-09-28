@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { C, fmt, today, todayISO, envoyerWhatsApp, appeler } from "../theme";
+import { C, fmt, today, todayISO, envoyerWhatsApp, appeler , styleCarte} from "../theme";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 import { estIndisponible } from "../fallback";
@@ -124,7 +124,7 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
       )}
 
       {/* LISTE DES DETTES */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>💸 DETTES EN COURS ({dettes.length})</div>
         {dettes.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune dette fournisseur. 👍</div>}
         {dettes.map(d => {

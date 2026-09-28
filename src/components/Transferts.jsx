@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { C, today, heure, todayISO } from "../theme";
+import { C, today, heure, todayISO , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 
@@ -106,7 +106,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
   return (
     <div style={{ padding: "0 12px 12px" }}>
       {autresLieux.length === 0 ? (
-        <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
+        <div style={{ ...styleCarte(), padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
           Tu n'as qu'un seul lieu. Crée une 2ᵉ boutique ou un entrepôt (menu en haut) pour transférer du stock.
         </div>
       ) : (
@@ -137,7 +137,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
           )}
 
           {/* NOUVEAU TRANSFERT */}
-          <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+          <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
             <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🔄 {t("envoyer_transfert").toUpperCase()}</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <select value={produitId} onChange={e => setProduitId(e.target.value)} style={selStyle}>
@@ -164,7 +164,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
           </div>
 
           {/* HISTORIQUE DES ENVOIS */}
-          <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
+          <div style={{ ...styleCarte(), padding: 14 }}>
             <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>📤 {t("mes_envois").toUpperCase()}</div>
             {envoyes.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun transfert envoyé.</div>}
             {envoyes.map(t => (

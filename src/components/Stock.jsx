@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, lazy, Suspense } from "react";
-import { C, fmt } from "../theme";
+import { C, fmt , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import Scanner from "./Scanner";
@@ -274,7 +274,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
         </div>
       )}
 
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}>📦 CATALOGUE ({produitsFiltres.length} articles)</div>
           <div style={{ color: C.muted, fontSize: 10 }}>

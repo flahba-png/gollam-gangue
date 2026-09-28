@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { C, fmt, todayISO, MODES_PAIEMENT, repartitionPaiement } from "../theme";
+import { C, fmt, todayISO, MODES_PAIEMENT, repartitionPaiement , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 
@@ -86,7 +86,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
   return (
     <div style={{ padding: "0 12px 12px" }}>
       {/* FILTRES */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 8 }}>
           <input type="date" value={dateF} onChange={e => setDateF(e.target.value)}
             style={{ flex: 1, padding: "8px 10px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12 }} />
@@ -101,7 +101,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
       </div>
 
       {/* TOTAUX PAR MODE */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
           <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}>💰 {t("encaissements_jour").toUpperCase()}</div>
           <div style={{ color: C.text, fontWeight: "bold", fontSize: 12 }}>{fmt(totalGlobal)}</div>
@@ -127,7 +127,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
       </div>
 
       {/* COMPTAGE ESPÈCES */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🧮 {t("comptage_especes").toUpperCase()}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <Ligne label={t("fond_caisse")} >
@@ -163,7 +163,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
       </div>
 
       {/* HISTORIQUE DES CLÔTURES */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>📋 {t("clotures_recentes").toUpperCase()}</div>
         {passees.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune clôture enregistrée.</div>}
         {passees.map(c => (

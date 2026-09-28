@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { C, fmt } from "../theme";
+import { C, fmt , styleCarte} from "../theme";
 import { supabase } from "../supabase";
 
 // Journal des actions sensibles (lecture réservée au propriétaire via RLS).
@@ -32,7 +32,7 @@ export default function Journal({ boutiqueId }) {
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 12, marginBottom: 12 }}>
+      <div style={{ ...styleCarte(), padding: 12, marginBottom: 12 }}>
         <div style={{ color: C.text, fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>🕵️ Journal des actions sensibles</div>
         <div style={{ color: C.muted, fontSize: 11 }}>Trace des suppressions, modifications et retours. Visible par toi seul (patron).</div>
       </div>
@@ -47,7 +47,7 @@ export default function Journal({ boutiqueId }) {
         ))}
       </div>
 
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         {chargement && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Chargement…</div>}
         {!chargement && filtres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune action enregistrée. (Lance bien les migrations SQL si la liste reste vide.)</div>}
         {filtres.map((it, i) => (

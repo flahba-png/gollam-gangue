@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { C, fmt, today, todayISO } from "../theme";
+import { C, fmt, today, todayISO , styleCarte} from "../theme";
 import { supabase } from "../supabase";
 import ProduitSelect from "./ProduitSelect";
 import { msgErreur } from "../erreurs";
@@ -112,7 +112,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
   return (
     <div style={{ padding: "0 12px 12px" }}>
       {/* FILTRES */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 12, marginBottom: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div style={{ ...styleCarte(), padding: 12, marginBottom: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
         <input type="date" value={dDebut} onChange={e => setDDebut(e.target.value)} style={inp} />
         <input type="date" value={dFin} onChange={e => setDFin(e.target.value)} style={inp} />
         <select value={fFiltre} onChange={e => setFFiltre(e.target.value)} style={{ ...inp, flex: 1 }}>
@@ -165,7 +165,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
       )}
 
       {/* LISTE */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>📋 BONS DE COMMANDE ({filtres.length})</div>
         {filtres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun bon de commande sur la période.</div>}
         {filtres.map(b => (

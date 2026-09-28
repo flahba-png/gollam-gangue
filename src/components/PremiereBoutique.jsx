@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { C } from "../theme";
+import { C , styleCarte} from "../theme";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 
@@ -33,7 +33,7 @@ export default function PremiereBoutique({ email, proprietaireId, onCreated, onL
           </div>
         </div>
 
-        <div style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.border}`, padding: 20 }}>
+        <div style={{ ...styleCarte(), padding: 20 }}>
           <label style={{ display: "block", fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 4 }}>NOM DE LA BOUTIQUE *</label>
           <input value={nom} onChange={e => setNom(e.target.value)} placeholder="Ex : GANGUE.SERVICES" autoFocus
             style={champ} />
@@ -49,7 +49,7 @@ export default function PremiereBoutique({ email, proprietaireId, onCreated, onL
         </div>
 
         {/* Cas de l'employé pas encore rattaché */}
-        <div style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.border}`, padding: 14, marginTop: 12 }}>
+        <div style={{ ...styleCarte(), padding: 14, marginTop: 12 }}>
           <div style={{ fontSize: 12, color: C.text, fontWeight: "bold", marginBottom: 4 }}>🧑‍🤝‍🧑 Tu es employé ?</div>
           <div style={{ fontSize: 12, color: C.muted }}>
             Demande à ton patron de t'ajouter dans <b style={{ color: C.text }}>Équipe</b> avec ton email :

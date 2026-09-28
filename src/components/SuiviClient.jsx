@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
-import { C, fmt, appeler, heure, todayISO, envoyerWhatsApp } from "../theme";
+import { C, fmt, appeler, heure, todayISO, envoyerWhatsApp , styleCarte} from "../theme";
 import { supabase } from "../supabase";
 import { relancerWhatsApp } from "../relance";
 import { msgErreur } from "../erreurs";
@@ -388,7 +388,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
           </div>
         )}
 
-        <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${C.border}`, overflow: "hidden" }}>
+        <div style={{ ...styleCarte(), overflow: "hidden" }}>
           {filtres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic", padding: 16, textAlign: "center" }}>Aucun client. Ajoute-en un avec ＋, ou ils apparaissent dès une vente nominative / un crédit.</div>}
           {filtres.map((c, i) => (
             <div key={i} onClick={() => setClientSel(c)}

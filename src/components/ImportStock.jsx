@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from "react";
 import * as XLSX from "xlsx";
-import { C, fmt } from "../theme";
+import { C, fmt , styleCarte} from "../theme";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 import { estIndisponible } from "../fallback";
@@ -180,7 +180,7 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", padding: 16 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.border}`, padding: 18, width: "100%", maxWidth: 560, margin: "auto" }}>
+      <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 18, width: "100%", maxWidth: 560, margin: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}>📥 Importer le stock (Excel / CSV)</div>
           <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 18, cursor: "pointer" }}>✕</button>

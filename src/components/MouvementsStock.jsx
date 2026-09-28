@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { C, fmt, heure, todayISO } from "../theme";
+import { C, fmt, heure, todayISO , styleCarte} from "../theme";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 import { ecrireOperation } from "../operations";
@@ -193,7 +193,7 @@ export default function MouvementsStock({ mode = "sortie", produits, historique 
       </div>
 
       {/* LES 30 DERNIERS MOUVEMENTS, JUSTE EN DESSOUS */}
-      <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>
           {estSortie ? "📤 30 DERNIÈRES SORTIES" : "📥 30 DERNIÈRES ENTRÉES"} ({derniers.length})
         </div>

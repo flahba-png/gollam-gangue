@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { C, todayISO, envoyerWhatsApp } from "../theme";
+import { C, todayISO, envoyerWhatsApp , styleCarte} from "../theme";
 import { partagerAffiche } from "../affiche";
 import { supabase } from "../supabase";
 import ProduitSelect from "./ProduitSelect";
@@ -116,7 +116,7 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
         </div>
       )}
 
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🎉 PROMOTIONS ({promos.length})</div>
         {promos.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune promotion.</div>}
         {promos.map(p => (

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { C } from "../theme";
+import { C , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { demarrerEnregistrement, arreterEnregistrement } from "../recorder";
@@ -126,7 +126,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
         ))}
       </div>
 
-      <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${C.border}`, padding: 12, flex: 1, overflowY: "auto", marginBottom: 10 }}>
+      <div style={{ ...styleCarte(), padding: 12, flex: 1, overflowY: "auto", marginBottom: 10 }}>
         <div style={{ color: C.muted, fontSize: 11, fontWeight: "bold", textAlign: "center", marginBottom: 10 }}>
           {nomCanal}{canal === "groupe" ? ` · ${boutiqueActive?.nom}` : ""}
         </div>

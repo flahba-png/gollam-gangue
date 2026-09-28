@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { C, fmt, appeler, envoyerWhatsApp } from "../theme";
+import { C, fmt, appeler, envoyerWhatsApp , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { PRIX_ABONNEMENT } from "../config";
@@ -79,7 +79,7 @@ export default function Admin({ onStatut }) {
         ))}
       </div>
 
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
+      <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🧾 {t("abonnements").toUpperCase()} ({filtres.length})</div>
         {filtres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun client.</div>}
         {filtres.map(a => {
