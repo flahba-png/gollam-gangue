@@ -3,6 +3,7 @@ import { supabase } from "../supabase";
 import { C } from "../theme";
 import { t } from "../i18n";
 import { msgErreur } from "../erreurs";
+import { themeActuel } from "../theme";
 
 export default function Auth() {
   const [mode, setMode] = useState("login"); // login | register | reset
@@ -15,6 +16,7 @@ export default function Auth() {
   const [ville, setVille] = useState("");
   const [chargement, setChargement] = useState(false);
   const [message, setMessage] = useState("");
+  const theme = themeActuel();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -75,7 +77,7 @@ export default function Auth() {
       <div style={{ width: "100%", maxWidth: 400 }}>
         {/* LOGO */}
         <div style={{ textAlign: "center", marginBottom: 32 }}>
-          <img src="/logo-gollam-dark.png" alt="Gollam" style={{ height: 72, marginBottom: 8, objectFit: "contain" }} />
+          <img src={theme === "sombre" ? "/logo-gollam-dark.png" : "/logo-gollam.png"} alt="Gollam" style={{ height: 72, marginBottom: 8, objectFit: "contain" }} />
           <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>Gestion commerciale · Côte d'Ivoire</div>
         </div>
 

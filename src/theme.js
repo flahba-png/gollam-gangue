@@ -1,26 +1,48 @@
-// Deux palettes : sombre (par défaut) et claire
-const SOMBRE = {
-  bg: "#0C1016", surface: "#161C24", surface2: "#1F2730", border: "#2A3441",
-  green: "#1FD08A", red: "#FB6F6F", yellow: "#F5C451", blue: "#4FB5FF",
-  text: "#EAF0F6", muted: "#8A97A6", purple: "#A78BFA",
-};
+// ==========================================
+// IDENTITÉ VISUELLE — tout est centralisé ici
+// ==========================================
+
+// Thème clair (identité principale) : vert profond, fond très clair, cartes blanches
 const CLAIR = {
-  bg: "#F2F5F8", surface: "#FFFFFF", surface2: "#EDF1F5", border: "#D7DEE6",
-  green: "#0E9E6E", red: "#DC4F4A", yellow: "#B8860B", blue: "#2B7FD6",
-  text: "#16202B", muted: "#5E6B78", purple: "#7C5CE0",
+  bg: "#F5F7F6", surface: "#FFFFFF", surface2: "#E6F4EC", border: "#E8EBE9",
+  green: "#0B5D3B",          // vert principal (marque, actions)
+  vertClair: "#E6F4EC",      // pastilles, éléments actifs
+  positif: "#1E8A5A", red: "#D93838", yellow: "#E0A100", blue: "#0B5D3B",
+  text: "#1A1A1A", muted: "#8A8F8C", purple: "#0B5D3B",
 };
+// Thème sombre (toujours disponible via Mon compte)
+const SOMBRE = {
+  bg: "#0E1512", surface: "#17201C", surface2: "#1E2A24", border: "#27332C",
+  green: "#3FBF85",
+  vertClair: "#1B3A2B",
+  positif: "#3FBF85", red: "#FB6F6F", yellow: "#F5C451", blue: "#3FBF85",
+  text: "#EAF0ED", muted: "#8A9691", purple: "#3FBF85",
+};
+
+// Dégradé des en-têtes
+export const DEGRADE = "linear-gradient(135deg, #0B5D3B 0%, #1E8A5A 100%)";
+
+// Arrondis, ombres et espacements — une seule échelle pour toute l'app
+export const R = { carte: 16, bouton: 12, pastille: 999, champ: 12 };
+export const OMBRE = {
+  douce: "0 4px 12px rgba(0,0,0,0.06)",
+  carte: "0 4px 12px rgba(0,0,0,0.06)",
+  haut: "0 -4px 12px rgba(0,0,0,0.06)",
+  header: "0 4px 16px rgba(11,93,59,0.18)",
+};
+export const ESP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
 
 export const PALETTES = { sombre: SOMBRE, clair: CLAIR };
 export const themeActuel = () => {
-  try { return localStorage.getItem("gangue_theme") === "clair" ? "clair" : "sombre"; } catch { return "sombre"; }
+  try { return localStorage.getItem("gangue_theme") === "sombre" ? "sombre" : "clair"; } catch { return "clair"; }
 };
 
 // C est un objet vivant : on mute ses valeurs au changement de thème.
 // Les styles inline (recalculés à chaque rendu) reflètent alors le thème courant.
-export const C = { ...SOMBRE };
+export const C = { ...CLAIR };
 
 export const appliquerTheme = (nom) => {
-  Object.assign(C, PALETTES[nom] || SOMBRE);
+  Object.assign(C, PALETTES[nom] || CLAIR);
   try { localStorage.setItem("gangue_theme", nom); } catch { /* ignore */ }
   if (typeof document !== "undefined") {
     document.documentElement.setAttribute("data-theme", nom);

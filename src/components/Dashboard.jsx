@@ -1,32 +1,36 @@
 import React, { useState, useMemo } from "react";
-import { C, fmt, MODES_PAIEMENT, todayISO, ageEnJours, SEUIL_RETARD, repartitionPaiement } from "../theme";
+import { C, fmt, MODES_PAIEMENT, todayISO, ageEnJours, SEUIL_RETARD, repartitionPaiement, R, OMBRE } from "../theme";
 import { t } from "../i18n";
+import { Icone, Pastille } from "../icones";
+
+// Carte blanche : sans bordure, ombre douce, coins arrondis — style unique de l'app
+const carte = { background: C.surface, borderRadius: R.carte, boxShadow: OMBRE.carte, border: "none" };
 
 const StatCard = ({ label, value, color, sub }) => (
-  <div style={{ background: C.surface, padding: 14, borderRadius: 8, border: `1px solid ${C.border}` }}>
-    <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", letterSpacing: 1 }}>{label}</div>
-    <div style={{ fontSize: 20, fontWeight: "bold", color, marginTop: 4 }}>{fmt(value)}</div>
-    {sub && <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>{sub}</div>}
+  <div style={{ ...carte, padding: 16 }}>
+    <div style={{ fontSize: 12, color: C.muted, fontWeight: 400 }}>{label}</div>
+    <div style={{ fontSize: 22, fontWeight: 700, color, marginTop: 6, letterSpacing: -0.3 }}>{fmt(value)}</div>
+    {sub && <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{sub}</div>}
   </div>
 );
 
 const BarChart = ({ data, label }) => {
   const max = Math.max(...data.map(d => d.value), 1);
   return (
-    <div style={{ padding: "12px 0" }}>
-      <div style={{ fontSize: 11, color: C.muted, marginBottom: 8, fontWeight: "bold" }}>{label}</div>
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 4, height: 80 }}>
+    <div style={{ padding: "4px 0" }}>
+      <div style={{ fontSize: 12, color: C.muted, marginBottom: 12 }}>{label}</div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 88 }}>
         {data.map((d, i) => (
-          <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+          <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
             <div style={{ fontSize: 9, color: C.muted }}>{d.value > 0 ? fmt(d.value) : ""}</div>
             <div style={{
               width: "100%",
               height: `${Math.max((d.value / max) * 60, d.value > 0 ? 4 : 0)}px`,
               background: d.color || C.green,
-              borderRadius: "3px 3px 0 0",
+              borderRadius: 8,
               transition: "height 0.3s"
             }} />
-            <div style={{ fontSize: 9, color: C.muted, textAlign: "center" }}>{d.label}</div>
+            <div style={{ fontSize: 10, color: C.muted, textAlign: "center" }}>{d.label}</div>
           </div>
         ))}
       </div>
@@ -92,35 +96,39 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
     <div style={{ padding: "0 12px 12px" }}>
       {/* SÉLECTEUR DE DATE (discret) */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
-        <div style={{ fontSize: 12, color: C.muted, fontWeight: "bold" }}>
-          📅 {estAujourdhui ? "Aujourd'hui" : new Date(dateSel + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.text, fontWeight: 600 }}>
+          <Pastille nom="date" ton="vert" diametre={30} taille={16} />
+          {estAujourdhui ? "Aujourd'hui" : new Date(dateSel + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {!estAujourdhui && (
             <button onClick={() => setDateSel(todayISO())}
-              style={{ background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 6, padding: "5px 9px", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}>
+              style={{ background: C.vertClair, color: C.green, border: "none", borderRadius: R.bouton, padding: "7px 11px", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
               Aujourd'hui
             </button>
           )}
           <input type="date" value={dateSel} max={todayISO()} onChange={e => setDateSel(e.target.value || todayISO())}
-            style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, padding: "5px 8px" }} />
+            style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: R.bouton, color: C.text, fontSize: 12, padding: "7px 9px" }} />
         </div>
       </div>
 
       {/* SURVEILLANCE : direct caméra boutique (patron/gérant) */}
       {onSurveillance && (cameras.length > 0 || peutGererCameras) && (
         <button onClick={onSurveillance}
-          style={{ width: "100%", padding: 11, marginBottom: 12, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 10, fontWeight: "bold", fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-          👁️ Voir le direct boutique {cameras.length > 0 ? `(${cameras.length} caméra${cameras.length > 1 ? "s" : ""})` : "— configurer"}
+          style={{ width: "100%", padding: 13, marginBottom: 12, background: C.vertClair, color: C.green, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <Icone nom="journal" taille={18} /> Voir le direct boutique {cameras.length > 0 ? `(${cameras.length} caméra${cameras.length > 1 ? "s" : ""})` : "— configurer"}
         </button>
       )}
 
       {/* ALERTE RELANCES : créances en retard */}
       {estPatron && creancesEnRetard.length > 0 && (
-        <div onClick={onVoirCredits} style={{ background: C.red + "14", borderRadius: 10, border: `1px solid ${C.red}55`, padding: 12, marginBottom: 12, cursor: onVoirCredits ? "pointer" : "default", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ fontSize: 13, color: C.text }}>
-            ⏰ <b>{creancesEnRetard.length} client(s)</b> te doivent de l'argent depuis +{SEUIL_RETARD}j
-            <div style={{ fontSize: 11, color: C.red, fontWeight: "bold", marginTop: 2 }}>{fmt(creancesEnRetard.reduce((s, c) => s + (c.reste_a_payer || 0), 0))} à récupérer</div>
+        <div onClick={onVoirCredits} style={{ background: C.red + "12", borderRadius: R.carte, border: "none", boxShadow: OMBRE.douce, padding: 14, marginBottom: 12, cursor: onVoirCredits ? "pointer" : "default", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <Pastille nom="heure" ton="rouge" />
+            <div style={{ fontSize: 13, color: C.text }}>
+              <b>{creancesEnRetard.length} client(s)</b> te doivent de l'argent depuis +{SEUIL_RETARD}j
+              <div style={{ fontSize: 11, color: C.red, fontWeight: 600, marginTop: 2 }}>{fmt(creancesEnRetard.reduce((s, c) => s + (c.reste_a_payer || 0), 0))} à récupérer</div>
+            </div>
           </div>
           <span style={{ color: C.red, fontSize: 18 }}>›</span>
         </div>
@@ -152,22 +160,28 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
 
       {/* TRÉSORERIE NETTE : ce qu'on me doit − ce que je dois */}
       {estPatron && (kpi.dettes > 0 || dettesFournisseurs > 0) && (
-        <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 12, marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div>
-            <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", letterSpacing: 0.5 }}>⚖️ POSITION NETTE</div>
-            <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>créances {fmt(kpi.dettes)} − dettes {fmt(dettesFournisseurs)}</div>
+        <div style={{ ...carte, padding: 16, marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <Pastille nom="balance" ton="vert" />
+            <div>
+              <div style={{ fontSize: 12, color: C.text, fontWeight: 600 }}>Position nette</div>
+              <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>créances {fmt(kpi.dettes)} − dettes {fmt(dettesFournisseurs)}</div>
+            </div>
           </div>
-          <div style={{ fontSize: 18, fontWeight: "bold", color: (kpi.dettes - dettesFournisseurs) >= 0 ? C.green : C.red }}>
+          <div style={{ fontSize: 19, fontWeight: 700, color: (kpi.dettes - dettesFournisseurs) >= 0 ? C.positif : C.red }}>
             {fmt(kpi.dettes - dettesFournisseurs)}
           </div>
         </div>
       )}
 
       {/* RÉPARTITION CAISSE PAR MODE DE PAIEMENT */}
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}>💰 {t("caisse_par_mode").toUpperCase()}</div>
-          <div style={{ color: C.text, fontSize: 11, fontWeight: "bold" }}>{fmt(totalEncaisse)}</div>
+      <div style={{ ...carte, padding: 16, marginBottom: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <Pastille nom="argent" ton="vert" diametre={30} taille={16} />
+            <span style={{ color: C.text, fontWeight: 600, fontSize: 13 }}>{t("caisse_par_mode")}</span>
+          </div>
+          <div style={{ color: C.text, fontSize: 14, fontWeight: 700 }}>{fmt(totalEncaisse)}</div>
         </div>
         {totalEncaisse === 0 ? (
           <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun encaissement enregistré.</div>
@@ -180,8 +194,8 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
                   <span style={{ color: C.text }}>{m.emoji} {m.label}</span>
                   <span style={{ color: m.color, fontWeight: "bold" }}>{fmt(m.total)} <span style={{ color: C.muted, fontWeight: "normal" }}>· {pct}%</span></span>
                 </div>
-                <div style={{ background: C.surface2, borderRadius: 4, height: 6, overflow: "hidden" }}>
-                  <div style={{ background: m.color, height: 6, width: `${pct}%`, transition: "width 0.3s" }} />
+                <div style={{ background: C.bg, borderRadius: 999, height: 7, overflow: "hidden" }}>
+                  <div style={{ background: m.color, height: 7, width: `${pct}%`, borderRadius: 999, transition: "width 0.3s" }} />
                 </div>
               </div>
             );
@@ -189,17 +203,20 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         )}
       </div>
 
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14, marginBottom: 12 }}>
-        <BarChart data={chartData} label={`${t("ventes_7j").toUpperCase()} (FCFA)`} />
+      <div style={{ ...carte, padding: 16, marginBottom: 12 }}>
+        <BarChart data={chartData} label={`${t("ventes_7j")} (FCFA)`} />
       </div>
 
       {alertesStock.length > 0 && (
-        <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.red}55`, padding: 14, marginBottom: 12 }}>
-          <div style={{ color: C.red, fontWeight: "bold", fontSize: 12, marginBottom: 8 }}>⚠️ {t("alertes_stock").toUpperCase()} ({alertesStock.length})</div>
+        <div style={{ ...carte, padding: 16, marginBottom: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+            <Pastille nom="alerte" ton="rouge" diametre={30} taille={16} />
+            <span style={{ color: C.red, fontWeight: 600, fontSize: 13 }}>{t("alertes_stock")} ({alertesStock.length})</span>
+          </div>
           {alertesStock.map(p => (
             <div key={p.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13 }}>
               <span style={{ color: C.text }}>{p.nom}</span>
-              <span style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
+              <span style={{ background: C.red + "14", color: C.red, border: "none", borderRadius: 999, padding: "3px 10px", fontSize: 11, fontWeight: 600 }}>
                 {p.stock} unité(s)
               </span>
             </div>
@@ -207,8 +224,11 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         </div>
       )}
 
-      <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 12, marginBottom: 10 }}>📝 {t("dernieres_operations").toUpperCase()}</div>
+      <div style={{ ...carte, padding: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+          <Pastille nom="historique" ton="vert" diametre={30} taille={16} />
+          <span style={{ color: C.text, fontWeight: 600, fontSize: 13 }}>{t("dernieres_operations")}</span>
+        </div>
         <div style={{ maxHeight: 220, overflowY: "auto" }}>
           {histoJour.slice(0, 30).map(h => (
             <div key={h.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>

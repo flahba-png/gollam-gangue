@@ -4,34 +4,47 @@
   box-sizing: border-box;
 }
 
-/* Variables de couleur — thème sombre par défaut */
-:root, [data-theme="sombre"] {
-  --accent: #1FD08A;
-  --bg: #0C1016;
-  --surface: #161C24;
-  --surface2: #1F2730;
-  --border: #2A3441;
-  --text: #EAF0F6;
-  --muted: #8A97A6;
-  color-scheme: dark;
+/* Variables de couleur — thème clair par défaut (identité principale) */
+:root, [data-theme="clair"] {
+  --accent: #0B5D3B;
+  --vert-clair: #E6F4EC;
+  --bg: #F5F7F6;
+  --surface: #FFFFFF;
+  --surface2: #E6F4EC;
+  --border: #E8EBE9;
+  --text: #1A1A1A;
+  --muted: #8A8F8C;
+  --positif: #1E8A5A;
+  --negatif: #D93838;
+  --avertissement: #E0A100;
+  --degrade: linear-gradient(135deg, #0B5D3B 0%, #1E8A5A 100%);
+  --ombre-douce: 0 4px 12px rgba(0, 0, 0, 0.06);
+  --r-carte: 16px;
+  --r-bouton: 12px;
+  color-scheme: light;
 }
 
-/* Thème clair */
-[data-theme="clair"] {
-  --accent: #0E9E6E;
-  --bg: #F2F5F8;
-  --surface: #FFFFFF;
-  --surface2: #EDF1F5;
-  --border: #D7DEE6;
-  --text: #16202B;
-  --muted: #5E6B78;
-  color-scheme: light;
+/* Thème sombre */
+[data-theme="sombre"] {
+  --accent: #3FBF85;
+  --vert-clair: #1B3A2B;
+  --bg: #0E1512;
+  --surface: #17201C;
+  --surface2: #1E2A24;
+  --border: #27332C;
+  --text: #EAF0ED;
+  --muted: #8A9691;
+  --positif: #3FBF85;
+  --negatif: #FB6F6F;
+  --avertissement: #F5C451;
+  --ombre-douce: 0 4px 12px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
 }
 
 html, body {
   background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -63,14 +76,13 @@ input[type="number"] {
 /* Les images ne débordent jamais de leur carte */
 img { max-width: 100%; }
 
-/* Dégradé de fond pour un rendu plus profond et premium */
 body {
-  background:
-    radial-gradient(1000px 500px at 100% -5%, rgba(167, 139, 250, 0.07), transparent 55%),
-    radial-gradient(1200px 600px at 0% -10%, rgba(31, 208, 138, 0.08), transparent 60%),
-    var(--bg);
+  background: var(--bg);
   min-height: 100vh;
 }
+
+/* Les montants s'alignent en colonne, comme dans une app financière */
+body { font-variant-numeric: tabular-nums; }
 
 #root {
   min-height: 100vh;

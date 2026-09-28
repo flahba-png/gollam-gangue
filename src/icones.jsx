@@ -1,0 +1,48 @@
+import React from "react";
+import {
+  Home, Plus, Package, BookOpen, MoreHorizontal, ArrowLeftRight, History,
+  Truck, ClipboardList, Wallet, Tag, FileText, MessageCircle, Users, Lock,
+  ClipboardCheck, TrendingUp, Eye, Crown, Settings, PackagePlus, PackageMinus,
+  Search, Save, Scale, Calendar, Clock, Coins, Cloud, AlertTriangle, X,
+} from "lucide-react";
+import { C } from "./theme";
+
+// Toutes les icônes de l'application, au même endroit.
+// Trait fin (strokeWidth 1.75) pour un rendu léger et moderne.
+const ICONES = {
+  dashboard: Home, saisie: Plus, stock: Package, credits: BookOpen, plus: MoreHorizontal,
+  transferts: ArrowLeftRight, historique: History, fournisseurs: Truck,
+  bons_commande: ClipboardList, dettes_fourn: Wallet, promotions: Tag,
+  documents: FileText, chat: MessageCircle, equipe: Users, caisse: Lock,
+  inventaire: ClipboardCheck, stats: TrendingUp, journal: Eye, admin: Crown,
+  entrees: PackagePlus, sorties: PackageMinus, profil: Settings,
+  // Pictogrammes d'interface
+  recherche: Search, sauvegarde: Save, balance: Scale, date: Calendar,
+  heure: Clock, argent: Coins, nuage: Cloud, alerte: AlertTriangle, fermer: X,
+};
+
+// Icône simple : <Icone nom="stock" taille={20} />
+export function Icone({ nom, taille = 20, couleur, trait = 1.75, style }) {
+  const Composant = ICONES[nom] || Package;
+  return <Composant size={taille} color={couleur || "currentColor"} strokeWidth={trait} style={style} aria-hidden="true" />;
+}
+
+// Icône dans une pastille ronde colorée : <Pastille nom="argent" ton="vert" />
+export function Pastille({ nom, taille = 18, ton = "vert", diametre = 34 }) {
+  const tons = {
+    vert: { fond: C.vertClair || "#E6F4EC", icone: C.green },
+    rouge: { fond: C.red + "1A", icone: C.red },
+    orange: { fond: C.yellow + "1A", icone: C.yellow },
+    neutre: { fond: C.surface2, icone: C.muted },
+  };
+  const t = tons[ton] || tons.vert;
+  return (
+    <span style={{
+      width: diametre, height: diametre, borderRadius: 999, flexShrink: 0,
+      background: t.fond, color: t.icone,
+      display: "inline-flex", alignItems: "center", justifyContent: "center",
+    }}>
+      <Icone nom={nom} taille={taille} />
+    </span>
+  );
+}

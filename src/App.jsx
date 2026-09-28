@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { supabase } from "./supabase";
-import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise } from "./theme";
+import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, DEGRADE, R, OMBRE } from "./theme";
+import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
 import { permsDe } from "./permissions";
 // Eager : écrans du démarrage / fréquents
@@ -39,6 +40,18 @@ import { sauverCache, lireCache, ageCache } from "./cache";
 import { msgErreur } from "./erreurs";
 import { synchroniserFilets, tailleFilet } from "./fallback";
 import { ecrireOperation } from "./operations";
+
+// Pastilles et boutons ronds du header en dégradé
+const pastilleHeader = {
+  display: "inline-flex", alignItems: "center", gap: 4,
+  background: "rgba(255,255,255,0.18)", color: "#FFFFFF",
+  padding: "4px 10px", borderRadius: 999, fontSize: 11, fontWeight: 600, whiteSpace: "nowrap",
+};
+const boutonHeader = {
+  width: 34, height: 34, borderRadius: 999, flexShrink: 0,
+  background: "rgba(255,255,255,0.18)", border: "none", color: "#FFFFFF",
+  display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
+};
 
 // Colonnes du catalogue chargées partout, SAUF `photo` (voir chargerProduitsSansPhoto)
 const COLS_PRODUIT = "id, boutique_id, nom, marque, categorie, prix_achat, prix_vente, prix_demi_gros, prix_gros, seuil_demi_gros, seuil_gros, stock, seuil_alerte, fournisseur_id, code_barre, reference_oem, compatibilite, frais_unitaire, unites_par_carton, created_at";
@@ -813,7 +826,7 @@ export default function App() {
 
   // Rangement du menu de bureau par métier (inspiré des ERP : Acteurs, Stock…)
   const SECTIONS_NAV = [
-    { titre: "Accueil", ids: ["dashboard"], extras: [{ id: "__profil", label: "⚙️", title: "Mon profil", action: () => setCompteOuvert(true) }] },
+    { titre: "Accueil", ids: ["dashboard"], extras: [{ id: "__profil", icone: "profil", title: "Mon profil", action: () => setCompteOuvert(true) }] },
     { titre: "Ventes", ids: ["saisie", "credits", "documents", "promotions"] },
     { titre: "Stock", ids: ["stock", "entrees", "sorties", "transferts", "inventaire"] },
     { titre: "Achats", ids: ["fournisseurs", "bons_commande", "dettes_fourn"] },
@@ -841,9 +854,17 @@ export default function App() {
     const actif = !tab.action && onglet === tab.id;
     return (
       <button key={tab.id} onClick={() => { if (tab.action) { tab.action(); return; } setOnglet(tab.id); setMenuPlus(false); }} className={`nav-btn${actif ? " nav-btn-actif" : ""}`}
-        style={{ flex: 1, padding: "7px 2px 6px", background: "transparent", border: "none", cursor: "pointer", position: "relative" }}>
-        <div className="nav-ico" style={{ fontSize: 19, transform: actif ? "translateY(-1px) scale(1.12)" : "none", transition: "transform 0.2s cubic-bezier(0.22,1,0.36,1)", filter: actif ? "none" : "grayscale(0.3) opacity(0.85)" }}>{tab.label}</div>
-        <div className="nav-txt" style={{ fontSize: 9, color: actif ? C.green : C.muted, marginTop: 2, fontWeight: actif ? "bold" : "normal" }}>{tab.title}</div>
+        style={{ flex: 1, padding: "8px 2px 7px", background: "transparent", border: "none", cursor: "pointer", position: "relative" }}>
+        <div className="nav-ico" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <span style={{
+            width: 34, height: 26, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center",
+            background: actif ? C.vertClair : "transparent", color: actif ? C.green : C.muted,
+            transition: "background 0.2s ease, color 0.2s ease",
+          }}>
+            <Icone nom={tab.icone || tab.id} taille={20} />
+          </span>
+        </div>
+        <div className="nav-txt" style={{ fontSize: 9, color: actif ? C.green : C.muted, marginTop: 3, fontWeight: actif ? 600 : 400 }}>{tab.title}</div>
         {tab.badge > 0 && (
           <div className="nav-badge" style={{ position: "absolute", top: 2, right: "50%", transform: "translateX(9px)", background: C.red, color: "#fff", fontSize: 8, minWidth: 14, height: 14, padding: "0 3px", borderRadius: 7, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold", animation: "popIn 0.2s ease" }}>{tab.badge}</div>
         )}
@@ -862,49 +883,41 @@ export default function App() {
   return (
     <div className="app-shell" style={{ background: C.bg, color: C.text, minHeight: "100vh", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", maxWidth: 480, margin: "0 auto" }}>
 
-      <div className="app-header" style={{ background: "rgba(22,28,36,0.82)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", padding: "12px 16px", paddingTop: "calc(12px + env(safe-area-inset-top))", borderBottom: `1px solid ${C.border}`, position: "sticky", top: 0, zIndex: 100, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <div className="app-header" style={{ background: DEGRADE, padding: "14px 16px 18px", paddingTop: "calc(14px + env(safe-area-inset-top))", borderRadius: "0 0 20px 20px", position: "sticky", top: 0, zIndex: 100, display: "flex", justifyContent: "space-between", alignItems: "center", boxShadow: OMBRE.header }}>
         <div>
-          <div style={{ fontSize: 15, fontWeight: "bold", color: C.green }}>Gollam</div>
-          <div style={{ fontSize: 10, color: C.muted }}>Gestion Commerciale</div>
+          <div style={{ fontSize: 17, fontWeight: 700, color: "#FFFFFF", letterSpacing: -0.2 }}>Gollam</div>
+          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)" }}>Gestion Commerciale</div>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {enAttente > 0 && (
-            <div style={{ background: C.yellow + "22", color: C.yellow, padding: "3px 8px", borderRadius: 10, fontSize: 10, fontWeight: "bold" }} title="Opérations en attente de synchronisation">
-              ⏳ {enAttente}
+            <div style={pastilleHeader} title="Opérations en attente de synchronisation">
+              <Icone nom="heure" taille={12} /> {enAttente}
             </div>
           )}
           {enAttenteFilet > 0 && (
-            <div onClick={() => flushOutbox()} style={{ background: C.blue + "22", color: C.blue, padding: "3px 8px", borderRadius: 10, fontSize: 10, fontWeight: "bold", cursor: "pointer" }} title="Clients/promos/bons à synchroniser — clique pour réessayer">
-              ☁️ {enAttenteFilet}
+            <div onClick={() => flushOutbox()} style={{ ...pastilleHeader, cursor: "pointer" }} title="Clients/promos/bons à synchroniser — clique pour réessayer">
+              <Icone nom="nuage" taille={12} /> {enAttenteFilet}
             </div>
           )}
           {estProprio && abonnement?.plan === "essai" && joursRestants != null && (
-            <div style={{ background: (joursRestants <= 3 ? C.red : C.yellow) + "22", color: joursRestants <= 3 ? C.red : C.yellow, padding: "3px 8px", borderRadius: 10, fontSize: 10, fontWeight: "bold" }} title="Essai gratuit restant">
-              ⏳ Essai {joursRestants}j
+            <div style={pastilleHeader} title="Essai gratuit restant">
+              <Icone nom="heure" taille={12} /> Essai {joursRestants}j
             </div>
           )}
           {!estPatron && (
-            <div style={{ background: C.blue + "22", color: C.blue, padding: "3px 8px", borderRadius: 10, fontSize: 10, fontWeight: "bold" }}>
-              👤 {monNom}
-            </div>
+            <div style={pastilleHeader}>{monNom}</div>
           )}
           {peutVoirBenefice && (
             <>
-              <div style={{ background: C.red + "22", color: C.red, padding: "3px 8px", borderRadius: 10, fontSize: 10, fontWeight: "bold" }}>
-                -{fmt(kpi.dettes)}
-              </div>
-              <div style={{ background: kpi.benefice >= 0 ? C.green + "22" : C.red + "22", color: kpi.benefice >= 0 ? C.green : C.red, padding: "3px 8px", borderRadius: 10, fontSize: 10, fontWeight: "bold" }}>
-                {kpi.benefice >= 0 ? "+" : ""}{fmt(kpi.benefice)}
-              </div>
+              <div style={pastilleHeader}>-{fmt(kpi.dettes)}</div>
+              <div style={pastilleHeader}>{kpi.benefice >= 0 ? "+" : ""}{fmt(kpi.benefice)}</div>
             </>
           )}
-          <button onClick={() => setRechercheOuverte(true)} title="Recherche globale"
-            style={{ background: "transparent", border: `1px solid ${C.border}`, color: C.muted, borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 12 }}>
-            🔍
+          <button onClick={() => setRechercheOuverte(true)} title="Recherche globale" aria-label="Recherche globale" style={boutonHeader}>
+            <Icone nom="recherche" taille={17} />
           </button>
-          <button onClick={() => setCompteOuvert(true)} title="Mon compte"
-            style={{ background: "transparent", border: `1px solid ${C.border}`, color: C.muted, borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 12 }}>
-            ⚙️
+          <button onClick={() => setCompteOuvert(true)} title="Mon compte" aria-label="Mon compte" style={boutonHeader}>
+            <Icone nom="profil" taille={17} />
           </button>
         </div>
       </div>
@@ -988,13 +1001,13 @@ export default function App() {
         const jours = dernierBackup ? Math.floor((Date.now() - dernierBackup) / 86400000) : 999;
         if (jours < 7) return null;
         return (
-          <div style={{ margin: "10px 12px 0", background: C.yellow + "18", border: `1px solid ${C.yellow}66`, borderRadius: 10, padding: "10px 12px", display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 18 }}>💾</span>
+          <div style={{ margin: "12px 12px 0", background: C.surface, border: `1px solid ${C.yellow}55`, borderRadius: R.carte, boxShadow: OMBRE.douce, padding: 14, display: "flex", alignItems: "center", gap: 10 }}>
+            <Pastille nom="sauvegarde" ton="orange" />
             <div style={{ flex: 1, fontSize: 12, color: C.text }}>
               {dernierBackup ? `Dernière sauvegarde il y a ${jours} jours.` : "Tu n'as pas encore sauvegardé tes données."} Pense à protéger ton business.
             </div>
-            <button onClick={exporterDonnees} style={{ background: C.green, color: C.bg, border: "none", borderRadius: 8, padding: "7px 11px", fontSize: 12, fontWeight: "bold", cursor: "pointer", whiteSpace: "nowrap" }}>Sauvegarder</button>
-            <button onClick={() => setRappelBackupMasque(true)} title="Plus tard" aria-label="Plus tard" style={{ background: "transparent", border: "none", color: C.muted, fontSize: 16, cursor: "pointer", padding: "8px 10px", margin: "-8px -6px" }}>✕</button>
+            <button onClick={exporterDonnees} style={{ background: C.green, color: "#FFFFFF", border: "none", borderRadius: R.bouton, padding: "9px 13px", fontSize: 12, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>Sauvegarder</button>
+            <button onClick={() => setRappelBackupMasque(true)} title="Plus tard" aria-label="Plus tard" style={{ background: "transparent", border: "none", color: C.muted, cursor: "pointer", padding: "8px 10px", margin: "-8px -6px", display: "inline-flex" }}><Icone nom="fermer" taille={16} /></button>
           </div>
         );
       })()}
@@ -1142,16 +1155,16 @@ export default function App() {
         <>
           <div onClick={() => setMenuPlus(false)} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,0.5)" }} />
           <div style={{ position: "fixed", bottom: "calc(60px + env(safe-area-inset-bottom))", left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, zIndex: 151, padding: "0 12px", boxSizing: "border-box" }}>
-            <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: 10, boxShadow: "0 12px 40px rgba(0,0,0,0.5)" }}>
+            <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: R.carte, padding: 10, boxShadow: OMBRE.douce }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
                 {secondaires.map(tab => {
                   const actif = onglet === tab.id;
                   return (
                     <button key={tab.id} onClick={() => { setOnglet(tab.id); setMenuPlus(false); }}
-                      style={{ position: "relative", padding: "14px 6px", borderRadius: 10, cursor: "pointer",
-                        border: `1px solid ${actif ? C.green : C.border}`, background: actif ? C.green + "18" : C.surface2 }}>
-                      <div style={{ fontSize: 22 }}>{tab.label}</div>
-                      <div style={{ fontSize: 10, color: actif ? C.green : C.text, marginTop: 4, fontWeight: actif ? "bold" : "normal" }}>{tab.title}</div>
+                      style={{ position: "relative", padding: "14px 6px", borderRadius: R.bouton, cursor: "pointer",
+                        border: "none", background: actif ? C.vertClair : C.bg }}>
+                      <div style={{ display: "flex", justifyContent: "center", color: actif ? C.green : C.muted }}><Icone nom={tab.icone || tab.id} taille={22} /></div>
+                      <div style={{ fontSize: 10, color: actif ? C.green : C.text, marginTop: 5, fontWeight: actif ? 600 : 400 }}>{tab.title}</div>
                       {tab.badge > 0 && (
                         <div style={{ position: "absolute", top: 6, right: 6, background: C.red, color: "#fff", fontSize: 9, minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}>{tab.badge}</div>
                       )}
@@ -1164,7 +1177,7 @@ export default function App() {
         </>
       )}
 
-      <div className="app-nav" style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, background: "rgba(22,28,36,0.9)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderTop: `1px solid ${C.border}`, display: "flex", boxSizing: "border-box", paddingBottom: "env(safe-area-inset-bottom)", boxShadow: "0 -4px 24px rgba(0,0,0,0.3)", zIndex: 152 }}>
+      <div className="app-nav" style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, background: C.surface, borderTop: `1px solid ${C.border}`, display: "flex", boxSizing: "border-box", paddingBottom: "env(safe-area-inset-bottom)", boxShadow: OMBRE.haut, zIndex: 152 }}>
         {/* Sur ordinateur les onglets sont rangés par section (Ventes, Stock,
             Achats, Acteurs…) ; sur téléphone ils restent à plat dans la barre. */}
         {estBureau
@@ -1179,8 +1192,12 @@ export default function App() {
         {secondaires.length > 0 && (
           <button onClick={() => setMenuPlus(o => !o)} className="nav-btn"
             style={{ flex: 1, padding: "7px 2px 6px", background: "transparent", border: "none", cursor: "pointer", position: "relative" }}>
-            <div className="nav-ico" style={{ fontSize: 19, filter: menuPlus ? "none" : "grayscale(0.3) opacity(0.85)" }}>{menuPlus ? "✖️" : "⋯"}</div>
-            <div className="nav-txt" style={{ fontSize: 9, color: menuPlus ? C.green : C.muted, marginTop: 2, fontWeight: menuPlus ? "bold" : "normal" }}>{t("plus")}</div>
+            <div className="nav-ico" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <span style={{ width: 34, height: 26, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: menuPlus ? C.vertClair : "transparent", color: menuPlus ? C.green : C.muted, transition: "background 0.2s ease, color 0.2s ease" }}>
+                <Icone nom={menuPlus ? "fermer" : "plus"} taille={20} />
+              </span>
+            </div>
+            <div className="nav-txt" style={{ fontSize: 9, color: menuPlus ? C.green : C.muted, marginTop: 3, fontWeight: menuPlus ? 600 : 400 }}>{t("plus")}</div>
             {badgeSecondaire && !menuPlus && (
               <div style={{ position: "absolute", top: 4, right: "50%", transform: "translateX(9px)", background: C.red, width: 8, height: 8, borderRadius: 4 }} />
             )}
