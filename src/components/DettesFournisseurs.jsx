@@ -81,7 +81,7 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
     <div style={{ padding: "0 12px 12px" }}>
       {/* TOTAL DÛ */}
       <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${totalDu > 0 ? C.red + "55" : C.border}`, padding: 14, marginBottom: 10 }}>
-        <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", letterSpacing: 0.5 }}>💸 CE QUE JE DOIS À MES FOURNISSEURS</div>
+        <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", letterSpacing: 0.5 }}><Icone nom="dettes_fourn" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />CE QUE JE DOIS À MES FOURNISSEURS</div>
         <div style={{ fontSize: 24, fontWeight: "bold", color: totalDu > 0 ? C.red : C.green, marginTop: 4 }}>{fmt(totalDu)}</div>
         <div style={{ fontSize: 11, color: C.muted }}>{dettes.length} dette(s) en cours{enRetard.length > 0 ? ` · ${enRetard.length} en retard` : ""}</div>
       </div>
@@ -99,7 +99,7 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
         </button>
       ) : (
         <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.green}55`, padding: 14, marginBottom: 12 }}>
-          <div style={{ fontWeight: "bold", color: C.text, fontSize: 13, marginBottom: 10 }}>💸 Nouvelle dette</div>
+          <div style={{ fontWeight: "bold", color: C.text, fontSize: 13, marginBottom: 10 }}><Icone nom="dettes_fourn" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Nouvelle dette</div>
           <label style={lbl}>FOURNISSEUR</label>
           <select value={fournisseurId} onChange={e => setFournisseurId(e.target.value)} style={{ ...inp, width: "100%", marginBottom: 6 }}>
             <option value="">— Choisir (ou saisir ci-dessous) —</option>
@@ -126,7 +126,7 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
 
       {/* LISTE DES DETTES */}
       <div style={{ ...styleCarte(), padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>💸 DETTES EN COURS ({dettes.length})</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="dettes_fourn" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />DETTES EN COURS ({dettes.length})</div>
         {dettes.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune dette fournisseur. 👍</div>}
         {dettes.map(d => {
           const retard = d.echeance && d.echeance < todayISO();

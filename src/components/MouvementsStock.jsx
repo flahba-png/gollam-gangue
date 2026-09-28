@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { C, fmt, heure, todayISO , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 import { ecrireOperation } from "../operations";
@@ -178,7 +179,7 @@ export default function MouvementsStock({ mode = "sortie", produits, historique 
               <div><label style={lbl}>PRIX D'ACHAT</label><input type="number" inputMode="numeric" value={prixAchat} onChange={e => setPrixAchat(e.target.value)} placeholder="0" style={inp} /></div>
               <div><label style={lbl}>PRIX DE VENTE</label><input type="number" inputMode="numeric" value={prixVente} onChange={e => setPrixVente(e.target.value)} placeholder="0" style={inp} /></div>
             </div>
-            <label style={{ ...lbl, marginTop: 10 }}>🚚 FOURNISSEUR</label>
+            <label style={{ ...lbl, marginTop: 10 }}><Icone nom="fournisseurs" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />FOURNISSEUR</label>
             <select value={fournisseurId} onChange={e => setFournisseurId(e.target.value)} style={{ ...inp, width: "100%" }}>
               <option value="">— Aucun / inconnu —</option>
               {fournisseurs.map(f => <option key={f.id} value={f.id}>{f.nom}</option>)}

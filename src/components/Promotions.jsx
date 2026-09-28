@@ -92,7 +92,7 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
         </button>
       ) : (
         <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.green}55`, padding: 14, marginBottom: 12 }}>
-          <div style={{ fontWeight: "bold", color: C.text, fontSize: 13, marginBottom: 10 }}>🎉 Nouvelle promotion</div>
+          <div style={{ fontWeight: "bold", color: C.text, fontSize: 13, marginBottom: 10 }}><Icone nom="promotions" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Nouvelle promotion</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 10 }}>
             <div><label style={lbl}>DÉBUT</label><input type="date" value={debut} onChange={e => setDebut(e.target.value)} style={inp} /></div>
             <div><label style={lbl}>FIN</label><input type="date" value={fin} onChange={e => setFin(e.target.value)} style={inp} /></div>
@@ -118,7 +118,7 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
       )}
 
       <div style={{ ...styleCarte(), padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🎉 PROMOTIONS ({promos.length})</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="promotions" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />PROMOTIONS ({promos.length})</div>
         {promos.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune promotion.</div>}
         {promos.map(p => (
           <div key={p.id} style={{ padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>

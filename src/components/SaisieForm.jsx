@@ -227,7 +227,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
           </div>
           {/* Source de l'achat (fournisseur) */}
           <div style={{ marginBottom: 10 }}>
-            <label style={labelStyle}>🚚 FOURNISSEUR (source de l'achat)</label>
+            <label style={labelStyle}><Icone nom="fournisseurs" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />FOURNISSEUR (source de l'achat)</label>
             <select value={fournisseurId} onChange={e => setFournisseurId(e.target.value)} style={inputStyle}>
               <option value="">— Aucun / inconnu —</option>
               {fournisseurs.map(f => <option key={f.id} value={f.id}>{f.nom}</option>)}
@@ -277,7 +277,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
 
           {/* PANIER */}
           <div style={{ background: C.surface2, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10, marginBottom: 12 }}>
-            <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", marginBottom: 8 }}>🛒 PANIER ({panier.length})</div>
+            <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", marginBottom: 8 }}><Icone nom="panier" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />PANIER ({panier.length})</div>
             {panier.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun article. Ajoute des produits ci-dessus.</div>}
             {panier.length > 0 && (
               <div style={{ display: "flex", gap: 6, fontSize: 9, color: C.muted, fontWeight: "bold", padding: "0 0 4px", letterSpacing: 0.3 }}>
@@ -293,7 +293,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ color: C.text, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {l.nom}
-                      {l.promo > 0 && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: "bold", color: C.red, background: C.red + "18", borderRadius: 8, padding: "1px 6px" }}>🎉 −{l.promo}%</span>}
+                      {l.promo > 0 && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: "bold", color: C.red, background: C.red + "18", borderRadius: 8, padding: "1px 6px" }}><Icone nom="promotions" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />−{l.promo}%</span>}
                     </div>
                     <div style={{ color: C.muted, fontSize: 10 }}>{fmt(l.pu)} × {l.qte} = <b style={{ color: C.green }}>{fmt(l.pu * l.qte)}</b></div>
                   </div>

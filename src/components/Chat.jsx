@@ -123,7 +123,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
       <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8, marginBottom: 4 }}>
         <button onClick={() => setCanal("groupe")} style={ongletStyle(canal === "groupe")}>👥 {t("equipe")}</button>
         {participants.map(p => (
-          <button key={p.id} onClick={() => setCanal(p.id)} style={ongletStyle(canal === p.id)}>🔒 {p.nom}</button>
+          <button key={p.id} onClick={() => setCanal(p.id)} style={ongletStyle(canal === p.id)}><Icone nom="caisse" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{p.nom}</button>
         ))}
       </div>
 

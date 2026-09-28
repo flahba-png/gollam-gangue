@@ -558,7 +558,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
         {paiementOuvert && (
           <div style={{ background: C.surface2, borderRadius: 8, border: `1px solid ${C.yellow}55`, padding: 10, marginBottom: 8 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: C.muted, marginBottom: 6 }}>
-              <span>💰 Paiement reçu de {clientSel.nom}</span>
+              <span><Icone nom="argent" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Paiement reçu de {clientSel.nom}</span>
               <span style={{ color: clientSel.dette > 0 ? C.red : C.green, fontWeight: "bold" }}>Dette : {fmt(clientSel.dette || 0)}</span>
             </div>
             <div style={{ display: "flex", gap: 8 }}>

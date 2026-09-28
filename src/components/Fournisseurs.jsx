@@ -105,7 +105,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
       {/* COMMANDES EN COURS */}
       {commandes.length > 0 && (
         <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.yellow}55`, padding: 14, marginBottom: 12 }}>
-          <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 12, marginBottom: 10 }}>📦 {t("commandes_cours").toUpperCase()} ({commandes.length})</div>
+          <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 12, marginBottom: 10 }}><Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("commandes_cours").toUpperCase()} ({commandes.length})</div>
           {commandes.map(cmd => (
             <div key={cmd.id} style={{ background: C.surface2, borderRadius: 8, padding: 12, marginBottom: 8, border: `1px solid ${C.border}` }}>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
@@ -173,7 +173,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
 
       {/* GESTION FOURNISSEURS */}
       <div style={{ ...styleCarte(), padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🚚 MES FOURNISSEURS ({fournisseurs.length})</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="fournisseurs" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />MES FOURNISSEURS ({fournisseurs.length})</div>
         <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
           <input value={nom} onChange={e => setNom(e.target.value)} placeholder="Nom"
             style={{ flex: 1, padding: "8px 10px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12 }} />

@@ -150,7 +150,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
             {/* MENTIONS LÉGALES FACTURES (RCCM + compte contribuable) */}
             {estPatron && !vueGlobale && boutiqueActive && (
               <div style={{ marginTop: 10, background: C.surface2, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10 }}>
-                <div style={{ color: C.text, fontSize: 12, fontWeight: "bold" }}>🧾 Mentions légales (factures)</div>
+                <div style={{ color: C.text, fontSize: 12, fontWeight: "bold" }}><Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Mentions légales (factures)</div>
                 <div style={{ color: C.muted, fontSize: 10, marginBottom: 8 }}>Imprimées sur tes factures, devis et exports comptables. Tout est facultatif.</div>
                 <input value={rccm} onChange={e => setRccm(e.target.value)} placeholder="N° RCCM (ex: CI-ABJ-2026-A-12345)"
                   style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px", marginBottom: 6, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />

@@ -183,7 +183,7 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", padding: 16 }}>
       <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 18, width: "100%", maxWidth: 560, margin: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-          <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}>📥 Importer le stock (Excel / CSV)</div>
+          <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}><Icone nom="entrees" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Importer le stock (Excel / CSV)</div>
           <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 18, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button>
         </div>
 

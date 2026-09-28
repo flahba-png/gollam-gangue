@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { C, fmt , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { supabase } from "../supabase";
 
 // Journal des actions sensibles (lecture réservée au propriétaire via RLS).
@@ -33,7 +34,7 @@ export default function Journal({ boutiqueId }) {
   return (
     <div style={{ padding: "0 12px 12px" }}>
       <div style={{ ...styleCarte(), padding: 12, marginBottom: 12 }}>
-        <div style={{ color: C.text, fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>🕵️ Journal des actions sensibles</div>
+        <div style={{ color: C.text, fontSize: 13, fontWeight: "bold", marginBottom: 4 }}><Icone nom="journal" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Journal des actions sensibles</div>
         <div style={{ color: C.muted, fontSize: 11 }}>Trace des suppressions, modifications et retours. Visible par toi seul (patron).</div>
       </div>
 

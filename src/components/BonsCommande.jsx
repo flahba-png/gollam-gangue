@@ -128,7 +128,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
         </button>
       ) : (
         <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.green}55`, padding: 14, marginBottom: 12 }}>
-          <div style={{ fontWeight: "bold", color: C.text, fontSize: 13, marginBottom: 10 }}>📝 Nouveau bon de commande</div>
+          <div style={{ fontWeight: "bold", color: C.text, fontSize: 13, marginBottom: 10 }}><Icone nom="historique" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Nouveau bon de commande</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
             <div><label style={lbl}>FOURNISSEUR</label>
               <select value={fournisseurId} onChange={e => setFournisseurId(e.target.value)} style={inp}>
@@ -167,7 +167,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
 
       {/* LISTE */}
       <div style={{ ...styleCarte(), padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>📋 BONS DE COMMANDE ({filtres.length})</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="inventaire" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />BONS DE COMMANDE ({filtres.length})</div>
         {filtres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun bon de commande sur la période.</div>}
         {filtres.map(b => (
           <div key={b.id} style={{ padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>

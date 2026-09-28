@@ -81,7 +81,7 @@ export default function Admin({ onStatut }) {
       </div>
 
       <div style={{ ...styleCarte(), padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🧾 {t("abonnements").toUpperCase()} ({filtres.length})</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("abonnements").toUpperCase()} ({filtres.length})</div>
         {filtres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun client.</div>}
         {filtres.map(a => {
           const s = statut(a);

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { C } from "../theme";
+import { Icone } from "../icones";
 import Chat from "./Chat";
 import SuiviClient from "./SuiviClient";
 
@@ -21,7 +22,7 @@ export default function Messages({
     <div>
       <div style={{ display: "flex", gap: 4, background: C.surface2, borderRadius: 10, padding: 4, margin: "0 12px 10px" }}>
         <button onClick={() => setVue("equipe")} style={ongletStyle(vue === "equipe")}>👥 Équipe</button>
-        <button onClick={() => setVue("clients")} style={ongletStyle(vue === "clients")}>📇 Clients</button>
+        <button onClick={() => setVue("clients")} style={ongletStyle(vue === "clients")}><Icone nom="chat" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Clients</button>
       </div>
 
       {vue === "equipe" ? (

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { C , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 
@@ -50,7 +51,7 @@ export default function PremiereBoutique({ email, proprietaireId, onCreated, onL
 
         {/* Cas de l'employé pas encore rattaché */}
         <div style={{ ...styleCarte(), padding: 14, marginTop: 12 }}>
-          <div style={{ fontSize: 12, color: C.text, fontWeight: "bold", marginBottom: 4 }}>🧑‍🤝‍🧑 Tu es employé ?</div>
+          <div style={{ fontSize: 12, color: C.text, fontWeight: "bold", marginBottom: 4 }}><Icone nom="equipe" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Tu es employé ?</div>
           <div style={{ fontSize: 12, color: C.muted }}>
             Demande à ton patron de t'ajouter dans <b style={{ color: C.text }}>Équipe</b> avec ton email :
             <div style={{ background: C.surface2, borderRadius: 6, padding: "6px 10px", marginTop: 6, color: C.text, fontSize: 12, wordBreak: "break-all" }}>{email}</div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, todayISO, MODES_PAIEMENT, repartitionPaiement , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 
@@ -103,7 +104,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
       {/* TOTAUX PAR MODE */}
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
-          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}>💰 {t("encaissements_jour").toUpperCase()}</div>
+          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}><Icone nom="argent" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("encaissements_jour").toUpperCase()}</div>
           <div style={{ color: C.text, fontWeight: "bold", fontSize: 12 }}>{fmt(totalGlobal)}</div>
         </div>
         {MODES_PAIEMENT.filter(m => totaux[m.id] > 0).map(m => (
@@ -115,7 +116,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
         {/* Détail de la provenance */}
         <div style={{ borderTop: `1px solid ${C.border}`, marginTop: 6, paddingTop: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", fontSize: 12 }}>
-            <span style={{ color: C.muted }}>🛒 Ventes du jour</span>
+            <span style={{ color: C.muted }}><Icone nom="panier" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Ventes du jour</span>
             <span style={{ color: C.text }}>{fmt(detail.ventesPures)}</span>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", fontSize: 12 }}>
@@ -164,7 +165,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
 
       {/* HISTORIQUE DES CLÔTURES */}
       <div style={{ ...styleCarte(), padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>📋 {t("clotures_recentes").toUpperCase()}</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="inventaire" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("clotures_recentes").toUpperCase()}</div>
         {passees.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune clôture enregistrée.</div>}
         {passees.map(c => (
           <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>

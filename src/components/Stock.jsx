@@ -277,7 +277,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
 
       <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}>📦 CATALOGUE ({produitsFiltres.length} articles)</div>
+          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}><Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />CATALOGUE ({produitsFiltres.length} articles)</div>
           <div style={{ color: C.muted, fontSize: 10 }}>
             Valeur : {fmt(produits.reduce((s, p) => s + ((p.prix_vente || 0) * (p.stock || 0)), 0))}
           </div>
@@ -333,7 +333,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                 </div>
                 {/* Tarifs gros (facultatif) */}
                 <div style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, padding: 8 }}>
-                  <div style={{ fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 6 }}>💰 TARIFS GROS (facultatif)</div>
+                  <div style={{ fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 6 }}><Icone nom="argent" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />TARIFS GROS (facultatif)</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 6, marginBottom: 6 }}>
                     <input type="number" value={editData.prixDemiGros} onChange={e => setEditData(d => ({ ...d, prixDemiGros: e.target.value }))}
                       style={inputStyle} placeholder="Prix demi-gros" />
@@ -410,7 +410,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                   )}
                   {p.reference_oem && <div style={{ fontSize: 10, color: C.blue, marginTop: 1 }}>réf. {p.reference_oem}</div>}
                   {p.compatibilite && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}>🚗 {p.compatibilite}</div>}
-                  {p.unites_par_carton > 1 && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}>📦 {p.unites_par_carton} pièces/carton</div>}
+                  {p.unites_par_carton > 1 && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}><Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{p.unites_par_carton} pièces/carton</div>}
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
                   <span style={{

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { C, today, heure, todayISO , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 
@@ -138,7 +139,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
 
           {/* NOUVEAU TRANSFERT */}
           <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
-            <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🔄 {t("envoyer_transfert").toUpperCase()}</div>
+            <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="transferts" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("envoyer_transfert").toUpperCase()}</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <select value={produitId} onChange={e => setProduitId(e.target.value)} style={selStyle}>
                 <option value="">— Produit à transférer —</option>
@@ -165,7 +166,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
 
           {/* HISTORIQUE DES ENVOIS */}
           <div style={{ ...styleCarte(), padding: 14 }}>
-            <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>📤 {t("mes_envois").toUpperCase()}</div>
+            <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="sorties" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("mes_envois").toUpperCase()}</div>
             {envoyes.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun transfert envoyé.</div>}
             {envoyes.map(t => (
               <div key={t.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>

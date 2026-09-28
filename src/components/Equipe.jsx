@@ -130,7 +130,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
 
       {/* LISTE DES EMPLOYÉS */}
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🧑‍🤝‍🧑 ÉQUIPE ({membres.length})</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="equipe" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />ÉQUIPE ({membres.length})</div>
         {membres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun employé sur cette boutique.</div>}
         {membres.map(m => (
           <div key={m.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", borderBottom: `1px solid ${C.border}` }}>
@@ -161,7 +161,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
 
       {/* CAISSE PAR VENDEUR */}
       <div style={{ ...styleCarte(), padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>💰 {t("caisse_par_vendeur").toUpperCase()}</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="argent" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("caisse_par_vendeur").toUpperCase()}</div>
         {caisseParVendeur.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune vente enregistrée.</div>}
         {caisseParVendeur.map(v => (
           <div key={v.nom} style={{ padding: "9px 0", borderBottom: `1px solid ${C.border}` }}>

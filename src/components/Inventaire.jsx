@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { C, fmt, heure, todayISO , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 
@@ -53,7 +54,7 @@ export default function Inventaire({ produits, boutiqueActive, monNom, onRefresh
       </div>
 
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>📋 {t("inventaire_physique").toUpperCase()}</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="inventaire" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("inventaire_physique").toUpperCase()}</div>
         {filtres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun produit.</div>}
         {filtres.map(p => {
           const compte = comptes[p.id];
