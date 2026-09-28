@@ -1,16 +1,13 @@
 import React, { useState, useMemo } from "react";
-import { C, fmt, MODES_PAIEMENT, todayISO, ageEnJours, SEUIL_RETARD, repartitionPaiement, R, OMBRE } from "../theme";
+import { C, fmt, MODES_PAIEMENT, todayISO, ageEnJours, SEUIL_RETARD, repartitionPaiement, R, OMBRE, TAILLES, styleCarte as carte } from "../theme";
 import { t } from "../i18n";
 import { Icone, Pastille } from "../icones";
 
-// Carte blanche : sans bordure, ombre douce, coins arrondis — style unique de l'app
-const carte = { background: C.surface, borderRadius: R.carte, boxShadow: OMBRE.carte, border: "none" };
-
 const StatCard = ({ label, value, color, sub }) => (
-  <div style={{ ...carte, padding: 16 }}>
-    <div style={{ fontSize: 12, color: C.muted, fontWeight: 400 }}>{label}</div>
-    <div style={{ fontSize: 22, fontWeight: 700, color, marginTop: 6, letterSpacing: -0.3 }}>{fmt(value)}</div>
-    {sub && <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{sub}</div>}
+  <div style={{ ...carte(), padding: 16 }}>
+    <div style={{ fontSize: TAILLES.texte, color: C.muted }}>{label}</div>
+    <div style={{ fontSize: TAILLES.gros, fontWeight: 700, color, marginTop: 6, letterSpacing: -0.3 }}>{fmt(value)}</div>
+    {sub && <div style={{ fontSize: TAILLES.petit, color: C.muted, marginTop: 3 }}>{sub}</div>}
   </div>
 );
 
@@ -148,11 +145,26 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         </div>
       )}
 
+      {/* CARTE HÉROS : le chiffre pour lequel on ouvre l'app */}
+      <div style={{ ...carte(), padding: 20, marginBottom: 10 }}>
+        <div style={{ fontSize: TAILLES.texte, color: C.muted }}>
+          {estPatron ? t("benefice_net") : t("chiffre_affaires")} <span style={{ fontSize: TAILLES.petit }}>· {estAujourdhui ? "du jour" : "ce jour-là"}</span>
+        </div>
+        <div style={{ fontSize: TAILLES.hero, fontWeight: 700, letterSpacing: -1, lineHeight: 1.15, marginTop: 6,
+          color: estPatron ? (kpiJour.benefice >= 0 ? C.positif : C.red) : C.positif }}>
+          {fmt(estPatron ? kpiJour.benefice : kpiJour.ca)}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10, fontSize: TAILLES.petit, color: C.muted }}>
+          <Icone nom="stats" taille={14} />
+          {histoJour.filter(h => h.type === "vente").length} vente(s)
+        </div>
+      </div>
+
+      {/* CHIFFRES SECONDAIRES */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
-        <StatCard label={t("chiffre_affaires")} value={kpiJour.ca} color={C.green} sub={estAujourdhui ? "du jour" : "ce jour-là"} />
+        {estPatron && <StatCard label={t("chiffre_affaires")} value={kpiJour.ca} color={C.text} sub={estAujourdhui ? "du jour" : "ce jour-là"} />}
         {estPatron && <StatCard label={t("depenses")} value={kpiJour.depenses} color={C.red} sub={estAujourdhui ? "du jour" : "ce jour-là"} />}
-        {estPatron && <StatCard label={t("benefice_net")} value={kpiJour.benefice} color={kpiJour.benefice >= 0 ? C.green : C.red} sub={estAujourdhui ? "du jour" : "ce jour-là"} />}
-        <StatCard label={t("creances")} value={kpi.dettes} color={C.yellow} sub={`cumul · ${credits.length} client(s)`} />
+        <StatCard label={t("creances")} value={kpi.dettes} color={C.red} sub={`cumul · ${credits.length} client(s)`} />
         {estPatron && dettesFournisseurs > 0 && (
           <StatCard label="Dettes fournisseurs" value={dettesFournisseurs} color={C.red} sub="à payer" />
         )}
@@ -160,7 +172,7 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
 
       {/* TRÉSORERIE NETTE : ce qu'on me doit − ce que je dois */}
       {estPatron && (kpi.dettes > 0 || dettesFournisseurs > 0) && (
-        <div style={{ ...carte, padding: 16, marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+        <div style={{ ...carte(), padding: 16, marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <Pastille nom="balance" ton="vert" />
             <div>
@@ -175,7 +187,7 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
       )}
 
       {/* RÉPARTITION CAISSE PAR MODE DE PAIEMENT */}
-      <div style={{ ...carte, padding: 16, marginBottom: 12 }}>
+      <div style={{ ...carte(), padding: 16, marginBottom: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <Pastille nom="argent" ton="vert" diametre={30} taille={16} />
@@ -203,12 +215,12 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         )}
       </div>
 
-      <div style={{ ...carte, padding: 16, marginBottom: 12 }}>
+      <div style={{ ...carte(), padding: 16, marginBottom: 12 }}>
         <BarChart data={chartData} label={`${t("ventes_7j")} (FCFA)`} />
       </div>
 
       {alertesStock.length > 0 && (
-        <div style={{ ...carte, padding: 16, marginBottom: 12 }}>
+        <div style={{ ...carte(), padding: 16, marginBottom: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
             <Pastille nom="alerte" ton="rouge" diametre={30} taille={16} />
             <span style={{ color: C.red, fontWeight: 600, fontSize: 13 }}>{t("alertes_stock")} ({alertesStock.length})</span>
@@ -224,7 +236,7 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         </div>
       )}
 
-      <div style={{ ...carte, padding: 16 }}>
+      <div style={{ ...carte(), padding: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
           <Pastille nom="historique" ton="vert" diametre={30} taille={16} />
           <span style={{ color: C.text, fontWeight: 600, fontSize: 13 }}>{t("dernieres_operations")}</span>

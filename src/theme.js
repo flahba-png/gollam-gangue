@@ -23,7 +23,9 @@ const SOMBRE = {
 export const DEGRADE = "linear-gradient(135deg, #0B5D3B 0%, #1E8A5A 100%)";
 
 // Arrondis, ombres et espacements — une seule échelle pour toute l'app
-export const R = { carte: 16, bouton: 12, pastille: 999, champ: 12 };
+export const R = { petit: 8, carte: 16, bouton: 12, pastille: 999, champ: 12 };
+// Échelle typographique : 5 tailles, pas de sur-mesure
+export const TAILLES = { hero: 34, gros: 20, moyen: 16, texte: 13, petit: 11 };
 export const OMBRE = {
   douce: "0 4px 12px rgba(0,0,0,0.06)",
   carte: "0 4px 12px rgba(0,0,0,0.06)",
@@ -32,9 +34,26 @@ export const OMBRE = {
 };
 export const ESP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
 
+// Style de carte unique : blanc, sans bordure, ombre douce, coins 16px.
+// C'est une fonction (pas un objet figé) pour suivre le changement de thème.
+export const styleCarte = (extra = {}) => ({
+  background: C.surface, borderRadius: R.carte, boxShadow: OMBRE.carte, border: "none", ...extra,
+});
+
 export const PALETTES = { sombre: SOMBRE, clair: CLAIR };
+// L'ancienne version enregistrait « sombre » automatiquement, même sans choix de
+// l'utilisateur. On bascule donc tout le monde une seule fois sur la nouvelle
+// identité claire ; après ça, le choix fait dans Mon compte est respecté.
+const CLE_MIGRATION = "gollam_theme_v2";
 export const themeActuel = () => {
-  try { return localStorage.getItem("gangue_theme") === "sombre" ? "sombre" : "clair"; } catch { return "clair"; }
+  try {
+    if (!localStorage.getItem(CLE_MIGRATION)) {
+      localStorage.setItem(CLE_MIGRATION, "1");
+      localStorage.setItem("gangue_theme", "clair");
+      return "clair";
+    }
+    return localStorage.getItem("gangue_theme") === "sombre" ? "sombre" : "clair";
+  } catch { return "clair"; }
 };
 
 // C est un objet vivant : on mute ses valeurs au changement de thème.

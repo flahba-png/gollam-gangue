@@ -47,6 +47,12 @@ const pastilleHeader = {
   background: "rgba(255,255,255,0.18)", color: "#FFFFFF",
   padding: "4px 10px", borderRadius: 999, fontSize: 11, fontWeight: 600, whiteSpace: "nowrap",
 };
+// Créances clients : toujours en rouge, c'est de l'argent qui n'est pas rentré
+const pastilleAlerte = {
+  display: "inline-flex", alignItems: "center", gap: 4,
+  background: "#FFFFFF", color: "#D93838",
+  padding: "4px 10px", borderRadius: 999, fontSize: 11, fontWeight: 700, whiteSpace: "nowrap",
+};
 const boutonHeader = {
   width: 34, height: 34, borderRadius: 999, flexShrink: 0,
   background: "rgba(255,255,255,0.18)", border: "none", color: "#FFFFFF",
@@ -909,7 +915,7 @@ export default function App() {
           )}
           {peutVoirBenefice && (
             <>
-              <div style={pastilleHeader}>-{fmt(kpi.dettes)}</div>
+              <div style={pastilleAlerte} title="Créances clients (argent que tes clients te doivent)">-{fmt(kpi.dettes)}</div>
               <div style={pastilleHeader}>{kpi.benefice >= 0 ? "+" : ""}{fmt(kpi.benefice)}</div>
             </>
           )}
