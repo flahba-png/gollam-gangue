@@ -1,24 +1,40 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Supabase mocké : petit moteur de requêtes en mémoire qui enregistre les écritures.
-const etat = { produits: {}, plafond: null, dettes: [], inserts: [], updates: [] };
+const etat = { produits: {}, plafond: null, dettes: [], inserts: [], updates: [], collision: 0 };
 
 vi.mock("../supabase", () => ({
   supabase: {
     from: (table) => {
       const b = { _table: table, _ilike: null };
       b.select = () => b;
-      b.eq = () => b;
+      b.eq = (col, val) => { if (col === "id") b._id = val; return b; };
       b.ilike = (_col, val) => { b._ilike = String(val || "").replace(/%/g, ""); return b; };
       b.maybeSingle = async () => {
-        if (table === "produits") return { data: etat.produits[b._ilike] || null };
+        if (table === "produits") {
+          const parNom = etat.produits[b._ilike];
+          const parId = Object.values(etat.produits).find(p => p.id === b._id);
+          return { data: parNom || parId || null };
+        }
         if (table === "plafonds") return { data: etat.plafond };
         return { data: null };
       };
       // `await builder` direct (liste des dettes du client)
       b.then = (resolve) => Promise.resolve({ data: table === "credits" ? etat.dettes : [] }).then(resolve);
       b.insert = async (row) => { etat.inserts.push({ table, row }); return { error: null }; };
-      b.update = (patch) => ({ eq: async () => { etat.updates.push({ table, patch }); return { error: null }; } });
+      // update(...).eq(...).eq(...).select() : écriture conditionnelle.
+      // `etat.collision` simule une autre caisse passée entre la lecture et l'écriture.
+      b.update = (patch) => {
+        const u = { _table: table, _conds: {} };
+        u.eq = (col, val) => { u._conds[col] = val; return u; };
+        u.select = async () => {
+          if (table === "produits" && etat.collision > 0) { etat.collision--; return { data: [], error: null }; }
+          etat.updates.push({ table, patch });
+          return { data: [{ id: u._conds.id ?? 1 }], error: null };
+        };
+        u.then = (res) => { etat.updates.push({ table, patch }); return Promise.resolve({ error: null }).then(res); };
+        return u;
+      };
       return b;
     },
   },
@@ -34,6 +50,25 @@ beforeEach(() => {
   etat.dettes = [];
   etat.inserts = [];
   etat.updates = [];
+  etat.collision = 0;
+});
+
+describe("ecrireOperation — saisies simultanees (deux caisses)", () => {
+  it("recommence si une autre caisse a modifie le stock entre-temps", async () => {
+    etat.produits["Pneu"] = { id: 1, nom: "Pneu", stock: 10, prix_vente: 1000, prix_achat: 600 };
+    etat.collision = 2; // deux tentatives echouent avant de passer
+    const r = await ecrireOperation({ action: "vente", lignes: [{ nom: "Pneu", quantite: 2, prixVente: 1000 }], isCredit: false, client: "", avance: 0 }, "b1");
+    expect(r.ok).toBe(true);
+    expect(etat.updates.find(u => u.table === "produits").patch.stock).toBe(8);
+  });
+
+  it("abandonne proprement si le stock reste sollicite", async () => {
+    etat.produits["Pneu"] = { id: 1, nom: "Pneu", stock: 10, prix_vente: 1000, prix_achat: 600 };
+    etat.collision = 99; // personne ne laisse jamais la place
+    const r = await ecrireOperation({ action: "vente", lignes: [{ nom: "Pneu", quantite: 2, prixVente: 1000 }], isCredit: false, client: "", avance: 0 }, "b1");
+    expect(r.ok).toBe(false);
+    expect(etat.inserts).toHaveLength(0); // aucune vente enregistree
+  });
 });
 
 describe("ecrireOperation — vente comptant", () => {

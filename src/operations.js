@@ -1,6 +1,41 @@
 import { supabase } from "./supabase";
 import { fmt, today, todayISO, heure } from "./theme";
 
+// Retire des unités du stock sans risque quand plusieurs personnes saisissent
+// en même temps. La mise à jour n'a lieu QUE si le stock n'a pas bougé depuis
+// la lecture (`.eq("stock", actuel)`). Sinon une autre caisse est passée : on
+// relit et on recommence. Sans ça, deux ventes simultanées écrasent le calcul
+// l'une de l'autre et le stock se décale silencieusement.
+export const retirerDuStock = async (id, qte, essais = 5) => {
+  for (let i = 0; i < essais; i++) {
+    const { data: p, error } = await supabase.from("produits").select("stock").eq("id", id).maybeSingle();
+    if (error || !p) return { ok: false, err: "produit introuvable" };
+    const actuel = p.stock || 0;
+    if (actuel < qte) return { ok: false, err: `stock insuffisant (${actuel} dispo)` };
+    const { data: maj } = await supabase.from("produits")
+      .update({ stock: actuel - qte })
+      .eq("id", id).eq("stock", actuel)
+      .select("id");
+    if (maj && maj.length > 0) return { ok: true };
+  }
+  return { ok: false, err: "stock très sollicité, recommence la vente" };
+};
+
+// Remet des unités (annulation partielle, retour). Même protection.
+export const rendreAuStock = async (id, qte, essais = 5) => {
+  for (let i = 0; i < essais; i++) {
+    const { data: p, error } = await supabase.from("produits").select("stock").eq("id", id).maybeSingle();
+    if (error || !p) return { ok: false, err: "produit introuvable" };
+    const actuel = p.stock || 0;
+    const { data: maj } = await supabase.from("produits")
+      .update({ stock: actuel + qte })
+      .eq("id", id).eq("stock", actuel)
+      .select("id");
+    if (maj && maj.length > 0) return { ok: true };
+  }
+  return { ok: false, err: "stock très sollicité" };
+};
+
 // Cœur d'écriture des opérations métier (vente, crédit, réception stock, dépense).
 // Extrait d'App.jsx : aucune dépendance à React, donc testable isolément.
 // Renvoie { ok: true } ou { ok: false, err: "message lisible" }.
@@ -53,9 +88,17 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
       }
     }
 
-    // 3. Écriture : on décrémente chaque produit
+    // 3. Écriture : décrément protégé contre les saisies simultanées.
+    // Si une autre caisse a vendu entre-temps, on relit et on recommence ;
+    // si un article échoue, on rend ce qui a déjà été retiré (rien à moitié fait).
+    const retires = [];
     for (const r of resolues) {
-      await supabase.from("produits").update({ stock: r.produit.stock - r.qte }).eq("id", r.produit.id);
+      const res = await retirerDuStock(r.produit.id, r.qte);
+      if (!res.ok) {
+        for (const f of retires) await rendreAuStock(f.id, f.qte);
+        return { ok: false, err: `${r.nom} : ${res.err}` };
+      }
+      retires.push({ id: r.produit.id, qte: r.qte });
     }
 
     if (isCredit) {
