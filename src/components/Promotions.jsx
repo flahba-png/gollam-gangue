@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { C, todayISO, envoyerWhatsApp , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { partagerAffiche } from "../affiche";
 import { supabase } from "../supabase";
 import ProduitSelect from "./ProduitSelect";
@@ -129,7 +130,7 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
               </div>
               <div style={{ textAlign: "right", flexShrink: 0, marginLeft: 8 }}>
                 {badge(statutPromo(p))}
-                <div><button onClick={() => supprimer(p.id)} aria-label="Supprimer la promotion" style={{ marginTop: 6, background: C.red + "18", color: C.red, border: `1px solid ${C.red}33`, borderRadius: 8, padding: "8px 12px", fontSize: 14, cursor: "pointer" }}>🗑️</button></div>
+                <div><button onClick={() => supprimer(p.id)} aria-label="Supprimer la promotion" style={{ marginTop: 6, background: C.red + "18", color: C.red, border: `1px solid ${C.red}33`, borderRadius: 8, padding: "8px 12px", fontSize: 14, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button></div>
               </div>
             </div>
 
@@ -175,5 +176,5 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
   );
 }
 
-const inp = { padding: "8px 10px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
-const lbl = { display: "block", fontSize: 9, color: "var(--muted)", fontWeight: "bold", letterSpacing: 0.5, marginBottom: 4 };
+const inp = { padding: "8px 10px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
+const lbl = { display: "block", fontSize: 11, color: "var(--muted)", fontWeight: 500, marginBottom: 4 };

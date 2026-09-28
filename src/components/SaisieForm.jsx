@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { C, fmt, MODES_PAIEMENT , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { t } from "../i18n";
 import Scanner from "./Scanner";
 import ProduitSelect from "./ProduitSelect";
@@ -207,7 +208,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                   onNouveau={nom => { setProduitId(""); setNouveauNom(nom); }}
                 />
               </div>
-              <button type="button" onClick={() => setScanOuvert(true)} title="Scanner" style={scanBtn}>📷</button>
+              <button type="button" onClick={() => setScanOuvert(true)} title="Scanner" style={scanBtn}><Icone nom="photo" taille={16} /></button>
             </div>
             {!produitId && nouveauNom && (
               <div style={{ fontSize: 11, color: C.green, marginTop: 4 }}>➕ Nouveau produit : « {nouveauNom} »</div>
@@ -268,7 +269,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                   onSelect={p => { if (p) { ajouterAuPanier(p, 1); setScanMsg(`✅ ${p.nom} ajouté`); setTimeout(() => setScanMsg(""), 1500); } }}
                 />
               </div>
-              <button type="button" onClick={() => setScanOuvert(true)} title="Scanner" style={scanBtn}>📷</button>
+              <button type="button" onClick={() => setScanOuvert(true)} title="Scanner" style={scanBtn}><Icone nom="photo" taille={16} /></button>
             </div>
             <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Choisis un produit → il s'ajoute au panier (quantité modifiable ci-dessous).</div>
             {scanMsg && <div style={{ fontSize: 11, marginTop: 4, color: scanMsg.startsWith("✅") ? C.green : scanMsg.startsWith("⚠️") ? C.yellow : C.red }}>{scanMsg}</div>}
@@ -300,7 +301,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                     style={{ width: 82, padding: "5px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "right" }} />
                   <input type="number" min="1" value={l.qte} onChange={e => majQte(l.produitId, e.target.value)} title="Quantité"
                     style={{ width: 46, padding: "5px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "center" }} />
-                  <button type="button" onClick={() => retirerLigne(l.produitId)} aria-label="Retirer du panier" style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "9px 11px", borderRadius: 8, fontSize: 13, cursor: "pointer" }}>✕</button>
+                  <button type="button" onClick={() => retirerLigne(l.produitId)} aria-label="Retirer du panier" style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "9px 11px", borderRadius: 8, fontSize: 13, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button>
                 </div>
                 {/* Sélecteur de tarif (uniquement si le produit a des prix de gros) */}
                 {l.aPaliers && (
@@ -414,6 +415,6 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
   );
 }
 
-const labelStyle = { display: "block", fontSize: 9, color: "var(--muted)", fontWeight: "bold", letterSpacing: 0.5, marginBottom: 4 };
-const inputStyle = { width: "100%", padding: "9px 12px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", fontSize: 13, boxSizing: "border-box", outline: "none" };
+const labelStyle = { display: "block", fontSize: 11, color: "var(--muted)", fontWeight: 500, marginBottom: 4 };
+const inputStyle = { width: "100%", padding: "9px 12px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 13, boxSizing: "border-box", outline: "none" };
 const scanBtn = { flexShrink: 0, width: 44, background: "#4FB5FF22", color: "#4FB5FF", border: "1px solid #4FB5FF44", borderRadius: 8, fontSize: 18, cursor: "pointer" };

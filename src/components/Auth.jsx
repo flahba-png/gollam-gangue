@@ -198,7 +198,7 @@ const inputStyle = {
   padding: "10px 14px",
   background: "var(--surface2)",
   border: "1px solid var(--border)",
-  borderRadius: 8,
+  borderRadius: 12,
   color: "var(--text)",
   fontSize: 13,
   outline: "none"

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { C, today, envoyerWhatsApp, appeler , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 
@@ -192,11 +193,11 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
               {f.telephone && (
                 <>
-                  <button onClick={() => appeler(f.telephone)} title="Appeler" style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>📞</button>
-                  <button onClick={() => envoyerWhatsApp(f.telephone, `Bonjour ${f.nom}`)} title="WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>💬</button>
+                  <button onClick={() => appeler(f.telephone)} title="Appeler" style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="appeler" taille={16} /></button>
+                  <button onClick={() => envoyerWhatsApp(f.telephone, `Bonjour ${f.nom}`)} title="WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
                 </>
               )}
-              <button onClick={() => supprimerFournisseur(f.id)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}>🗑️</button>
+              <button onClick={() => supprimerFournisseur(f.id)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
             </div>
           </div>
         ))}

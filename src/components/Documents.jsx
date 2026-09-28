@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, today , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { imprimerDocument, envoyerDocumentWhatsApp, envoyerDocumentSMS, LIBELLE_DOC } from "../documents";
 import { t } from "../i18n";
@@ -210,7 +211,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
               <span style={{ color: C.text }}>{l.qte}x {l.nom}</span>
               <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <span style={{ color: C.muted }}>{fmt(l.qte * l.pu)}</span>
-                <button onClick={() => setLignes(prev => prev.filter((_, j) => j !== i))} aria-label="Retirer la ligne" style={{ background: C.red + "22", color: C.red, border: "none", borderRadius: 8, padding: "8px 11px", cursor: "pointer", fontSize: 13 }}>✕</button>
+                <button onClick={() => setLignes(prev => prev.filter((_, j) => j !== i))} aria-label="Retirer la ligne" style={{ background: C.red + "22", color: C.red, border: "none", borderRadius: 8, padding: "8px 11px", cursor: "pointer", fontSize: 13 }}><Icone nom="fermer" taille={16} /></button>
               </span>
             </div>
           ))}
@@ -276,7 +277,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
                   {d.statut === "impayee" && <button onClick={() => changerStatut(d, "payee")} style={act(C.green)}>✓ {t("payee")}</button>}
                 </>
               )}
-              <button onClick={() => supprimer(d)} style={act(C.red)}>🗑️</button>
+              <button onClick={() => supprimer(d)} style={act(C.red)}><Icone nom="supprimer" taille={16} /></button>
             </div>
           </div>
         ))}
@@ -285,5 +286,5 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
   );
 }
 
-const inp = { width: "100%", padding: "9px 12px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", fontSize: 13, boxSizing: "border-box", outline: "none" };
+const inp = { width: "100%", padding: "9px 12px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 13, boxSizing: "border-box", outline: "none" };
 const act = (c) => ({ background: c + "22", color: c, border: `1px solid ${c}44`, padding: "5px 10px", borderRadius: 6, fontSize: 11, fontWeight: "bold", cursor: "pointer" });

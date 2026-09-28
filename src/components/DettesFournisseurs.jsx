@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, today, todayISO, envoyerWhatsApp, appeler , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 import { estIndisponible } from "../fallback";
@@ -144,9 +145,9 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
                 <div style={{ textAlign: "right", flexShrink: 0, marginLeft: 8 }}>
                   <div style={{ color: C.red, fontWeight: "bold", fontSize: 14 }}>{fmt(d.reste_a_payer)}</div>
                   <div style={{ display: "flex", gap: 4, marginTop: 4, justifyContent: "flex-end" }}>
-                    {tel && <button onClick={() => appeler(tel)} aria-label="Appeler" style={{ background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 8, padding: "6px 10px", fontSize: 13, cursor: "pointer" }}>📞</button>}
-                    {tel && <button onClick={() => envoyerWhatsApp(tel, `Bonjour, concernant notre dette de ${fmt(d.reste_a_payer)} (${d.description || ""}) — ${boutique?.nom || ""}.`)} aria-label="WhatsApp" style={{ background: "#25D36618", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, padding: "6px 10px", fontSize: 13, cursor: "pointer" }}>💬</button>}
-                    <button onClick={() => supprimer(d)} aria-label="Supprimer" style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}33`, borderRadius: 8, padding: "6px 10px", fontSize: 13, cursor: "pointer" }}>🗑️</button>
+                    {tel && <button onClick={() => appeler(tel)} aria-label="Appeler" style={{ background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 8, padding: "6px 10px", fontSize: 13, cursor: "pointer" }}><Icone nom="appeler" taille={16} /></button>}
+                    {tel && <button onClick={() => envoyerWhatsApp(tel, `Bonjour, concernant notre dette de ${fmt(d.reste_a_payer)} (${d.description || ""}) — ${boutique?.nom || ""}.`)} aria-label="WhatsApp" style={{ background: "#25D36618", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, padding: "6px 10px", fontSize: 13, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>}
+                    <button onClick={() => supprimer(d)} aria-label="Supprimer" style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}33`, borderRadius: 8, padding: "6px 10px", fontSize: 13, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
                   </div>
                 </div>
               </div>
@@ -163,5 +164,5 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
   );
 }
 
-const inp = { padding: "9px 12px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", fontSize: 13, boxSizing: "border-box" };
-const lbl = { display: "block", fontSize: 9, color: "var(--muted)", fontWeight: "bold", letterSpacing: 0.5, marginBottom: 4 };
+const inp = { padding: "9px 12px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 13, boxSizing: "border-box" };
+const lbl = { display: "block", fontSize: 11, color: "var(--muted)", fontWeight: 500, marginBottom: 4 };

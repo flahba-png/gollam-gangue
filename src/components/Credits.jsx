@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { C, fmt, heure, todayISO, envoyerWhatsApp, ageEnJours, SEUIL_RETARD } from "../theme";
+import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { messageRelance as buildRelance, relancerWhatsApp, relancerSMS as relanceSMS } from "../relance";
@@ -139,9 +140,7 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
                     {t("encaisser")} 💰
                   </button>
                   <button onClick={() => relancer(c)} title="Relancer par WhatsApp"
-                    style={{ background: "#25D366", color: "#fff", border: "none", padding: "7px 10px", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
-                    💬
-                  </button>
+                    style={{ background: "#25D366", color: "#fff", border: "none", padding: "7px 10px", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}><Icone nom="whatsapp" taille={16} /></button>
                   <button onClick={() => relancerSMS(c)} title="Relancer par SMS"
                     style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, padding: "7px 10px", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
                     📩

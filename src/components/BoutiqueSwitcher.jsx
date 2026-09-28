@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { C } from "../theme";
+import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 
@@ -108,7 +109,7 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
                     </button>
                     {estPatron && mienne && (
                       <button onClick={() => ouvrirSuppression(b)} title="Supprimer cette boutique" aria-label="Supprimer cette boutique"
-                        style={{ flexShrink: 0, background: "transparent", border: "none", color: C.muted, fontSize: 13, cursor: "pointer", padding: "10px 12px" }}>🗑️</button>
+                        style={{ flexShrink: 0, background: "transparent", border: "none", color: C.muted, fontSize: 13, cursor: "pointer", padding: "10px 12px" }}><Icone nom="supprimer" taille={16} /></button>
                     )}
                   </div>
                   {depots.map(d => (
@@ -119,7 +120,7 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
                       </button>
                       {estPatron && d.proprietaire_id === proprietaireId && (
                         <button onClick={() => ouvrirSuppression(d)} title="Supprimer ce dépôt" aria-label="Supprimer ce dépôt"
-                          style={{ flexShrink: 0, background: "transparent", border: "none", color: C.muted, fontSize: 12, cursor: "pointer", padding: "8px 12px" }}>🗑️</button>
+                          style={{ flexShrink: 0, background: "transparent", border: "none", color: C.muted, fontSize: 12, cursor: "pointer", padding: "8px 12px" }}><Icone nom="supprimer" taille={16} /></button>
                       )}
                     </div>
                   ))}
@@ -210,5 +211,5 @@ const itemStyle = {
 
 const inputStyle = {
   padding: "7px 10px", background: C.surface, border: `1px solid ${C.border}`,
-  borderRadius: 6, color: C.text, fontSize: 12, outline: "none",
+  borderRadius: 12, color: C.text, fontSize: 12, outline: "none",
 };

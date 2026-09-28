@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { C, fmt , styleCarte} from "../theme";
+import { Icone } from "../icones";
 
 // Recherche globale : produits, clients (crédits), mouvements/factures (historique).
 // Un clic sur un résultat amène vers l'onglet concerné.
@@ -65,7 +66,7 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
           <input ref={inputRef} value={q} onChange={e => setQ(e.target.value)}
             placeholder="🔍 Produit, client, facture..."
             style={{ flex: 1, padding: "11px 14px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 14, outline: "none" }} />
-          <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 18, cursor: "pointer" }}>✕</button>
+          <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 18, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button>
         </div>
 
         <div style={{ overflowY: "auto" }}>

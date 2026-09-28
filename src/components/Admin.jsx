@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { C, fmt, appeler, envoyerWhatsApp , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { PRIX_ABONNEMENT } from "../config";
@@ -101,8 +102,8 @@ export default function Admin({ onStatut }) {
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   {a.telephone && (
                     <>
-                      <button onClick={() => appeler(a.telephone)} title="Appeler" style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "4px 7px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>📞</button>
-                      <button onClick={() => relancer(a)} title="Relancer WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 7px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>💬</button>
+                      <button onClick={() => appeler(a.telephone)} title="Appeler" style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "4px 7px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="appeler" taille={16} /></button>
+                      <button onClick={() => relancer(a)} title="Relancer WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 7px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
                     </>
                   )}
                   <span style={{ background: s.c + "22", color: s.c, border: `1px solid ${s.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>{s.t}</span>

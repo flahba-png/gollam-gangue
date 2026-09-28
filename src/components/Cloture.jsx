@@ -189,4 +189,4 @@ const Ligne = ({ label, children }) => (
   </div>
 );
 
-const inp = { width: 120, padding: "7px 10px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)", fontSize: 13, textAlign: "right", outline: "none" };
+const inp = { width: 120, padding: "7px 10px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 13, textAlign: "right", outline: "none" };

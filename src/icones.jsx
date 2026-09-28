@@ -4,6 +4,7 @@ import {
   Truck, ClipboardList, Wallet, Tag, FileText, MessageCircle, Users, Lock,
   ClipboardCheck, TrendingUp, Eye, Crown, Settings, PackagePlus, PackageMinus,
   Search, Save, Scale, Calendar, Clock, Coins, Cloud, AlertTriangle, X,
+  Trash2, Pencil, Megaphone, Camera, Printer, Phone, ShoppingCart, MessageSquare,
 } from "lucide-react";
 import { C } from "./theme";
 
@@ -19,6 +20,9 @@ const ICONES = {
   // Pictogrammes d'interface
   recherche: Search, sauvegarde: Save, balance: Scale, date: Calendar,
   heure: Clock, argent: Coins, nuage: Cloud, alerte: AlertTriangle, fermer: X,
+  // Actions courantes des listes
+  supprimer: Trash2, modifier: Pencil, pub: Megaphone, photo: Camera,
+  imprimer: Printer, appeler: Phone, panier: ShoppingCart, whatsapp: MessageSquare,
 };
 
 // Icône simple : <Icone nom="stock" taille={20} />

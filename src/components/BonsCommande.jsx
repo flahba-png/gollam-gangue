@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, today, todayISO , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import ProduitSelect from "./ProduitSelect";
 import { msgErreur } from "../erreurs";
@@ -151,7 +152,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
             <div key={l.nom} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "5px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
               <span style={{ color: C.text }}>{l.qte}× {l.nom} <span style={{ color: C.muted }}>@ {fmt(l.prix)}</span></span>
               <span style={{ display: "flex", gap: 8, alignItems: "center" }}><b style={{ color: C.green }}>{fmt(l.qte * l.prix)}</b>
-                <button onClick={() => retirerLigne(l.nom)} aria-label="Retirer la ligne" style={{ background: C.red + "22", color: C.red, border: "none", borderRadius: 8, padding: "8px 11px", fontSize: 13, cursor: "pointer" }}>✕</button></span>
+                <button onClick={() => retirerLigne(l.nom)} aria-label="Retirer la ligne" style={{ background: C.red + "22", color: C.red, border: "none", borderRadius: 8, padding: "8px 11px", fontSize: 13, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button></span>
             </div>
           ))}
           <div style={{ display: "flex", justifyContent: "space-between", margin: "10px 0", fontWeight: "bold", color: C.text }}>
@@ -212,5 +213,5 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
   );
 }
 
-const inp = { padding: "8px 10px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
-const lbl = { display: "block", fontSize: 9, color: "var(--muted)", fontWeight: "bold", letterSpacing: 0.5, marginBottom: 4 };
+const inp = { padding: "8px 10px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
+const lbl = { display: "block", fontSize: 11, color: "var(--muted)", fontWeight: 500, marginBottom: 4 };

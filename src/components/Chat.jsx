@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { C , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { demarrerEnregistrement, arreterEnregistrement } from "../recorder";
@@ -174,13 +175,13 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
         <div style={{ display: "flex", gap: 8, alignItems: "center", background: C.surface2, borderRadius: 24, padding: "8px 12px" }}>
           <span style={{ width: 10, height: 10, borderRadius: "50%", background: C.red, animation: "pulse 1s infinite" }} />
           <span style={{ flex: 1, color: C.red, fontSize: 13, fontWeight: "bold" }}>🎤 Enregistrement… parle puis envoie</span>
-          <button onClick={() => arreterVocal(true)} title="Annuler" style={{ background: "transparent", border: "none", color: C.muted, fontSize: 18, cursor: "pointer" }}>✕</button>
+          <button onClick={() => arreterVocal(true)} title="Annuler" style={{ background: "transparent", border: "none", color: C.muted, fontSize: 18, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button>
           <button onClick={() => arreterVocal(false)} title="Envoyer" style={{ width: 42, height: 42, background: C.green, color: C.bg, border: "none", borderRadius: "50%", fontSize: 16, cursor: "pointer" }}>➤</button>
         </div>
       ) : (
         <form onSubmit={envoyer} style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <button type="button" onClick={() => fileRef.current?.click()} disabled={envoiMedia} title="Envoyer une photo"
-            style={{ width: 40, height: 40, flexShrink: 0, background: C.surface2, color: C.blue, border: `1px solid ${C.border}`, borderRadius: "50%", fontSize: 16, cursor: "pointer" }}>📷</button>
+            style={{ width: 40, height: 40, flexShrink: 0, background: C.surface2, color: C.blue, border: `1px solid ${C.border}`, borderRadius: "50%", fontSize: 16, cursor: "pointer" }}><Icone nom="photo" taille={16} /></button>
           <button type="button" onClick={demarrerVocal} disabled={envoiMedia} title="Note vocale"
             style={{ width: 40, height: 40, flexShrink: 0, background: C.surface2, color: C.green, border: `1px solid ${C.border}`, borderRadius: "50%", fontSize: 16, cursor: "pointer" }}>🎤</button>
           <input value={texte} onChange={(e) => setTexte(e.target.value)}

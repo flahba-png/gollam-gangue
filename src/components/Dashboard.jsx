@@ -268,12 +268,8 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
                 )}
                 {h.type === "vente" && (
                   <>
-                    <button onClick={() => onWhatsApp(h)} style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "2px 6px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}>
-                      💬
-                    </button>
-                    <button onClick={() => onImprimer(h)} style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "2px 6px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}>
-                      🖨️
-                    </button>
+                    <button onClick={() => onWhatsApp(h)} style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "2px 6px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
+                    <button onClick={() => onImprimer(h)} style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "2px 6px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="imprimer" taille={16} /></button>
                   </>
                 )}
               </div>

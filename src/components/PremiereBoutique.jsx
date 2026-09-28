@@ -70,4 +70,4 @@ export default function PremiereBoutique({ email, proprietaireId, onCreated, onL
   );
 }
 
-const champ = { width: "100%", boxSizing: "border-box", padding: "11px 14px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", fontSize: 14, outline: "none" };
+const champ = { width: "100%", boxSizing: "border-box", padding: "11px 14px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 14, outline: "none" };

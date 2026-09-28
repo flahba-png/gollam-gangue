@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { C, fmt } from "../theme";
+import { Icone } from "../icones";
 
 // Sélecteur de produit dynamique (autocomplete / combobox).
 // Regroupe les produits par nom unique et affiche le stock TOTAL agrégé.
@@ -83,7 +84,7 @@ export default function ProduitSelect({
             {selne.nom} <span style={{ color: C.muted, fontSize: 11 }}>· stock {selne.stockTotal ?? selne.stock ?? 0}</span>
           </span>
           <button type="button" onClick={effacer} title="Changer" aria-label="Changer de produit"
-            style={{ background: "transparent", border: "none", color: C.muted, cursor: "pointer", fontSize: 15, padding: "8px 10px", margin: "-8px -6px -8px 0" }}>✕</button>
+            style={{ background: "transparent", border: "none", color: C.muted, cursor: "pointer", fontSize: 15, padding: "8px 10px", margin: "-8px -6px -8px 0" }}><Icone nom="fermer" taille={16} /></button>
         </div>
       ) : (
         <input

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { C, fmt, MODES_PAIEMENT, appeler, envoyerWhatsApp , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { CATEGORIES_PERMS, PERMS_VENDEUR, PERMS_GERANT } from "../permissions";
@@ -145,16 +146,14 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               {m.telephone && (
                 <>
-                  <button onClick={() => appeler(m.telephone)} title="Appeler" style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>📞</button>
-                  <button onClick={() => envoyerWhatsApp(m.telephone, `Bonjour ${m.nom}`)} title="WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>💬</button>
+                  <button onClick={() => appeler(m.telephone)} title="Appeler" style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="appeler" taille={16} /></button>
+                  <button onClick={() => envoyerWhatsApp(m.telephone, `Bonjour ${m.nom}`)} title="WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
                 </>
               )}
               <span style={{ background: (m.role === "gerant" ? C.purple : C.blue) + "22", color: m.role === "gerant" ? C.purple : C.blue, border: `1px solid ${(m.role === "gerant" ? C.purple : C.blue)}55`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>
                 {m.role}
               </span>
-              <button onClick={() => retirer(m)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}>
-                🗑️
-              </button>
+              <button onClick={() => retirer(m)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
             </div>
           </div>
         ))}
@@ -187,6 +186,6 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
 
 const inp = {
   width: "100%", padding: "9px 12px", background: C.surface2,
-  border: `1px solid ${C.border}`, borderRadius: 8, color: C.text,
+  border: `1px solid ${C.border}`, borderRadius: 12, color: C.text,
   fontSize: 13, boxSizing: "border-box", outline: "none",
 };

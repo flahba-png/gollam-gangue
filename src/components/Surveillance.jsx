@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { C , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 
@@ -69,7 +70,7 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
       <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 16, width: "100%", maxWidth: 540, marginTop: 24 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}>👁️ Surveillance — {boutiqueActive?.nom || ""}</div>
-          <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 18, cursor: "pointer" }}>✕</button>
+          <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 18, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button>
         </div>
 
         {gestion ? (
@@ -84,7 +85,7 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
                   <input value={c.nom} onChange={e => majLigne(i, "nom", e.target.value)} placeholder="Nom (ex: Caisse Boutique)"
                     style={{ flex: 1, padding: "8px 10px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 13 }} />
                   <button onClick={() => retirerLigne(i)} title="Retirer"
-                    style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "4px 10px", borderRadius: 6, cursor: "pointer", fontSize: 13 }}>🗑️</button>
+                    style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "4px 10px", borderRadius: 6, cursor: "pointer", fontSize: 13 }}><Icone nom="supprimer" taille={16} /></button>
                 </div>
                 <input value={c.url} onChange={e => majLigne(i, "url", e.target.value)} placeholder="URL du flux (https://.../stream.m3u8)"
                   style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12 }} />

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, lazy, Suspense } from "react";
 import { C, fmt , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import Scanner from "./Scanner";
@@ -331,7 +332,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                   )}
                 </div>
                 {/* Tarifs gros (facultatif) */}
-                <div style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 6, padding: 8 }}>
+                <div style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, padding: 8 }}>
                   <div style={{ fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 6 }}>💰 TARIFS GROS (facultatif)</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 6, marginBottom: 6 }}>
                     <input type="number" value={editData.prixDemiGros} onChange={e => setEditData(d => ({ ...d, prixDemiGros: e.target.value }))}
@@ -359,9 +360,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                   <input value={editData.codeBarre} onChange={e => setEditData(d => ({ ...d, codeBarre: e.target.value }))}
                     style={{ ...inputStyle, flex: 1 }} placeholder="Code-barres" />
                   <button type="button" onClick={() => setScanOuvert(true)} title="Scanner le code-barres"
-                    style={{ flexShrink: 0, width: 42, background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 6, fontSize: 16, cursor: "pointer" }}>
-                    📷
-                  </button>
+                    style={{ flexShrink: 0, width: 42, background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 6, fontSize: 16, cursor: "pointer" }}><Icone nom="photo" taille={16} /></button>
                 </div>
                 <input value={editData.refOem} onChange={e => setEditData(d => ({ ...d, refOem: e.target.value }))}
                   style={inputStyle} placeholder="Référence OEM (ex: 90915-YZZD4)" />
@@ -425,17 +424,11 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                   {peutModifier && <div style={{ display: "flex", gap: 4 }}>
                     <button onClick={() => photoDe(p) ? partagerPubArticle({ ...p, photo: photoDe(p) }, boutique, onStatut) : (onStatut && onStatut("📷 Ajoute d'abord une photo à l'article (✏️) pour créer sa pub."))}
                       aria-label="Créer la pub" title="Créer le visuel publicitaire de cet article"
-                      style={{ background: "#25D36618", color: "#25D366", border: "1px solid #25D36644", padding: "8px 12px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}>
-                      📣
-                    </button>
+                      style={{ background: "#25D36618", color: "#25D366", border: "1px solid #25D36644", padding: "8px 12px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}><Icone nom="pub" taille={16} /></button>
                     <button onClick={() => startEdit(p)} aria-label="Modifier"
-                      style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, padding: "8px 12px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}>
-                      ✏️
-                    </button>
+                      style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, padding: "8px 12px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}><Icone nom="modifier" taille={16} /></button>
                     <button onClick={() => supprimerProduit(p.id)} aria-label="Supprimer"
-                      style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "8px 12px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}>
-                      🗑️
-                    </button>
+                      style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "8px 12px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
                   </div>}
                 </div>
               </div>
@@ -451,7 +444,7 @@ const inputStyle = {
   padding: "8px 10px",
   background: "var(--surface2)",
   border: "1px solid var(--border)",
-  borderRadius: 6,
+  borderRadius: 12,
   color: "var(--text)",
   fontSize: 12,
   width: "100%",

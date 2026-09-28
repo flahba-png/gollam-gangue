@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { C } from "../theme";
+import { Icone } from "../icones";
 
 const KEY_FERME = "gangue_install_ferme";
 
@@ -73,9 +74,7 @@ export default function InstallPrompt() {
           </button>
         )}
         <button onClick={fermer}
-          style={{ background: "transparent", color: C.muted, border: "none", fontSize: 18, cursor: "pointer", padding: "0 4px" }}>
-          ✕
-        </button>
+          style={{ background: "transparent", color: C.muted, border: "none", fontSize: 18, cursor: "pointer", padding: "0 4px" }}><Icone nom="fermer" taille={16} /></button>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { C, fmt, appeler, heure, todayISO, envoyerWhatsApp , styleCarte} from "../theme";
+import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { relancerWhatsApp } from "../relance";
 import { msgErreur } from "../erreurs";
@@ -436,14 +437,14 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
         </div>
         <div style={{ display: "flex", gap: 6 }}>
           {clientSel.phone && (
-            <button onClick={() => appeler(clientSel.phone)} title="Appeler" style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}>📞</button>
+            <button onClick={() => appeler(clientSel.phone)} title="Appeler" style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="appeler" taille={16} /></button>
           )}
           {clientSel.phone && clientSel.dette > 0 && (
-            <button onClick={() => relancerWhatsApp({ nom: clientSel.nom, phone: clientSel.phone, reste: clientSel.dette }, boutique)} title="Relancer (WhatsApp)" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}>💬</button>
+            <button onClick={() => relancerWhatsApp({ nom: clientSel.nom, phone: clientSel.phone, reste: clientSel.dette }, boutique)} title="Relancer (WhatsApp)" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
           )}
           <button onClick={() => supprimerClient(clientSel)}
             title={(clientSel.totalAchats || 0) > 0 || (clientSel.dette || 0) > 0 ? "Masquer de la liste (garde l'historique)" : "Supprimer le client"}
-            style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}>🗑️</button>
+            style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
         </div>
       </div>
 
@@ -579,4 +580,4 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   );
 }
 
-const miniInp = { width: 80, padding: "6px 8px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)", fontSize: 12, textAlign: "right" };
+const miniInp = { width: 80, padding: "6px 8px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 12, textAlign: "right" };
