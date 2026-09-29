@@ -1,10 +1,28 @@
 import React, { useState } from "react";
-import { C, DEVISES } from "../theme";
-import { Icone } from "../icones";
+import { C, DEVISES, R, TAILLES, OMBRE, ESP, styleCarte } from "../theme";
+import { Icone, Pastille } from "../icones";
 import { supabase } from "../supabase";
 import { LANGUES_DISPO } from "../i18n";
 import BoutiqueSwitcher from "./BoutiqueSwitcher";
 import { msgErreur } from "../erreurs";
+
+// Un bloc de réglages : pastille + titre, puis le contenu. Une seule carte par sujet.
+function Bloc({ icone, titre, ton = "neutre", children, style }) {
+  return (
+    <div style={styleCarte({ padding: ESP.lg, marginBottom: ESP.md, ...style })}>
+      <div style={{ display: "flex", alignItems: "center", gap: ESP.sm, marginBottom: ESP.md }}>
+        <Pastille nom={icone} ton={ton} diametre={30} taille={16} />
+        <div style={{ fontSize: TAILLES.moyen, fontWeight: 600, color: C.text }}>{titre}</div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// Libellé discret au-dessus d'un champ
+const Libelle = ({ children }) => (
+  <div style={{ fontSize: TAILLES.petit, color: C.muted, marginBottom: ESP.xs }}>{children}</div>
+);
 
 // Écran "Mon compte" : boutiques, email, changer mot de passe, déconnexion
 export default function Compte({ email, onClose, onLogout, onStatut, onExport, onRestaurer, theme = "sombre", onTheme, langue = "fr", onLangue,
@@ -101,16 +119,18 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 400, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 20, overflowY: "auto" }}
       onClick={onClose}>
-      <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: 380, background: C.surface, borderRadius: 14, border: `1px solid ${C.border}`, padding: 20, margin: "auto" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-          <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}>⚙️ Mon compte</div>
-          <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 18, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button>
+      <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: C.bg, borderRadius: R.carte, border: "none", boxShadow: OMBRE.carte, padding: ESP.lg, margin: "auto" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: ESP.lg }}>
+          <div style={{ display: "flex", alignItems: "center", gap: ESP.sm }}>
+            <Icone nom="profil" taille={20} couleur={C.green} />
+            <div style={{ fontSize: TAILLES.gros, fontWeight: 600, color: C.text }}>Réglages</div>
+          </div>
+          <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: "none", borderRadius: R.bouton, color: C.text, cursor: "pointer" }}><Icone nom="fermer" taille={18} /></button>
         </div>
 
         {/* SÉLECTEUR DE BOUTIQUE */}
         {onSelectBoutique && (
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 6 }}>🏪 BOUTIQUE ACTIVE</div>
+          <Bloc icone="boutique" titre="Ma boutique" ton="vert">
             <BoutiqueSwitcher
               boutiques={boutiques} active={boutiqueActive} vueGlobale={vueGlobale}
               proprietaireId={proprietaireId} estPatron={estPatron}
@@ -122,9 +142,9 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
 
             {/* LOGO DE LA BOUTIQUE (reçus/factures) — patron */}
             {estPatron && !vueGlobale && boutiqueActive && (
-              <div style={{ marginTop: 10, background: C.surface2, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10 }}>
+              <div style={{ marginTop: ESP.md, background: C.surface2, borderRadius: R.petit, border: "none", padding: ESP.md }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <div style={{ width: 48, height: 48, borderRadius: 8, background: C.bg, border: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 }}>
+                  <div style={{ width: 48, height: 48, borderRadius: R.petit, background: C.bg, border: "none", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 }}>
                     {boutiqueActive.logo
                       ? <img src={boutiqueActive.logo} alt="logo" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
                       : <span style={{ color: C.muted, fontSize: 18, fontWeight: "bold" }}>{(boutiqueActive.nom || "?").charAt(0).toUpperCase()}</span>}
@@ -135,13 +155,13 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                  <label style={{ flex: 1, textAlign: "center", padding: "7px 0", background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                    {logoEnCours ? "..." : (boutiqueActive.logo ? "Changer" : "📷 Ajouter un logo")}
+                  <label style={{ flex: 1, textAlign: "center", padding: "8px 0", background: C.green + "18", color: C.green, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                    {logoEnCours ? "..." : (boutiqueActive.logo ? "Changer" : <><Icone nom="photo" taille={14} />Ajouter un logo</>)}
                     <input type="file" accept="image/*" onChange={e => { const f = e.target.files[0]; e.target.value = ""; changerLogo(f); }} style={{ display: "none" }} />
                   </label>
                   {boutiqueActive.logo && (
                     <button onClick={retirerLogo}
-                      style={{ padding: "7px 12px", background: C.red + "18", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 6, fontSize: 12, cursor: "pointer" }}>Retirer</button>
+                      style={{ padding: "8px 12px", background: C.red + "18", color: C.red, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Retirer</button>
                   )}
                 </div>
               </div>
@@ -149,8 +169,8 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
 
             {/* MENTIONS LÉGALES FACTURES (RCCM + compte contribuable) */}
             {estPatron && !vueGlobale && boutiqueActive && (
-              <div style={{ marginTop: 10, background: C.surface2, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10 }}>
-                <div style={{ color: C.text, fontSize: 12, fontWeight: "bold" }}><Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Mentions légales (factures)</div>
+              <div style={{ marginTop: ESP.md, background: C.surface2, borderRadius: R.petit, border: "none", padding: ESP.md }}>
+                <div style={{ color: C.text, fontSize: 12, fontWeight: 600 }}><Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Mentions légales (factures)</div>
                 <div style={{ color: C.muted, fontSize: 10, marginBottom: 8 }}>Imprimées sur tes factures, devis et exports comptables. Tout est facultatif.</div>
                 <input value={rccm} onChange={e => setRccm(e.target.value)} placeholder="N° RCCM (ex: CI-ABJ-2026-A-12345)"
                   style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px", marginBottom: 6, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
@@ -169,115 +189,129 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
                   title="Affiché sur les factures pour que tes clients sachent où payer"
                   style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px", marginBottom: 8, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
                 <button onClick={sauverMentions}
-                  style={{ width: "100%", padding: "8px 0", background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+                  style={{ width: "100%", padding: "9px 0", background: C.green + "18", color: C.green, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                   Enregistrer les mentions
                 </button>
               </div>
             )}
-          </div>
+          </Bloc>
         )}
 
-        <div style={{ fontSize: 11, color: C.muted, marginBottom: 4 }}>Email</div>
-        <div style={{ background: C.surface2, borderRadius: 8, padding: "10px 12px", color: C.text, fontSize: 13, marginBottom: 16 }}>{email}</div>
+        <Bloc icone="email" titre="Mon compte">
+          <Libelle>Email</Libelle>
+          <div style={{ background: C.surface2, borderRadius: R.petit, padding: "10px 12px", color: C.text, fontSize: 13, marginBottom: ESP.lg }}>{email}</div>
 
-        <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 8 }}>🔑 CHANGER LE MOT DE PASSE</div>
-        <div style={{ position: "relative", marginBottom: 10 }}>
+          <Libelle>Changer le mot de passe</Libelle>
+          <div style={{ position: "relative", marginBottom: 10 }}>
           <input type={voir ? "text" : "password"} value={nouveau} onChange={e => setNouveau(e.target.value)}
             placeholder="Nouveau mot de passe"
-            style={{ width: "100%", padding: "10px 44px 10px 14px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13, boxSizing: "border-box", outline: "none" }} />
+            style={{ width: "100%", padding: "11px 44px 11px 14px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text, fontSize: 13, boxSizing: "border-box", outline: "none" }} />
           <button type="button" onClick={() => setVoir(v => !v)}
-            style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", fontSize: 16 }}>
-            {voir ? "🙈" : "👁️"}
+            aria-label={voir ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+            style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: C.muted, display: "flex" }}>
+            <Icone nom={voir ? "oeil_ferme" : "journal"} taille={17} />
           </button>
         </div>
         <button onClick={changer} disabled={enCours}
-          style={{ width: "100%", padding: 11, background: enCours ? C.muted : C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer", marginBottom: 16 }}>
+          style={{ width: "100%", padding: 12, background: enCours ? C.muted : C.green, color: "#fff", border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
           {enCours ? "..." : "Mettre à jour le mot de passe"}
         </button>
+        </Bloc>
 
-        {onExport && (
-          <button onClick={onExport}
-            style={{ width: "100%", padding: 11, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer", marginBottom: 10 }}>
-            💾 Sauvegarder mes données
-          </button>
-        )}
-        {onRestaurer && (
-          <label style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 11, background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer", marginBottom: 4, textAlign: "center" }}>
-            ♻️ Restaurer une sauvegarde
-            <input type="file" accept=".json,application/json" onChange={e => { const f = e.target.files[0]; e.target.value = ""; if (f) onRestaurer(f); }} style={{ display: "none" }} />
-          </label>
-        )}
-        {onRestaurer && (
-          <div style={{ fontSize: 10, color: C.muted, marginBottom: 10, lineHeight: 1.4 }}>
-            Réintègre les données d'un fichier <b>.json</b> sans créer de doublons (utile après une erreur ou un changement de téléphone).
-          </div>
+        {(onExport || onRestaurer) && (
+          <Bloc icone="sauvegarde" titre="Mes données">
+            {onExport && (
+              <button onClick={onExport}
+                style={{ width: "100%", padding: 12, background: C.blue + "18", color: C.blue, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                <Icone nom="sauvegarde" taille={16} />Sauvegarder mes données
+              </button>
+            )}
+            {onRestaurer && (
+              <label style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", boxSizing: "border-box", padding: 12, background: C.green + "18", color: C.green, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", marginBottom: ESP.sm }}>
+                <Icone nom="restaurer" taille={16} />Restaurer une sauvegarde
+                <input type="file" accept=".json,application/json" onChange={e => { const f = e.target.files[0]; e.target.value = ""; if (f) onRestaurer(f); }} style={{ display: "none" }} />
+              </label>
+            )}
+            {onRestaurer && (
+              <div style={{ fontSize: TAILLES.petit, color: C.muted, lineHeight: 1.45 }}>
+                Réintègre les données d'un fichier <b>.json</b> sans créer de doublons (utile après une erreur ou un changement de téléphone).
+              </div>
+            )}
+          </Bloc>
         )}
 
         {/* PARAMÈTRES */}
-        <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 8 }}>⚙️ PARAMÈTRES</div>
-        <a href="/aide.html" target="_blank" rel="noopener"
-          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 12px", background: C.surface2, borderRadius: 8, marginBottom: 8, color: C.text, fontSize: 13, textDecoration: "none" }}>
-          <span>❓ Aide & FAQ</span><span style={{ color: C.muted }}>›</span>
-        </a>
-        {/* THÈME */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 12px", background: C.surface2, borderRadius: 8, marginBottom: 8 }}>
-          <span style={{ color: C.text, fontSize: 13 }}>🎨 Thème</span>
-          <div style={{ display: "flex", gap: 4, background: C.bg, borderRadius: 8, padding: 3 }}>
-            {[{ id: "sombre", l: "🌙 Sombre" }, { id: "clair", l: "☀️ Clair" }].map(o => (
-              <button key={o.id} onClick={() => onTheme && onTheme(o.id)}
-                style={{ padding: "5px 10px", borderRadius: 6, border: "none", cursor: "pointer", fontSize: 11, fontWeight: "bold",
-                  background: theme === o.id ? C.green : "transparent", color: theme === o.id ? C.bg : C.muted }}>
-                {o.l}
-              </button>
-            ))}
+        <Bloc icone="theme" titre="Préférences">
+          <a href="/aide.html" target="_blank" rel="noopener"
+            style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px", background: C.surface2, borderRadius: R.petit, marginBottom: ESP.sm, color: C.text, fontSize: 13, textDecoration: "none" }}>
+            <span style={{ display: "flex", alignItems: "center", gap: ESP.sm }}><Icone nom="aide" taille={16} couleur={C.muted} />Aide &amp; FAQ</span>
+            <Icone nom="fleche" taille={16} couleur={C.muted} />
+          </a>
+          {/* THÈME */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 12px", background: C.surface2, borderRadius: R.petit, marginBottom: ESP.sm }}>
+            <span style={{ display: "flex", alignItems: "center", gap: ESP.sm, color: C.text, fontSize: 13 }}><Icone nom="theme" taille={16} couleur={C.muted} />Thème</span>
+            <div style={{ display: "flex", gap: 4, background: C.bg, borderRadius: R.petit, padding: 3 }}>
+              {[{ id: "sombre", l: "Sombre", i: "nuit" }, { id: "clair", l: "Clair", i: "jour" }].map(o => (
+                <button key={o.id} onClick={() => onTheme && onTheme(o.id)}
+                  style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 10px", borderRadius: 6, border: "none", cursor: "pointer", fontSize: 11, fontWeight: 600,
+                    background: theme === o.id ? C.green : "transparent", color: theme === o.id ? "#fff" : C.muted }}>
+                  <Icone nom={o.i} taille={13} />{o.l}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
 
-        {/* LANGUE */}
-        <div style={{ padding: "10px 12px", background: C.surface2, borderRadius: 8, marginBottom: 8 }}>
-          <div style={{ color: C.text, fontSize: 13, marginBottom: 8 }}>🌍 Langue</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-            {LANGUES_DISPO.map(l => (
-              <button key={l.id} onClick={() => onLangue && onLangue(l.id)}
-                style={{ padding: "8px 6px", borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: "bold",
-                  border: `1px solid ${langue === l.id ? C.green : C.border}`,
-                  background: langue === l.id ? C.green + "22" : "transparent",
-                  color: langue === l.id ? C.green : C.text }}>
-                {l.drapeau} {l.nom}
-              </button>
-            ))}
+          {/* LANGUE */}
+          <div style={{ padding: "12px", background: C.surface2, borderRadius: R.petit, marginBottom: ESP.sm }}>
+            <div style={{ display: "flex", alignItems: "center", gap: ESP.sm, color: C.text, fontSize: 13, marginBottom: ESP.sm }}><Icone nom="langue" taille={16} couleur={C.muted} />Langue</div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+              {LANGUES_DISPO.map(l => (
+                <button key={l.id} onClick={() => onLangue && onLangue(l.id)}
+                  style={{ padding: "9px 6px", borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: 600,
+                    border: langue === l.id ? `1px solid ${C.green}` : "1px solid transparent",
+                    background: langue === l.id ? C.green + "22" : C.bg,
+                    color: langue === l.id ? C.green : C.text }}>
+                  {l.drapeau} {l.nom}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
 
-        {/* DEVISE (patron uniquement) */}
-        {estPatron && onDevise && (
-          <div style={{ padding: "10px 12px", background: C.surface2, borderRadius: 8, marginBottom: 8 }}>
-            <div style={{ color: C.text, fontSize: 13, marginBottom: 6 }}>💱 Devise affichée</div>
-            <select value={devise} onChange={e => onDevise(e.target.value)}
-              style={{ width: "100%", padding: "9px 10px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 13 }}>
-              {DEVISES.map(d => <option key={d.code} value={d.code}>{d.nom} — {d.symbole}</option>)}
-            </select>
-            <div style={{ fontSize: 10, color: C.muted, marginTop: 6 }}>Change le symbole monétaire dans toute l'app (montants, reçus, rapports).</div>
-          </div>
-        )}
+          {/* DEVISE (patron uniquement) */}
+          {estPatron && onDevise && (
+            <div style={{ padding: "12px", background: C.surface2, borderRadius: R.petit }}>
+              <div style={{ display: "flex", alignItems: "center", gap: ESP.sm, color: C.text, fontSize: 13, marginBottom: ESP.sm }}><Icone nom="devise" taille={16} couleur={C.muted} />Devise affichée</div>
+              <select value={devise} onChange={e => onDevise(e.target.value)}
+                style={{ width: "100%", padding: "10px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text, fontSize: 13 }}>
+                {DEVISES.map(d => <option key={d.code} value={d.code}>{d.nom} — {d.symbole}</option>)}
+              </select>
+              <div style={{ fontSize: TAILLES.petit, color: C.muted, marginTop: ESP.sm }}>Change le symbole monétaire dans toute l'app (montants, reçus, rapports).</div>
+            </div>
+          )}
+        </Bloc>
 
         <button onClick={onLogout}
-          style={{ width: "100%", padding: 11, marginTop: 6, background: "transparent", color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer", marginBottom: 16 }}>
-          ⏏️ Se déconnecter
+          style={{ width: "100%", padding: 12, background: C.surface, color: C.text, border: "none", boxShadow: OMBRE.douce, borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", marginBottom: ESP.md, display: "flex", alignItems: "center", justifyContent: "center", gap: ESP.sm }}>
+          <Icone nom="deconnexion" taille={16} />Se déconnecter
         </button>
 
+        {/* ZONE SENSIBLE */}
+        <Bloc icone="danger" titre="Zone sensible" ton="rouge">
+          <div style={{ fontSize: TAILLES.petit, color: C.muted, marginBottom: ESP.md, lineHeight: 1.45 }}>
+            Cette action est définitive : boutiques, ventes, stock et clients sont effacés.
+          </div>
+          <button onClick={supprimerCompte} disabled={enCours}
+            style={{ width: "100%", padding: 11, background: C.red + "14", color: C.red, border: "none", borderRadius: R.bouton, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+            Supprimer définitivement mon compte
+          </button>
+        </Bloc>
+
         {/* LIENS LÉGAUX */}
-        <div style={{ display: "flex", justifyContent: "center", gap: 14, marginBottom: 14, fontSize: 11 }}>
+        <div style={{ display: "flex", justifyContent: "center", gap: 14, fontSize: TAILLES.petit }}>
           <a href="/confidentialite.html" target="_blank" rel="noopener" style={{ color: C.muted }}>Confidentialité</a>
           <a href="/cgu.html" target="_blank" rel="noopener" style={{ color: C.muted }}>Conditions</a>
           <a href="/remboursement.html" target="_blank" rel="noopener" style={{ color: C.muted }}>Remboursement</a>
         </div>
-
-        {/* SUPPRESSION DE COMPTE */}
-        <button onClick={supprimerCompte} disabled={enCours}
-          style={{ width: "100%", padding: 9, background: "transparent", color: C.red, border: "none", fontSize: 12, cursor: "pointer", textDecoration: "underline" }}>
-          Supprimer définitivement mon compte
-        </button>
       </div>
     </div>
   );

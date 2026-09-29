@@ -5,6 +5,8 @@ import {
   ClipboardCheck, TrendingUp, Eye, Crown, Settings, PackagePlus, PackageMinus,
   Search, Save, Scale, Calendar, Clock, Coins, Cloud, AlertTriangle, X,
   Trash2, Pencil, Megaphone, Camera, Printer, Phone, ShoppingCart, MessageSquare,
+  Store, Mail, KeyRound, EyeOff, RotateCcw, HelpCircle, Palette, Moon, Sun,
+  Globe, Banknote, LogOut, ChevronRight, ShieldAlert,
 } from "lucide-react";
 import { C } from "./theme";
 
@@ -23,6 +25,11 @@ const ICONES = {
   // Actions courantes des listes
   supprimer: Trash2, modifier: Pencil, pub: Megaphone, photo: Camera,
   imprimer: Printer, appeler: Phone, panier: ShoppingCart, whatsapp: MessageSquare,
+  // Écran Réglages
+  boutique: Store, email: Mail, cle: KeyRound, oeil_ferme: EyeOff,
+  restaurer: RotateCcw, aide: HelpCircle, theme: Palette, nuit: Moon, jour: Sun,
+  langue: Globe, devise: Banknote, deconnexion: LogOut, fleche: ChevronRight,
+  danger: ShieldAlert,
 };
 
 // Icône simple : <Icone nom="stock" taille={20} />
