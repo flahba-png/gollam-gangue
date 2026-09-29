@@ -855,6 +855,21 @@ export default function App() {
     return groupes;
   })();
 
+  // Menu « Plus » du téléphone : mêmes sections que la barre d'ordinateur,
+  // limitées aux onglets qui ne sont pas déjà dans la barre du bas.
+  const groupesPlus = (() => {
+    const ids = new Set(secondaires.map(t => t.id));
+    const vus = new Set();
+    const groupes = SECTIONS_NAV.map(s => {
+      const liste = s.ids.filter(id => ids.has(id)).map(id => tabs.find(t => t.id === id)).filter(Boolean);
+      liste.forEach(t => vus.add(t.id));
+      return { titre: s.titre, tabs: liste };
+    }).filter(g => g.tabs.length > 0);
+    const restants = secondaires.filter(t => !vus.has(t.id)); // filet : rien ne disparaît
+    if (restants.length) groupes.push({ titre: "Autres", tabs: restants });
+    return groupes;
+  })();
+
   // Un onglet de la barre (identique en bas sur téléphone et à gauche sur ordinateur)
   const boutonOnglet = (tab) => {
     const actif = !tab.action && onglet === tab.id;
@@ -1161,23 +1176,28 @@ export default function App() {
         <>
           <div onClick={() => setMenuPlus(false)} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,0.5)" }} />
           <div style={{ position: "fixed", bottom: "calc(60px + env(safe-area-inset-bottom))", left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, zIndex: 151, padding: "0 12px", boxSizing: "border-box" }}>
-            <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: R.carte, padding: 10, boxShadow: OMBRE.douce }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
-                {secondaires.map(tab => {
-                  const actif = onglet === tab.id;
-                  return (
-                    <button key={tab.id} onClick={() => { setOnglet(tab.id); setMenuPlus(false); }}
-                      style={{ position: "relative", padding: "14px 6px", borderRadius: R.bouton, cursor: "pointer",
-                        border: "none", background: actif ? C.vertClair : C.bg }}>
-                      <div style={{ display: "flex", justifyContent: "center", color: actif ? C.green : C.muted }}><Icone nom={tab.icone || tab.id} taille={22} /></div>
-                      <div style={{ fontSize: 10, color: actif ? C.green : C.text, marginTop: 5, fontWeight: actif ? 600 : 400 }}>{tab.title}</div>
-                      {tab.badge > 0 && (
-                        <div style={{ position: "absolute", top: 6, right: 6, background: C.red, color: "#fff", fontSize: 9, minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}>{tab.badge}</div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            <div style={{ background: C.surface, border: "none", borderRadius: R.carte, padding: 10, boxShadow: OMBRE.douce, maxHeight: "68vh", overflowY: "auto" }}>
+              {groupesPlus.map((g, i) => (
+                <div key={g.titre} style={{ marginTop: i === 0 ? 0 : 14 }}>
+                  <div style={{ fontSize: 10, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, margin: "0 4px 6px" }}>{g.titre}</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                    {g.tabs.map(tab => {
+                      const actif = onglet === tab.id;
+                      return (
+                        <button key={tab.id} onClick={() => { setOnglet(tab.id); setMenuPlus(false); }}
+                          style={{ position: "relative", padding: "14px 6px", borderRadius: R.bouton, cursor: "pointer",
+                            border: "none", background: actif ? C.vertClair : C.bg }}>
+                          <div style={{ display: "flex", justifyContent: "center", color: actif ? C.green : C.muted }}><Icone nom={tab.icone || tab.id} taille={22} /></div>
+                          <div style={{ fontSize: 10, color: actif ? C.green : C.text, marginTop: 5, fontWeight: actif ? 600 : 400 }}>{tab.title}</div>
+                          {tab.badge > 0 && (
+                            <div style={{ position: "absolute", top: 6, right: 6, background: C.red, color: "#fff", fontSize: 9, minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}>{tab.badge}</div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </>
