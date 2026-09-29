@@ -314,7 +314,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
         </Bloc>
 
         {/* ZONE SENSIBLE */}
-        <Bloc icone="danger" titre="Zone sensible" ton="rouge" apercu="Supprimer définitivement mon compte">
+        <Bloc icone="danger" titre="Zone sensible" ton="rouge" apercu="Effacement définitif du compte">
           <div style={{ fontSize: TAILLES.petit, color: C.muted, marginBottom: ESP.md, lineHeight: 1.45 }}>
             Cette action est définitive : boutiques, ventes, stock et clients sont effacés.
           </div>

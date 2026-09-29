@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   // Tests : jsdom pour localStorage (couche hors-ligne) ; pool "threads" car le
   // lancement de processus séparés échoue par manque de ressources sur cette machine
-  test: { environment: 'jsdom', pool: 'threads' },
+  test: { environment: 'jsdom', pool: 'threads', setupFiles: ['./src/test-setup.js'] },
   plugins: [
     react(),
     VitePWA({
