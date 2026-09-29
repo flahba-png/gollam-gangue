@@ -841,34 +841,66 @@ export default function App() {
   ].filter(Boolean);
   const tabs = estPatron ? tabsPatron : tabsVendeur;
 
+  // Écrans fusionnés : plusieurs onglets derrière UNE entrée de menu, avec une
+  // barre de sous-onglets en haut du contenu. Les écrans eux-mêmes ne changent
+  // pas — seul le chemin pour y arriver est raccourci.
+  const GROUPES_ECRANS = [
+    { title: "Mouvements de stock", icone: "transferts", membres: ["entrees", "sorties", "transferts", "inventaire"] },
+    { title: "Rapports", icone: "stats", membres: ["historique", "stats"] },
+  ];
+  const groupeDe = (id) => GROUPES_ECRANS.find(g => g.membres.includes(id));
+  // Liste servant à construire les menus : les membres d'un groupe sont
+  // remplacés par une entrée unique, portée par leur premier membre présent.
+  const tabsMenu = (() => {
+    const faits = new Set();
+    return tabs.reduce((acc, t) => {
+      const g = groupeDe(t.id);
+      if (!g) { acc.push(t); return acc; }
+      if (faits.has(g.title)) return acc;
+      faits.add(g.title);
+      const presents = g.membres.map(id => tabs.find(x => x.id === id)).filter(Boolean);
+      acc.push({
+        id: presents[0].id, title: g.title, icone: g.icone, groupe: g.title,
+        badge: presents.reduce((s, x) => s + (x.badge || 0), 0),
+      });
+      return acc;
+    }, []);
+  })();
+  // Sous-onglets du groupe en cours (rien si l'écran n'appartient à aucun groupe)
+  const groupeActif = groupeDe(onglet);
+  const sousOnglets = groupeActif
+    ? groupeActif.membres.map(id => tabs.find(t => t.id === id)).filter(Boolean)
+    : [];
+
   // Barre du bas = 4 principaux + bouton "Plus" (le reste dans un menu)
   const idsPrimaires = estPatron ? ["dashboard", "saisie", "stock", "credits"] : ["saisie", ...(perms.stock_modifier ? ["stock"] : []), ...(perms.credit_accorder ? ["credits"] : []), ...(perms.caisse_voir ? ["caisse"] : [])].slice(0, 4);
   // Sur ordinateur : la barre du bas devient une barre latérale et TOUS les
   // onglets y tiennent (plus besoin du menu « ⋯ Plus »).
-  const primaires = estBureau ? tabs : idsPrimaires.map(id => tabs.find(t => t.id === id)).filter(Boolean);
-  const secondaires = estBureau ? [] : tabs.filter(t => !idsPrimaires.includes(t.id));
+  const primaires = estBureau ? tabsMenu : idsPrimaires.map(id => tabsMenu.find(t => t.id === id)).filter(Boolean);
+  const secondaires = estBureau ? [] : tabsMenu.filter(t => !idsPrimaires.includes(t.id));
 
   // Rangement du menu de bureau par métier (inspiré des ERP : Acteurs, Stock…)
   const SECTIONS_NAV = [
     { titre: "Accueil", ids: ["dashboard"], extras: [{ id: "__profil", icone: "profil", title: "Mon profil", action: () => setCompteOuvert(true) }] },
     { titre: "Ventes", ids: ["saisie", "credits", "documents", "promotions"] },
-    { titre: "Stock", ids: ["stock", "entrees", "sorties", "transferts", "inventaire"] },
+    // "entrees" et "historique" portent leurs groupes (Mouvements, Rapports)
+    { titre: "Stock", ids: ["stock", "entrees"] },
     { titre: "Achats", ids: ["fournisseurs", "bons_commande", "dettes_fourn"] },
     { titre: "Acteurs", ids: ["chat", "equipe"] },
-    { titre: "Rapports", ids: ["historique", "stats"] },
+    { titre: "Rapports", ids: ["historique"] },
     { titre: "Trésorerie", ids: ["caisse"] },
     { titre: "Contrôle", ids: ["journal", "admin"] },
   ];
   const groupesNav = (() => {
     const places = new Set();
     const groupes = SECTIONS_NAV.map(s => {
-      const liste = s.ids.map(id => tabs.find(t => t.id === id)).filter(Boolean);
+      const liste = s.ids.map(id => tabsMenu.find(t => t.id === id)).filter(Boolean);
       liste.forEach(t => places.add(t.id));
       // Entrées spéciales (ex : Mon profil, qui ouvre un panneau au lieu d'un onglet)
       const complet = liste.length > 0 ? [...liste, ...(s.extras || [])] : [];
       return { titre: s.titre, tabs: complet };
     }).filter(g => g.tabs.length > 0);
-    const restants = tabs.filter(t => !places.has(t.id)); // filet : rien ne disparaît
+    const restants = tabsMenu.filter(t => !places.has(t.id)); // filet : rien ne disparaît
     if (restants.length) groupes.push({ titre: "Autres", tabs: restants });
     return groupes;
   })();
@@ -879,7 +911,7 @@ export default function App() {
     const ids = new Set(secondaires.map(t => t.id));
     const vus = new Set();
     const groupes = SECTIONS_NAV.map(s => {
-      const liste = s.ids.filter(id => ids.has(id)).map(id => tabs.find(t => t.id === id)).filter(Boolean);
+      const liste = s.ids.filter(id => ids.has(id)).map(id => tabsMenu.find(t => t.id === id)).filter(Boolean);
       liste.forEach(t => vus.add(t.id));
       return { titre: s.titre, tabs: liste };
     }).filter(g => g.tabs.length > 0);
@@ -888,9 +920,14 @@ export default function App() {
     return groupes;
   })();
 
+  // Une entrée groupée s'allume dès qu'on est sur l'un de ses écrans
+  const estActif = (tab) => !tab.action && (tab.groupe
+    ? (groupeActif && groupeActif.title === tab.groupe)
+    : onglet === tab.id);
+
   // Un onglet de la barre (identique en bas sur téléphone et à gauche sur ordinateur)
   const boutonOnglet = (tab) => {
-    const actif = !tab.action && onglet === tab.id;
+    const actif = estActif(tab);
     return (
       <button key={tab.id} onClick={() => { if (tab.action) { tab.action(); return; } setOnglet(tab.id); setMenuPlus(false); }} className={`nav-btn${actif ? " nav-btn-actif" : ""}`}
         style={{ flex: 1, padding: "8px 2px 7px", background: "transparent", border: "none", cursor: "pointer", position: "relative" }}>
@@ -1051,6 +1088,23 @@ export default function App() {
         );
       })()}
 
+      {/* Sous-onglets d'un écran groupé : un seul niveau, toujours visible,
+          jamais de menu déroulant — on voit où on est et où on peut aller. */}
+      {sousOnglets.length > 1 && (
+        <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "12px 12px 0", WebkitOverflowScrolling: "touch" }}>
+          {sousOnglets.map(t => {
+            const actif = onglet === t.id;
+            return (
+              <button key={t.id} onClick={() => setOnglet(t.id)}
+                style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, padding: "8px 13px", borderRadius: R.pastille, cursor: "pointer", fontSize: 12, fontWeight: 600,
+                  border: "none", background: actif ? C.green : C.surface, color: actif ? "#FFFFFF" : C.text, boxShadow: actif ? "none" : OMBRE.douce }}>
+                <Icone nom={t.icone || t.id} taille={15} />{t.title}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div key={onglet} className="tab-content app-content" style={{ paddingTop: 12, paddingBottom: "calc(70px + env(safe-area-inset-bottom))" }}>
        <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: C.muted, fontSize: 13 }}>⏳ Chargement…</div>}>
         {onglet === "dashboard" && <Dashboard kpi={kpi} historique={historique} credits={credits} produits={produits} dettesFournisseurs={dettesFournisseurs} estPatron={peutVoirBenefice} onImprimer={h => imprimerFacture(h, boutique)} onWhatsApp={h => envoyerRecuWhatsApp(h, boutique)} onVoirCredits={() => setOnglet("credits")} cameras={(!vueGlobale && boutiqueActive?.cameras) || []} peutGererCameras={estPatron && !vueGlobale} onSurveillance={() => setSurveillanceOuverte(true)} />}
@@ -1197,10 +1251,13 @@ export default function App() {
             <div style={{ background: C.surface, border: "none", borderRadius: R.carte, padding: 10, boxShadow: OMBRE.douce, maxHeight: "68vh", overflowY: "auto" }}>
               {groupesPlus.map((g, i) => (
                 <div key={g.titre} style={{ marginTop: i === 0 ? 0 : 14 }}>
-                  <div style={{ fontSize: 10, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, margin: "0 4px 6px" }}>{g.titre}</div>
+                  {/* Titre inutile si la section ne contient qu'une entrée du même nom */}
+                  {!(g.tabs.length === 1 && g.tabs[0].title === g.titre) && (
+                    <div style={{ fontSize: 10, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, margin: "0 4px 6px" }}>{g.titre}</div>
+                  )}
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
                     {g.tabs.map(tab => {
-                      const actif = onglet === tab.id;
+                      const actif = estActif(tab);
                       return (
                         <button key={tab.id} onClick={() => { setOnglet(tab.id); setMenuPlus(false); }}
                           style={{ position: "relative", padding: "14px 6px", borderRadius: R.bouton, cursor: "pointer",
