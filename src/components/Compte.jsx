@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { C, DEVISES, R, TAILLES, OMBRE, ESP, styleCarte } from "../theme";
 import { Icone, Pastille } from "../icones";
 import { supabase } from "../supabase";
@@ -6,15 +6,24 @@ import { LANGUES_DISPO } from "../i18n";
 import BoutiqueSwitcher from "./BoutiqueSwitcher";
 import { msgErreur } from "../erreurs";
 
-// Un bloc de réglages : pastille + titre, puis le contenu. Une seule carte par sujet.
-function Bloc({ icone, titre, ton = "neutre", children, style }) {
+// Un bloc de réglages : pastille + titre cliquable, contenu replié par défaut.
+// On ne déroule que ce qu'on vient chercher : l'écran tient sur une hauteur.
+function Bloc({ icone, titre, apercu, ton = "neutre", ouvertInitial = false, children, style }) {
+  const [ouvert, setOuvert] = useState(ouvertInitial);
   return (
-    <div style={styleCarte({ padding: ESP.lg, marginBottom: ESP.md, ...style })}>
-      <div style={{ display: "flex", alignItems: "center", gap: ESP.sm, marginBottom: ESP.md }}>
+    <div style={styleCarte({ padding: ESP.lg, marginBottom: ESP.md, breakInside: "avoid", ...style })}>
+      <button onClick={() => setOuvert(o => !o)} aria-expanded={ouvert}
+        style={{ display: "flex", alignItems: "center", gap: ESP.sm, width: "100%", padding: 0, background: "transparent", border: "none", cursor: "pointer", textAlign: "left" }}>
         <Pastille nom={icone} ton={ton} diametre={30} taille={16} />
-        <div style={{ fontSize: TAILLES.moyen, fontWeight: 600, color: C.text }}>{titre}</div>
-      </div>
-      {children}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: TAILLES.moyen, fontWeight: 600, color: C.text }}>{titre}</div>
+          {apercu && <div style={{ fontSize: TAILLES.petit, color: C.muted, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{apercu}</div>}
+        </div>
+        <span style={{ color: C.muted, display: "flex", transform: ouvert ? "rotate(90deg)" : "none", transition: "transform .15s" }}>
+          <Icone nom="fleche" taille={18} />
+        </span>
+      </button>
+      {ouvert && <div style={{ marginTop: ESP.md }}>{children}</div>}
     </div>
   );
 }
@@ -29,6 +38,14 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   devise = "XOF", onDevise,
   boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee }) {
   const [logoEnCours, setLogoEnCours] = useState(false);
+  // Ordinateur : deux colonnes, comme le reste de l'app (même seuil que App.jsx)
+  const [estBureau, setEstBureau] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const maj = e => setEstBureau(e.matches);
+    mq.addEventListener("change", maj);
+    return () => mq.removeEventListener("change", maj);
+  }, []);
   // Mentions légales des factures (RCCM, NCC, statut juridique, siège, paiement)
   const [rccm, setRccm] = useState(boutiqueActive?.rccm || "");
   const [ncc, setNcc] = useState(boutiqueActive?.ncc || "");
@@ -117,20 +134,23 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   };
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 400, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 20, overflowY: "auto" }}
-      onClick={onClose}>
-      <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: C.bg, borderRadius: R.carte, border: "none", boxShadow: OMBRE.carte, padding: ESP.lg, margin: "auto" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: ESP.lg }}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 400, background: C.bg, overflowY: "auto" }}>
+      {/* En-tête fixe : on peut fermer sans remonter en haut */}
+      <div style={{ position: "sticky", top: 0, zIndex: 2, background: C.bg, padding: `${ESP.lg}px ${ESP.lg}px ${ESP.md}px` }}>
+        <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: ESP.sm }}>
             <Icone nom="profil" taille={20} couleur={C.green} />
             <div style={{ fontSize: TAILLES.gros, fontWeight: 600, color: C.text }}>Réglages</div>
           </div>
           <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: "none", borderRadius: R.bouton, color: C.text, cursor: "pointer" }}><Icone nom="fermer" taille={18} /></button>
         </div>
+      </div>
 
-        {/* SÉLECTEUR DE BOUTIQUE */}
+      <div style={{ maxWidth: 960, margin: "0 auto", padding: `0 ${ESP.lg}px ${ESP.xl}px`, columnCount: estBureau ? 2 : 1, columnGap: ESP.md }}>
+
+        {/* SÉLECTEUR DE BOUTIQUE — l'action la plus fréquente, toujours visible */}
         {onSelectBoutique && (
-          <Bloc icone="boutique" titre="Ma boutique" ton="vert">
+          <div style={styleCarte({ padding: ESP.lg, marginBottom: ESP.md, breakInside: "avoid" })}>
             <BoutiqueSwitcher
               boutiques={boutiques} active={boutiqueActive} vueGlobale={vueGlobale}
               proprietaireId={proprietaireId} estPatron={estPatron}
@@ -139,10 +159,15 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
               onCreated={onBoutiqueCreated}
               onSupprimee={onBoutiqueSupprimee}
               onStatut={onStatut} />
+          </div>
+        )}
 
+        {/* IDENTITÉ SUR LES FACTURES — réglé une fois, donc replié */}
+        {estPatron && !vueGlobale && boutiqueActive && (
+          <Bloc icone="documents" titre="Identité sur les factures"
+            apercu={`${boutiqueActive.logo ? "Logo ajouté" : "Aucun logo"} · ${rccm ? "RCCM " + rccm : "RCCM non renseigné"}`}>
             {/* LOGO DE LA BOUTIQUE (reçus/factures) — patron */}
-            {estPatron && !vueGlobale && boutiqueActive && (
-              <div style={{ marginTop: ESP.md, paddingTop: ESP.md, borderTop: `1px solid ${C.border}` }}>
+            <div>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <div style={{ width: 48, height: 48, borderRadius: R.petit, background: C.bg, border: "none", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 }}>
                     {boutiqueActive.logo
@@ -164,12 +189,10 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
                       style={{ padding: "8px 12px", background: C.red + "18", color: C.red, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Retirer</button>
                   )}
                 </div>
-              </div>
-            )}
+            </div>
 
             {/* MENTIONS LÉGALES FACTURES (RCCM + compte contribuable) */}
-            {estPatron && !vueGlobale && boutiqueActive && (
-              <div style={{ marginTop: ESP.md, paddingTop: ESP.md, borderTop: `1px solid ${C.border}` }}>
+            <div style={{ marginTop: ESP.md, paddingTop: ESP.md, borderTop: `1px solid ${C.border}` }}>
                 <div style={{ color: C.text, fontSize: 12, fontWeight: 600 }}><Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Mentions légales (factures)</div>
                 <div style={{ color: C.muted, fontSize: 10, marginBottom: 8 }}>Imprimées sur tes factures, devis et exports comptables. Tout est facultatif.</div>
                 <input value={rccm} onChange={e => setRccm(e.target.value)} placeholder="N° RCCM (ex: CI-ABJ-2026-A-12345)"
@@ -192,12 +215,11 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
                   style={{ width: "100%", padding: "9px 0", background: C.green + "18", color: C.green, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                   Enregistrer les mentions
                 </button>
-              </div>
-            )}
+            </div>
           </Bloc>
         )}
 
-        <Bloc icone="email" titre="Mon compte">
+        <Bloc icone="email" titre="Mon compte" apercu={email}>
           <Libelle>Email</Libelle>
           <div style={{ background: C.surface2, borderRadius: R.petit, padding: "10px 12px", color: C.text, fontSize: 13, marginBottom: ESP.lg }}>{email}</div>
 
@@ -219,7 +241,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
         </Bloc>
 
         {(onExport || onRestaurer) && (
-          <Bloc icone="sauvegarde" titre="Mes données">
+          <Bloc icone="sauvegarde" titre="Mes données" apercu="Sauvegarder ou restaurer un fichier .json">
             {onExport && (
               <button onClick={onExport}
                 style={{ width: "100%", padding: 12, background: C.blue + "18", color: C.blue, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
@@ -241,7 +263,8 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
         )}
 
         {/* PARAMÈTRES */}
-        <Bloc icone="theme" titre="Préférences">
+        <Bloc icone="theme" titre="Préférences"
+          apercu={`${theme === "clair" ? "Clair" : "Sombre"} · ${(LANGUES_DISPO.find(l => l.id === langue) || {}).nom || langue} · ${devise}`}>
           <a href="/aide.html" target="_blank" rel="noopener"
             style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px", background: C.surface2, borderRadius: R.petit, marginBottom: ESP.sm, color: C.text, fontSize: 13, textDecoration: "none" }}>
             <span style={{ display: "flex", alignItems: "center", gap: ESP.sm }}><Icone nom="aide" taille={16} couleur={C.muted} />Aide &amp; FAQ</span>
@@ -290,13 +313,8 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
           )}
         </Bloc>
 
-        <button onClick={onLogout}
-          style={{ width: "100%", padding: 12, background: C.surface, color: C.text, border: "none", boxShadow: OMBRE.douce, borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", marginBottom: ESP.md, display: "flex", alignItems: "center", justifyContent: "center", gap: ESP.sm }}>
-          <Icone nom="deconnexion" taille={16} />Se déconnecter
-        </button>
-
         {/* ZONE SENSIBLE */}
-        <Bloc icone="danger" titre="Zone sensible" ton="rouge">
+        <Bloc icone="danger" titre="Zone sensible" ton="rouge" apercu="Supprimer définitivement mon compte">
           <div style={{ fontSize: TAILLES.petit, color: C.muted, marginBottom: ESP.md, lineHeight: 1.45 }}>
             Cette action est définitive : boutiques, ventes, stock et clients sont effacés.
           </div>
@@ -306,7 +324,14 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
           </button>
         </Bloc>
 
-        {/* LIENS LÉGAUX */}
+      </div>
+
+      {/* PIED : déconnexion puis liens légaux, hors des colonnes */}
+      <div style={{ maxWidth: 480, margin: "0 auto", padding: `0 ${ESP.lg}px ${ESP.xl}px` }}>
+        <button onClick={onLogout}
+          style={{ width: "100%", padding: 12, background: C.surface, color: C.text, border: "none", boxShadow: OMBRE.douce, borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", marginBottom: ESP.lg, display: "flex", alignItems: "center", justifyContent: "center", gap: ESP.sm }}>
+          <Icone nom="deconnexion" taille={16} />Se déconnecter
+        </button>
         <div style={{ display: "flex", justifyContent: "center", gap: 14, fontSize: TAILLES.petit }}>
           <a href="/confidentialite.html" target="_blank" rel="noopener" style={{ color: C.muted }}>Confidentialité</a>
           <a href="/cgu.html" target="_blank" rel="noopener" style={{ color: C.muted }}>Conditions</a>
