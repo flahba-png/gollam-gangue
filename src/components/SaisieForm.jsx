@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { C, fmt, MODES_PAIEMENT , styleCarte} from "../theme";
+import { C, fmt, MODES_PAIEMENT, styleCarte, R } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import Scanner from "./Scanner";
@@ -34,7 +34,18 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
 
   const [uniteSaisie, setUniteSaisie] = useState("piece"); // piece | carton (réception stock)
   const [scanOuvert, setScanOuvert] = useState(false);
-  const [scanMsg, setScanMsg] = useState("");
+  // Message sous le champ produit. Le ton est porté par l'état, plus par un
+  // préfixe emoji dans le texte : la couleur ne dépend plus de la ponctuation.
+  const [scanMsg, setScanMsg] = useState(null); // { texte, ton: ok|alerte|erreur }
+  const msgOk = (texte) => setScanMsg({ texte, ton: "ok" });
+  const msgAlerte = (texte) => setScanMsg({ texte, ton: "alerte" });
+  const msgErr = (texte) => setScanMsg({ texte, ton: "erreur" });
+  const TONS = { ok: C.green, alerte: C.yellow, erreur: C.red };
+  const Message = () => scanMsg ? (
+    <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, marginTop: 4, color: TONS[scanMsg.ton] }}>
+      <Icone nom={scanMsg.ton === "ok" ? "inventaire" : "alerte"} taille={13} />{scanMsg.texte}
+    </div>
+  ) : null;
 
   const estPanier = type === "vente" || type === "credit";
   const produitSel = produits.find(p => String(p.id) === String(produitId));
@@ -59,7 +70,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
   // Ajoute la ligne courante au panier
   const ajouterAuPanier = (prod, qte = 1) => {
     const p = prod || produitSel;
-    if (!p) { setScanMsg("⚠️ Choisis un produit."); return; }
+    if (!p) { msgAlerte("Choisis un produit."); return; }
     const q = parseInt(qte) || 1;
     const pct = promos[(p.nom || "").trim().toLowerCase()] || 0;
     setPanier(prev => {
@@ -97,10 +108,10 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
   const onScan = (code) => {
     setScanOuvert(false);
     const p = produits.find(x => x.code_barre && x.code_barre === code);
-    if (!p) { setScanMsg(`❌ Code ${code} non reconnu. Associe-le dans l'onglet Stock.`); setTimeout(() => setScanMsg(""), 4000); return; }
-    if (estPanier) { ajouterAuPanier(p, 1); setScanMsg(`✅ ${p.nom} ajouté au panier`); }
-    else { setProduitId(String(p.id)); setScanMsg(`✅ ${p.nom} sélectionné`); }
-    setTimeout(() => setScanMsg(""), 3000);
+    if (!p) { msgErr(`Code ${code} non reconnu. Associe-le dans l'onglet Stock.`); setTimeout(() => setScanMsg(null), 4000); return; }
+    if (estPanier) { ajouterAuPanier(p, 1); msgOk(`${p.nom} ajouté au panier`); }
+    else { setProduitId(String(p.id)); msgOk(`${p.nom} sélectionné`); }
+    setTimeout(() => setScanMsg(null), 3000);
   };
 
   const submit = (e) => {
@@ -125,14 +136,14 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
     }
 
     // vente / crédit : panier
-    if (panier.length === 0) { setScanMsg("⚠️ Ajoute au moins un article au panier."); return; }
-    if (totalPanier <= 0) { setScanMsg("⚠️ Le total est de 0 F — vérifie les prix."); return; }
+    if (panier.length === 0) { msgAlerte("Ajoute au moins un article au panier."); return; }
+    if (totalPanier <= 0) { msgAlerte("Le total est de 0 F — vérifie les prix."); return; }
 
     // Paiement mixte : la répartition doit égaler le montant à encaisser
     let paiements = null;
     if (mixte) {
-      if (cibleEncaisse <= 0) { setScanMsg("⚠️ Rien à encaisser pour un paiement mixte."); return; }
-      if (sommeRepart !== cibleEncaisse) { setScanMsg(`⚠️ La répartition (${fmt(sommeRepart)}) doit égaler ${fmt(cibleEncaisse)}.`); return; }
+      if (cibleEncaisse <= 0) { msgAlerte("Rien à encaisser pour un paiement mixte."); return; }
+      if (sommeRepart !== cibleEncaisse) { msgAlerte(`La répartition (${fmt(sommeRepart)}) doit égaler ${fmt(cibleEncaisse)}.`); return; }
       paiements = {};
       MODES_PAIEMENT.forEach(m => { const v = parseInt(repart[m.id]) || 0; if (v > 0) paiements[m.id] = v; });
     }
@@ -152,12 +163,12 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
   };
 
   const types = estEntrepot
-    ? [{ id: "ajout", label: `🟢 ${t("reception_stock")}`, color: C.blue }]
+    ? [{ id: "ajout", label: t("reception_stock"), icone: "entrees", color: C.blue }]
     : [
-        { id: "vente", label: `🔴 ${t("vente")}`, color: C.green },
-        { id: "ajout", label: `🟢 ${t("stock")}`, color: C.blue },
-        { id: "credit", label: `📒 ${t("credit")}`, color: C.yellow },
-        { id: "depense", label: `💸 ${t("depense")}`, color: C.red },
+        { id: "vente", label: t("vente"), icone: "panier", color: C.green },
+        { id: "ajout", label: t("stock"), icone: "entrees", color: C.blue },
+        { id: "credit", label: t("credit"), icone: "credits", color: C.yellow },
+        { id: "depense", label: t("depense"), icone: "argent", color: C.red },
       ];
 
   return (
@@ -168,10 +179,11 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
       <div style={{ display: "grid", gridTemplateColumns: estEntrepot ? "1fr" : "1fr 1fr 1fr 1fr", gap: 6, marginBottom: 14 }}>
         {types.map(ty => (
           <button key={ty.id} type="button" onClick={() => { setType(ty.id); resetTout(); }}
-            style={{ padding: "8px 4px", borderRadius: 8, fontSize: 11, fontWeight: "bold", cursor: "pointer",
-              border: `1px solid ${type === ty.id ? ty.color : C.border}`,
-              background: type === ty.id ? ty.color + "22" : "transparent",
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "9px 4px", borderRadius: R.bouton, fontSize: 11, fontWeight: 600, cursor: "pointer",
+              border: "none",
+              background: type === ty.id ? ty.color + "1F" : C.surface2,
               color: type === ty.id ? ty.color : C.muted }}>
+            <Icone nom={ty.icone} taille={16} />
             {ty.label}
           </button>
         ))}
@@ -188,7 +200,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
             <input type="number" inputMode="numeric" value={prixUnit} onChange={e => setPrixUnit(e.target.value)} placeholder="0" style={inputStyle} />
           </div>
           <div>
-            <label style={labelStyle}>👤 QUI A PRIS L'ARGENT ? (facultatif)</label>
+            <label style={labelStyle}>QUI A PRIS L'ARGENT ? (facultatif)</label>
             <input value={beneficiaire} onChange={e => setBeneficiaire(e.target.value)} list="beneficiaires-connus"
               placeholder="Ex: Moussa, le chauffeur, moi-même..." style={inputStyle} />
             <datalist id="beneficiaires-connus">{beneficiairesConnus.map((b, i) => <option key={i} value={b} />)}</datalist>
@@ -211,9 +223,9 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
               <button type="button" onClick={() => setScanOuvert(true)} title="Scanner" style={scanBtn}><Icone nom="photo" taille={16} /></button>
             </div>
             {!produitId && nouveauNom && (
-              <div style={{ fontSize: 11, color: C.green, marginTop: 4 }}>➕ Nouveau produit : « {nouveauNom} »</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: C.green, marginTop: 4 }}><Icone nom="saisie" taille={13} />Nouveau produit : « {nouveauNom} »</div>
             )}
-            {scanMsg && <div style={{ fontSize: 11, marginTop: 4, color: scanMsg.startsWith("✅") ? C.green : C.red }}>{scanMsg}</div>}
+            <Message />
           </div>
           {!produitId && nouveauNom && (
             <div style={{ marginBottom: 10 }}>
@@ -266,13 +278,13 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                 <ProduitSelect
                   produits={produits} value=""
                   placeholder="Rechercher un produit à ajouter…"
-                  onSelect={p => { if (p) { ajouterAuPanier(p, 1); setScanMsg(`✅ ${p.nom} ajouté`); setTimeout(() => setScanMsg(""), 1500); } }}
+                  onSelect={p => { if (p) { ajouterAuPanier(p, 1); msgOk(`${p.nom} ajouté`); setTimeout(() => setScanMsg(null), 1500); } }}
                 />
               </div>
               <button type="button" onClick={() => setScanOuvert(true)} title="Scanner" style={scanBtn}><Icone nom="photo" taille={16} /></button>
             </div>
             <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Choisis un produit → il s'ajoute au panier (quantité modifiable ci-dessous).</div>
-            {scanMsg && <div style={{ fontSize: 11, marginTop: 4, color: scanMsg.startsWith("✅") ? C.green : scanMsg.startsWith("⚠️") ? C.yellow : C.red }}>{scanMsg}</div>}
+            <Message />
           </div>
 
           {/* PANIER */}
@@ -314,7 +326,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                       {l.mode === "manuel" && <option value="manuel">Manuel</option>}
                     </select>
                     <span style={{ fontSize: 9, fontWeight: "bold", color: l.mode === "manuel" ? C.yellow : C.blue, background: (l.mode === "manuel" ? C.yellow : C.blue) + "18", borderRadius: 8, padding: "1px 6px" }}>
-                      {l.mode === "manuel" ? "✍️ prix manuel" : `→ ${labelPalier(l.palier)}`}
+                      {l.mode === "manuel" ? "prix manuel" : labelPalier(l.palier)}
                     </span>
                   </div>
                 )}
@@ -339,7 +351,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                     style={inputStyle} />
                   <datalist id="clients-saisie">{clientsConnus.map((c, i) => <option key={i} value={c.nom} />)}</datalist>
                 </div>
-                <div><label style={labelStyle}>📱 TÉLÉPHONE</label><input type="tel" value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="07 00 00 00 00" style={inputStyle} /></div>
+                <div><label style={labelStyle}>TÉLÉPHONE</label><input type="tel" value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="07 00 00 00 00" style={inputStyle} /></div>
               </div>
               <div style={{ marginBottom: 10 }}>
                 <label style={labelStyle}>AVANCE VERSÉE (F)</label>
@@ -358,7 +370,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
             <label style={labelStyle}>{t("mode_paiement").toUpperCase()}{type === "credit" ? " (avance)" : ""}</label>
             <button type="button" onClick={() => setMixte(v => !v)}
               style={{ background: "transparent", border: "none", color: mixte ? C.green : C.blue, fontSize: 11, fontWeight: "bold", cursor: "pointer" }}>
-              {mixte ? "← Paiement simple" : "➗ Paiement mixte"}
+              {mixte ? "Paiement simple" : "Paiement mixte"}
             </button>
           </div>
 
@@ -371,7 +383,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                     border: `1px solid ${modePaiement === m.id ? m.color : C.border}`,
                     background: modePaiement === m.id ? m.color + "22" : "transparent",
                     color: modePaiement === m.id ? m.color : C.muted }}>
-                  <span>{m.emoji}</span> {m.label}
+                  <span style={{ width: 8, height: 8, borderRadius: 999, background: m.color, flexShrink: 0 }} /> {m.label}
                 </button>
               ))}
             </div>
@@ -379,7 +391,9 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
             <div style={{ background: C.surface2, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10 }}>
               {MODES_PAIEMENT.map(m => (
                 <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                  <span style={{ flex: 1, fontSize: 12, color: C.text }}>{m.emoji} {m.label}</span>
+                  <span style={{ flex: 1, fontSize: 12, color: C.text, display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 999, background: m.color, flexShrink: 0 }} />{m.label}
+                  </span>
                   <input type="number" inputMode="numeric" value={repart[m.id] || ""} placeholder="0"
                     onChange={e => setRepart(r => ({ ...r, [m.id]: e.target.value }))}
                     style={{ width: 100, padding: "6px 8px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: m.color, fontSize: 12, textAlign: "right" }} />
@@ -406,8 +420,8 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
         const off = chargement || venteBloquee;
         return (
           <button type="submit" disabled={off}
-            style={{ width: "100%", padding: 12, marginTop: 4, background: off ? C.muted : C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 14, cursor: off ? "not-allowed" : "pointer", opacity: venteBloquee ? 0.7 : 1 }}>
-            {chargement ? "⏳..." : estPanier ? `✅ ${t("enregistrer_vente")}${totalPanier > 0 ? ` (${fmt(totalNet)})` : ""}` : `✅ ${t("enregistrer")}`}
+            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", padding: 13, marginTop: 4, background: off ? C.muted : C.green, color: "#FFFFFF", border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 14, cursor: off ? "not-allowed" : "pointer", opacity: venteBloquee ? 0.7 : 1 }}>
+            {chargement ? "…" : <><Icone nom="inventaire" taille={17} />{estPanier ? `${t("enregistrer_vente")}${totalPanier > 0 ? ` (${fmt(totalNet)})` : ""}` : t("enregistrer")}</>}
           </button>
         );
       })()}
