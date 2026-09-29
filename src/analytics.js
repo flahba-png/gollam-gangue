@@ -1,4 +1,5 @@
 import { fmt, today } from "./theme";
+import { esc as escHtml } from "./securite";
 
 // Parse "2x Pneu" → { qte: 2, nom: "Pneu" }. Retourne null si ce n'est pas une vente d'article.
 const parseArticle = (article) => {
@@ -157,10 +158,10 @@ export const exporterAnalysePDF = (data, boutique) => {
   const { kpi, palmares, dormants, mois, txMarge, capitalDormantTotal } = data;
   const w = window.open("", "_blank", "width=800,height=900");
   const ligneProduit = palmares.slice(0, 10).map((p, i) =>
-    `<tr><td>${i + 1}</td><td>${p.nom}</td><td style="text-align:right">${p.unites}</td><td style="text-align:right">${fmt(p.ca)}</td><td style="text-align:right;color:#0a0">${fmt(p.marge)}</td></tr>`
+    `<tr><td>${i + 1}</td><td>${escHtml(p.nom)}</td><td style="text-align:right">${p.unites}</td><td style="text-align:right">${fmt(p.ca)}</td><td style="text-align:right;color:#0a0">${fmt(p.marge)}</td></tr>`
   ).join("");
   const ligneDormant = dormants.slice(0, 10).map(p =>
-    `<tr><td>${p.nom}</td><td style="text-align:right">${p.stock} u</td><td style="text-align:right;color:#c00">${fmt(p.capitalBloque)}</td></tr>`
+    `<tr><td>${escHtml(p.nom)}</td><td style="text-align:right">${p.stock} u</td><td style="text-align:right;color:#c00">${fmt(p.capitalBloque)}</td></tr>`
   ).join("");
 
   w.document.write(`<html><head><title>Rapport financier</title><style>

@@ -1,4 +1,5 @@
 import { fmt, nb } from "./theme";
+import { esc } from "./securite";
 
 // Dossier d'activité sur 12 mois — document à présenter à une microfinance,
 // une banque ou un partenaire.
@@ -97,7 +98,7 @@ export const imprimerDossierActivite = (historique, credits, produits, boutique,
   ].filter(Boolean).join(" &nbsp;·&nbsp; ");
 
   const w = window.open("", "_blank", "width=860,height=960");
-  w.document.write(`<html><head><title>Dossier d'activité — ${boutique?.nom || "Boutique"}</title><style>
+  w.document.write(`<html><head><title>Dossier d'activité — ${esc(boutique?.nom || "Boutique")}</title><style>
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{font-family:Arial,sans-serif;color:#222;max-width:780px;margin:auto;padding:30px}
     h1{font-size:21px;margin:0}
@@ -131,7 +132,7 @@ export const imprimerDossierActivite = (historique, credits, produits, boutique,
       <button onclick="window.print()">🖨️ Imprimer / PDF</button>
     </div>
 
-    <h1>${boutique?.nom || "Boutique"}</h1>
+    <h1>${esc(boutique?.nom || "Boutique")}</h1>
     <div class="sub">Dossier d'activité · ${debut} à ${fin} · ${boutique?.siege || boutique?.ville || ""}</div>
     <div class="ident">${ident || "Établi le " + new Date().toLocaleDateString("fr-FR")}</div>
 

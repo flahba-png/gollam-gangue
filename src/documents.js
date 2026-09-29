@@ -1,4 +1,5 @@
 import { fmt, today, envoyerWhatsApp, envoyerSMS } from "./theme";
+import { esc, escImage } from "./securite";
 
 export const LIBELLE_DOC = {
   devis: "DEVIS",
@@ -15,7 +16,7 @@ export const imprimerDocument = (doc, boutique) => {
   const lignesHTML = (doc.lignes || []).map((l, i) => `
     <tr>
       <td>${i + 1}</td>
-      <td>${l.nom}</td>
+      <td>${esc(l.nom)}</td>
       <td style="text-align:center">${l.qte}</td>
       ${avecPrix ? `<td style="text-align:right">${fmt(l.pu)}</td><td style="text-align:right">${fmt(l.qte * l.pu)}</td>` : ""}
     </tr>`).join("");
@@ -59,25 +60,25 @@ export const imprimerDocument = (doc, boutique) => {
       <button onclick="window.print()">🖨️ Imprimer</button>
     </div>
     <div class="top">
-      <div>${boutique?.logo ? `<img src="${boutique.logo}" alt="logo" style="max-width:140px;max-height:64px;object-fit:contain;float:left;margin-right:12px" />` : `<div class="logo">${(boutique?.nom || "G").charAt(0).toUpperCase()}</div>`}
-        <div class="bn">${boutique?.nom || "Ma Boutique"}${boutique?.statut_juridique ? ` <span style="font-size:12px;color:#666;font-weight:normal">(${boutique.statut_juridique})</span>` : ""}</div>
-        <div class="bv">${boutique?.siege || boutique?.ville || "Côte d'Ivoire"}</div>
-        ${boutique?.rccm || boutique?.ncc ? `<div class="bv">${boutique?.rccm ? `RCCM : ${boutique.rccm}` : ""}${boutique?.rccm && boutique?.ncc ? " · " : ""}${boutique?.ncc ? `NCC : ${boutique.ncc}` : ""}</div>` : ""}</div>
-      <div class="doc"><div class="t">${titre}</div><div class="n">N° ${doc.numero || "—"}<br>Date : ${doc.date || today()}
-        ${doc.type === "devis" && doc.validite ? `<br>Valable jusqu'au ${doc.validite}` : ""}</div></div>
+      <div>${escImage(boutique?.logo) ? `<img src="${escImage(boutique.logo)}" alt="logo" style="max-width:140px;max-height:64px;object-fit:contain;float:left;margin-right:12px" />` : `<div class="logo">${esc((boutique?.nom || "G").charAt(0).toUpperCase())}</div>`}
+        <div class="bn">${esc(boutique?.nom || "Ma Boutique")}${boutique?.statut_juridique ? ` <span style="font-size:12px;color:#666;font-weight:normal">(${esc(boutique.statut_juridique)})</span>` : ""}</div>
+        <div class="bv">${esc(boutique?.siege || boutique?.ville || "Côte d'Ivoire")}</div>
+        ${boutique?.rccm || boutique?.ncc ? `<div class="bv">${boutique?.rccm ? `RCCM : ${esc(boutique.rccm)}` : ""}${boutique?.rccm && boutique?.ncc ? " · " : ""}${boutique?.ncc ? `NCC : ${esc(boutique.ncc)}` : ""}</div>` : ""}</div>
+      <div class="doc"><div class="t">${esc(titre)}</div><div class="n">N° ${esc(doc.numero || "—")}<br>Date : ${esc(doc.date || today())}
+        ${doc.type === "devis" && doc.validite ? `<br>Valable jusqu'au ${esc(doc.validite)}` : ""}</div></div>
     </div>
     <div class="infos">
-      <div><div class="b">Émis par</div>${boutique?.nom || ""}<br>${boutique?.ville || ""}</div>
-      <div style="text-align:right"><div class="b">Destinataire</div>${doc.client || "Client"}<br>${doc.client_phone || ""}</div>
+      <div><div class="b">Émis par</div>${esc(boutique?.nom || "")}<br>${esc(boutique?.ville || "")}</div>
+      <div style="text-align:right"><div class="b">Destinataire</div>${esc(doc.client || "Client")}<br>${esc(doc.client_phone || "")}</div>
     </div>
     <table class="items"><tr><th>#</th><th>Désignation</th><th style="text-align:center">Qté</th>
       ${avecPrix ? "<th style='text-align:right'>P.U.</th><th style='text-align:right'>Total</th>" : ""}</tr>
       ${lignesHTML}</table>
     ${totaux}
-    ${avecPrix && boutique?.infos_paiement ? `<div class="notes" style="background:#eefaf4;border:1px solid #bfe8d6"><b>💳 Modalités de paiement :</b> ${boutique.infos_paiement}</div>` : ""}
-    ${doc.notes ? `<div class="notes"><b>Notes :</b> ${doc.notes}</div>` : ""}
+    ${avecPrix && boutique?.infos_paiement ? `<div class="notes" style="background:#eefaf4;border:1px solid #bfe8d6"><b>💳 Modalités de paiement :</b> ${esc(boutique.infos_paiement)}</div>` : ""}
+    ${doc.notes ? `<div class="notes"><b>Notes :</b> ${esc(doc.notes)}</div>` : ""}
     ${doc.type === "devis" ? '<div class="notes">Ce devis est valable sous réserve de disponibilité des articles. Bon pour accord : __________</div>' : ""}
-    <div class="foot">Merci pour votre confiance — ${boutique?.nom || "Gollam"}${boutique?.rccm ? ` · RCCM ${boutique.rccm}` : ""}${boutique?.ncc ? ` · NCC ${boutique.ncc}` : ""}</div>
+    <div class="foot">Merci pour votre confiance — ${esc(boutique?.nom || "Gollam")}${boutique?.rccm ? ` · RCCM ${esc(boutique.rccm)}` : ""}${boutique?.ncc ? ` · NCC ${esc(boutique.ncc)}` : ""}</div>
   </body></html>`);
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 400);

@@ -1,5 +1,6 @@
 import { fmt, envoyerWhatsApp } from "./theme";
 import { ventesParProduit } from "./analytics";
+import { esc } from "./securite";
 
 // Rapport mensuel du patron : les chiffres qui comptent, en une page.
 // PDF via impression navigateur + résumé texte envoyable WhatsApp.
@@ -30,11 +31,11 @@ export const imprimerRapportMensuel = (historique, credits, boutique, moisISO) =
   const k = chiffresDuMois(historique, credits, moisISO);
   const label = moisLabel(moisISO);
   const topHTML = k.top.map((p, i) => `
-    <tr><td>${i + 1}</td><td>${p.nom}</td><td style="text-align:center">${p.unites}</td>
+    <tr><td>${i + 1}</td><td>${esc(p.nom)}</td><td style="text-align:center">${p.unites}</td>
     <td style="text-align:right">${fmt(p.ca)}</td><td style="text-align:right">${fmt(Math.round(p.marge))}</td></tr>`).join("");
 
   const w = window.open("", "_blank", "width=800,height=900");
-  w.document.write(`<html><head><title>Rapport ${label} — ${boutique?.nom || ""}</title><style>
+  w.document.write(`<html><head><title>Rapport ${esc(label)} — ${esc(boutique?.nom || "")}</title><style>
     body{font-family:Arial,sans-serif;color:#222;max-width:700px;margin:auto;padding:30px}
     h1{font-size:20px;margin:0} .sub{color:#666;font-size:13px;margin-bottom:20px}
     .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px}
@@ -56,7 +57,7 @@ export const imprimerRapportMensuel = (historique, credits, boutique, moisISO) =
       <span style="font-weight:bold">Rapport mensuel</span>
       <button onclick="window.print()">🖨️ Imprimer / PDF</button>
     </div>
-    <h1>${boutique?.nom || "Boutique"} — Rapport mensuel</h1>
+    <h1>${esc(boutique?.nom || "Boutique")} — Rapport mensuel</h1>
     <div class="sub">${label} · ${boutique?.ville || ""}${boutique?.rccm ? " · RCCM " + boutique.rccm : ""}</div>
     <div class="kpis">
       <div class="kpi"><div class="l">Chiffre d'affaires</div><div class="v green">${fmt(k.ca)}</div></div>

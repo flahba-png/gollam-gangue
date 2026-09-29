@@ -1,4 +1,5 @@
 import { fmt, today, modePaiement, envoyerWhatsApp } from "./theme";
+import { esc, escImage } from "./securite";
 
 // Libellé du paiement : « Espèces » ou, si mixte, « Espèces 1 000 + Wave 1 000 »
 const libellePaiement = (log) => {
@@ -84,23 +85,23 @@ export const imprimerFacture = (log, boutique) => {
       <button onclick="window.close()">← Retour</button>
       <button onclick="window.print()">🖨️ Imprimer</button>
     </div>
-    <div class="h">${boutique?.logo ? `<img src="${boutique.logo}" alt="logo" style="max-width:120px;max-height:60px;object-fit:contain;margin:0 auto 6px;display:block" />` : `<div class="logo">${(boutique?.nom || "G").charAt(0).toUpperCase()}</div>`}<div class="t">${(boutique?.nom || "GOLLAM").toUpperCase()}</div>
-    <div class="i">Pièces Auto & Moto — ${boutique?.ville || "Côte d'Ivoire"}</div>
-    <div class="i">${today()} à ${log.heure}</div>
-    <div class="i">Reçu N° ${(log.id ?? "").toString().slice(-6).toUpperCase()}</div></div>
-    <div class="i"><b>CLIENT :</b> ${info.client}</div>
-    <div class="i"><b>PAIEMENT :</b> ${mode.emoji} ${libellePaiement(log)}</div>
+    <div class="h">${escImage(boutique?.logo) ? `<img src="${escImage(boutique.logo)}" alt="logo" style="max-width:120px;max-height:60px;object-fit:contain;margin:0 auto 6px;display:block" />` : `<div class="logo">${esc((boutique?.nom || "G").charAt(0).toUpperCase())}</div>`}<div class="t">${esc((boutique?.nom || "GOLLAM").toUpperCase())}</div>
+    <div class="i">Pièces Auto & Moto — ${esc(boutique?.ville || "Côte d'Ivoire")}</div>
+    <div class="i">${esc(today())} à ${esc(log.heure)}</div>
+    <div class="i">Reçu N° ${esc((log.id ?? "").toString().slice(-6).toUpperCase())}</div></div>
+    <div class="i"><b>CLIENT :</b> ${esc(info.client)}</div>
+    <div class="i"><b>PAIEMENT :</b> ${mode.emoji} ${esc(libellePaiement(log))}</div>
     <table><tr style="font-weight:bold"><td>Article</td><td style="text-align:right">Montant</td></tr>
     ${Array.isArray(info.lignes) && info.lignes.length
-      ? info.lignes.map(l => `<tr><td>${l.qte}x ${l.nom}</td><td style="text-align:right">${fmt(l.total)}</td></tr>`).join("")
-      : `<tr><td>${info.article}</td><td style="text-align:right">${fmt(info.total)}</td></tr>`}
+      ? info.lignes.map(l => `<tr><td>${esc(l.qte)}x ${esc(l.nom)}</td><td style="text-align:right">${fmt(l.total)}</td></tr>`).join("")
+      : `<tr><td>${esc(info.article)}</td><td style="text-align:right">${fmt(info.total)}</td></tr>`}
     </table>
     ${info.remise > 0 ? `<div class="tot" style="font-size:11px;color:#000">Remise : -${fmt(info.remise)}</div>` : ""}
     ${(() => { const taux = parseFloat(boutique?.taux_tva) || 0; if (taux <= 0) return ""; const ht = Math.round((info.total || 0) / (1 + taux / 100)); return `<div class="tot" style="font-size:10px;font-weight:normal">HT : ${fmt(ht)} &nbsp; TVA ${taux}% : ${fmt((info.total || 0) - ht)}</div>`; })()}
     <div class="tot">TOTAL : ${fmt(info.total)}</div>
     <div class="tot" style="color:${info.reste > 0 ? '#000' : '#000'};font-size:11px">
       ${info.reste > 0 ? `RESTE DÛ : ${fmt(info.reste)}` : "✅ SOLDÉ"}</div>
-    ${boutique?.infos_paiement && (info.reste || 0) > 0 ? `<div class="f" style="font-weight:bold">💳 Paiement : ${boutique.infos_paiement}</div>` : ""}
+    ${boutique?.infos_paiement && (info.reste || 0) > 0 ? `<div class="f" style="font-weight:bold">💳 Paiement : ${esc(boutique.infos_paiement)}</div>` : ""}
     <div class="f">Merci pour votre confiance !</div>
   </body></html>`);
   w.document.close();
