@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, lazy, Suspense } from "react";
-import { C, fmt , styleCarte} from "../theme";
+import { C, fmt, styleCarte, R } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
@@ -50,7 +50,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
 
   const creerProduit = async () => {
     const nom = (nouveau.nom || "").trim();
-    if (!nom) { onStatut && onStatut("⚠️ Donne un nom au produit."); return; }
+    if (!nom) { onStatut && onStatut("Donne un nom au produit."); return; }
     if (produits.some(p => (p.nom || "").trim().toLowerCase() === nom.toLowerCase())) {
       onStatut && onStatut(`ℹ️ « ${nom} » existe déjà dans le catalogue.`); return;
     }
@@ -67,7 +67,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
     if (error) { onStatut && onStatut(msgErreur(error, "La création")); return; }
     setNouveau({ nom: "", categorie: "", prixAchat: "", prixVente: "", stock: "" });
     setCreation(false);
-    onStatut && onStatut(`✅ « ${nom} » ajouté au catalogue. Touche ✏️ pour la photo et les tarifs gros.`);
+    onStatut && onStatut(`« ${nom} » ajouté au catalogue. Touche le crayon pour la photo et les tarifs gros.`);
     onRefresh();
   };
 
@@ -150,7 +150,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       // (photo, tarifs gros) pour ne jamais bloquer la sauvegarde du produit.
       const { photo, marque, prix_demi_gros, prix_gros, seuil_demi_gros, seuil_gros, ...base } = nouveau;
       ({ error } = await supabase.from("produits").update(base).eq("id", editId));
-      if (!error && (photo || marque || prix_demi_gros || prix_gros)) onStatut && onStatut("⚠️ Produit enregistré, mais photo/marque/tarifs gros nécessitent la mise à jour de la base (SUPABASE_TOUT_EN_UN.sql).");
+      if (!error && (photo || marque || prix_demi_gros || prix_gros)) onStatut && onStatut("Produit enregistré, mais photo/marque/tarifs gros nécessitent la mise à jour de la base (SUPABASE_TOUT_EN_UN.sql).");
     }
     if (error) { setSauvegarde(false); onStatut && onStatut(msgErreur(error, "L'enregistrement")); return; }
     if (onAudit) await onAudit({ table: "produits", cibleId: editId, action: "modification", ancien, nouveau });
@@ -181,15 +181,15 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
 
       {peutModifier && !creation && (
         <button onClick={() => setCreation(true)}
-          style={{ width: "100%", padding: 12, marginBottom: 8, background: C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 14, cursor: "pointer" }}>
-          ➕ Nouveau produit
+          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", padding: 13, marginBottom: 8, background: C.green, color: "#FFFFFF", border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 14, cursor: "pointer" }}>
+          <Icone nom="saisie" taille={17} />Nouveau produit
         </button>
       )}
 
       {/* CRÉATION RAPIDE D'UN PRODUIT */}
       {peutModifier && creation && (
-        <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.green}55`, padding: 14, marginBottom: 10 }}>
-          <div style={{ fontWeight: "bold", color: C.text, fontSize: 13, marginBottom: 10 }}>➕ Nouveau produit</div>
+        <div style={{ ...styleCarte(), padding: 14, marginBottom: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 600, color: C.text, fontSize: 13, marginBottom: 10 }}><Icone nom="saisie" taille={15} />Nouveau produit</div>
           <input value={nouveau.nom} onChange={e => setNouveau(n => ({ ...n, nom: e.target.value }))}
             placeholder="Nom du produit *" autoFocus style={{ ...inputStyle, marginBottom: 6 }} />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 6 }}>
@@ -218,22 +218,25 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
 
       {peutModifier && (
         <button onClick={() => setImportOuvert(true)}
-          style={{ width: "100%", padding: 11, marginBottom: 10, background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
-          📥 Importer depuis Excel / CSV
+          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", padding: 12, marginBottom: 10, background: C.green + "18", color: C.green, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
+          <Icone nom="entrees" taille={16} />Importer depuis Excel / CSV
         </button>
       )}
 
       {onTransfer && (
         <button onClick={onTransfer}
-          style={{ width: "100%", padding: 11, marginBottom: 10, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
-          🔄 {t("transferer_stock")}
+          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", padding: 12, marginBottom: 10, background: C.blue + "18", color: C.blue, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
+          <Icone nom="transferts" taille={16} />{t("transferer_stock")}
         </button>
       )}
 
-      <div style={{ marginBottom: 8 }}>
-        <input type="text" placeholder={`🔍 ${t("rechercher_produit")}`}
+      <div style={{ marginBottom: 8, position: "relative" }}>
+        <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: C.muted, display: "flex", pointerEvents: "none" }}>
+          <Icone nom="recherche" taille={16} />
+        </span>
+        <input type="text" placeholder={t("rechercher_produit")}
           value={recherche} onChange={e => setRecherche(e.target.value)}
-          style={{ width: "100%", padding: "10px 14px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13, boxSizing: "border-box" }} />
+          style={{ width: "100%", padding: "11px 14px 11px 38px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text, fontSize: 13, boxSizing: "border-box" }} />
       </div>
 
       {/* TRI */}
@@ -251,7 +254,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       {/* FILTRE MARQUE (avec le nombre d'articles) */}
       {marques.length > 0 && (
         <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6, marginBottom: 6, alignItems: "center" }}>
-          <span style={{ fontSize: 11, color: C.muted, flexShrink: 0 }}>🏷️ Marque :</span>
+          <span style={{ fontSize: 11, color: C.muted, flexShrink: 0 }}>Marque :</span>
           {[["toutes", `Toutes (${produits.length})`], ...marques.map(([m, n]) => [m, `${m} (${n})`]), ["_sans", "Sans marque"]].map(([id, label]) => (
             <button key={id} onClick={() => setMarque(id)}
               style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, fontSize: 11, fontWeight: "bold", cursor: "pointer", whiteSpace: "nowrap",
@@ -314,16 +317,16 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                   <div style={{ width: 48, height: 48, borderRadius: 8, background: "var(--surface2)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 }}>
                     {editData.photo
                       ? <img src={editData.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                      : <span style={{ fontSize: 20 }}>📦</span>}
+                      : <span style={{ color: C.muted, display: "flex" }}><Icone nom="stock" taille={20} /></span>}
                   </div>
-                  <label style={{ flex: 1, textAlign: "center", padding: "9px 0", background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                    {editData.photo ? "📷 Changer la photo" : "📷 Photo de l'article"}
+                  <label style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, flex: 1, padding: "10px 0", background: C.blue + "18", color: C.blue, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                    <Icone nom="photo" taille={14} />{editData.photo ? "Changer la photo" : "Photo de l'article"}
                     <input type="file" accept="image/*" style={{ display: "none" }}
                       onChange={async e => {
                         const f = e.target.files[0]; e.target.value = "";
                         if (!f) return;
                         try { const d = await compresserPhoto(f); setEditData(x => ({ ...x, photo: d })); }
-                        catch { onStatut && onStatut("❌ Photo illisible."); }
+                        catch { onStatut && onStatut("Photo illisible."); }
                       }} />
                   </label>
                   {editData.photo && (
@@ -372,8 +375,8 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                   style={inputStyle} placeholder="Pièces par carton (1 = aucun)" />
                 <div style={{ display: "flex", gap: 6 }}>
                   <button onClick={saveEdit} disabled={sauvegarde}
-                    style={{ flex: 1, padding: "6px 0", background: C.green, color: C.bg, border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
-                    {sauvegarde ? "..." : "✅ Sauvegarder"}
+                    style={{ flex: 1, padding: "8px 0", background: C.green, color: "#FFFFFF", border: "none", borderRadius: R.petit, fontWeight: 600, cursor: "pointer", fontSize: 12 }}>
+                    {sauvegarde ? "..." : "Sauvegarder"}
                   </button>
                   <button onClick={() => setEditId(null)}
                     style={{ padding: "6px 12px", background: C.surface2, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
@@ -409,7 +412,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                     </div>
                   )}
                   {p.reference_oem && <div style={{ fontSize: 10, color: C.blue, marginTop: 1 }}>réf. {p.reference_oem}</div>}
-                  {p.compatibilite && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}>🚗 {p.compatibilite}</div>}
+                  {p.compatibilite && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}>compatible : {p.compatibilite}</div>}
                   {p.unites_par_carton > 1 && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}><Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{p.unites_par_carton} pièces/carton</div>}
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
@@ -422,7 +425,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                     {p.stock || 0} u
                   </span>
                   {peutModifier && <div style={{ display: "flex", gap: 4 }}>
-                    <button onClick={() => photoDe(p) ? partagerPubArticle({ ...p, photo: photoDe(p) }, boutique, onStatut) : (onStatut && onStatut("📷 Ajoute d'abord une photo à l'article (✏️) pour créer sa pub."))}
+                    <button onClick={() => photoDe(p) ? partagerPubArticle({ ...p, photo: photoDe(p) }, boutique, onStatut) : (onStatut && onStatut("Ajoute d'abord une photo à l'article (crayon) pour créer sa pub."))}
                       aria-label="Créer la pub" title="Créer le visuel publicitaire de cet article"
                       style={{ background: "#25D36618", color: "#25D366", border: "1px solid #25D36644", padding: "8px 12px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}><Icone nom="pub" taille={16} /></button>
                     <button onClick={() => startEdit(p)} aria-label="Modifier"
