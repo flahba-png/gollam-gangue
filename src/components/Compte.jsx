@@ -142,7 +142,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
 
             {/* LOGO DE LA BOUTIQUE (reçus/factures) — patron */}
             {estPatron && !vueGlobale && boutiqueActive && (
-              <div style={{ marginTop: ESP.md, background: C.surface2, borderRadius: R.petit, border: "none", padding: ESP.md }}>
+              <div style={{ marginTop: ESP.md, paddingTop: ESP.md, borderTop: `1px solid ${C.border}` }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <div style={{ width: 48, height: 48, borderRadius: R.petit, background: C.bg, border: "none", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 }}>
                     {boutiqueActive.logo
@@ -169,7 +169,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
 
             {/* MENTIONS LÉGALES FACTURES (RCCM + compte contribuable) */}
             {estPatron && !vueGlobale && boutiqueActive && (
-              <div style={{ marginTop: ESP.md, background: C.surface2, borderRadius: R.petit, border: "none", padding: ESP.md }}>
+              <div style={{ marginTop: ESP.md, paddingTop: ESP.md, borderTop: `1px solid ${C.border}` }}>
                 <div style={{ color: C.text, fontSize: 12, fontWeight: 600 }}><Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Mentions légales (factures)</div>
                 <div style={{ color: C.muted, fontSize: 10, marginBottom: 8 }}>Imprimées sur tes factures, devis et exports comptables. Tout est facultatif.</div>
                 <input value={rccm} onChange={e => setRccm(e.target.value)} placeholder="N° RCCM (ex: CI-ABJ-2026-A-12345)"

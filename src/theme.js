@@ -4,7 +4,9 @@
 
 // Thème clair (identité principale) : vert profond, fond très clair, cartes blanches
 const CLAIR = {
-  bg: "#F5F7F6", surface: "#FFFFFF", surface2: "#E6F4EC", border: "#E8EBE9",
+  // surface2 = conteneur neutre (champs, lignes, puces). Volontairement GRIS :
+  // le vert reste un signal, jamais un fond.
+  bg: "#F5F7F6", surface: "#FFFFFF", surface2: "#F0F2F1", border: "#E8EBE9",
   green: "#0B5D3B",          // vert principal (marque, actions)
   vertClair: "#E6F4EC",      // pastilles, éléments actifs
   positif: "#1E8A5A", red: "#D93838", yellow: "#E0A100", blue: "#0B5D3B",
@@ -12,7 +14,7 @@ const CLAIR = {
 };
 // Thème sombre (toujours disponible via Mon compte)
 const SOMBRE = {
-  bg: "#0E1512", surface: "#17201C", surface2: "#1E2A24", border: "#27332C",
+  bg: "#0E1512", surface: "#17201C", surface2: "#222824", border: "#27332C",
   green: "#3FBF85",
   vertClair: "#1B3A2B",
   positif: "#3FBF85", red: "#FB6F6F", yellow: "#F5C451", blue: "#3FBF85",
