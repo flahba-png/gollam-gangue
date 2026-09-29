@@ -256,6 +256,19 @@ export default function App() {
   // Boutique utilisée pour l'affichage (titres, reçus)
   const boutique = vueGlobale ? { nom: "Toutes les boutiques", ville: `${boutiques.length} boutique(s)` } : boutiqueActive;
 
+  // « Suis-je l'admin ? » — c'est la base qui répond (fonction est_admin,
+  // migration 43), pour que l'adresse ne voyage jamais jusqu'au navigateur.
+  // Tant que la migration n'est pas passée, on retombe sur VITE_ADMIN_EMAIL :
+  // personne ne perd son accès pendant la mise à jour.
+  const [adminServeur, setAdminServeur] = useState(null);
+  useEffect(() => {
+    let vivant = true;
+    supabase.rpc("est_admin").then(({ data, error }) => {
+      if (vivant) setAdminServeur(error ? null : data === true);
+    });
+    return () => { vivant = false; };
+  }, [session?.user?.id]);
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -774,7 +787,12 @@ export default function App() {
     return <Onboarding onFini={() => setMontrerOnboarding(false)} />;
   }
   const joursRestants = abonnement ? Math.max(0, Math.ceil((new Date(abonnement.date_fin) - new Date()) / 86400000)) : null;
-  const estAdmin = (session.user.email || "").toLowerCase() === ADMIN_EMAIL.toLowerCase();
+  // Réponse du serveur si la migration 43 est passée ; sinon repli sur l'email.
+  // !!ADMIN_EMAIL : sans cette garde, un ADMIN_EMAIL vide égalerait un email
+  // vide et donnerait l'onglet Admin à n'importe qui.
+  const estAdmin = adminServeur !== null
+    ? adminServeur
+    : (!!ADMIN_EMAIL && (session.user.email || "").toLowerCase() === ADMIN_EMAIL);
 
   const estEntrepot = !vueGlobale && boutiqueActive?.type === "entrepot";
   const estPatron = monRole === "proprietaire" || monRole === "gerant";

@@ -2,11 +2,18 @@
 // CONFIGURATION BUSINESS — À PERSONNALISER
 // ============================================================
 
-// Ton email (propriétaire de la plateforme) : donne accès au panneau Admin.
-// Lu depuis l'environnement (.env -> VITE_ADMIN_EMAIL) ; repli sur la valeur par
-// défaut pour le dev local. NB : ce n'est PAS un secret — la vraie protection de
-// l'Admin est la policy RLS "abonnement_admin" côté Supabase.
-export const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || "flahba@icloud.com").toLowerCase();
+// Email du propriétaire de la plateforme : affiche l'onglet Admin.
+// Lu UNIQUEMENT depuis l'environnement (.env en local, variable d'environnement
+// chez l'hébergeur). Aucun repli en dur : le bundle publié est lisible par tous,
+// et une adresse personnelle écrite dans le code s'y retrouve en clair.
+// Si la variable manque, l'onglet Admin disparaît — mais RIEN n'est exposé :
+// la vraie protection est la policy RLS "abonnement_admin" côté Supabase, qui
+// compare l'email du jeton. Il suffit de remettre la variable pour retrouver
+// l'accès.
+export const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || "").toLowerCase();
+if (!ADMIN_EMAIL && import.meta.env.DEV) {
+  console.warn("VITE_ADMIN_EMAIL absent : l'onglet Admin restera masqué.");
+}
 
 // Numéro WhatsApp (format international, sans +) où les commerçants te contactent pour payer
 export const ADMIN_WHATSAPP = "2250769691415";
