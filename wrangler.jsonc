@@ -1,0 +1,17 @@
+{
+  // Configuration de l'hébergement Cloudflare.
+  //
+  // Gollam est une application entièrement statique : le build Vite produit le
+  // dossier `dist`, et Cloudflare se contente de le servir. Il n'y a aucun code
+  // serveur, donc pas de champ `main`.
+  //
+  // not_found_handling = "single-page-application" : pour toute adresse qui ne
+  // correspond à aucun fichier, Cloudflare renvoie index.html avec un code 200.
+  // Sans cela, ouvrir ou rafraîchir une page autre que l'accueil donne une 404.
+  "name": "gollam-gangue",
+  "compatibility_date": "2026-12-05",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
