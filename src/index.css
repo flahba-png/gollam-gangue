@@ -315,16 +315,3 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   /* Sans animation, le squelette doit rester visible comme bloc gris */
   .squelette { background: var(--surface2); }
 }
-
-/* ===== Publicité injectée par l'hébergeur =====
-   Netlify ajoute sur le plan gratuit un <iframe id="nl-badge-frame"> en
-   position fixe avec z-index 2147483645 (le maximum). Il affiche un bandeau
-   « Powered by Netlify » et ouvre une fenêtre « Build your own site with
-   Netlify » PAR-DESSUS le tableau de bord de la boutique.
-   Ce n'est pas notre code : il est injecté au moment où la page est servie,
-   il n'existe pas dans notre build.
-   Mesure d'attente, en attendant de couper le bandeau dans les réglages
-   Netlify ou de changer d'hébergeur. */
-#nl-badge-frame {
-  display: none !important;
-}
