@@ -10,7 +10,7 @@ const PREFIX = { devis: "DEV", facture: "FAC", bon_livraison: "BL" };
 export default function Documents({ produits, boutiqueActive, boutique, credits = [], historique = [], clientsExtra = [], onStatut, prefill, onPrefillDone }) {
   const TYPES = [
     { id: "devis", label: `📝 ${t("devis")}` },
-    { id: "facture", label: `🧾 ${t("facture")}` },
+    { id: "facture", label: `🧾 ${t("facture")}` }, // identifiant "facture" conservé en base
     { id: "bon_livraison", label: `🚚 ${t("bon_livr")}` },
   ];
   const [type, setType] = useState("facture");
@@ -141,7 +141,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
     // Conformité fiscale : une facture émise ne se supprime pas (numérotation
     // ininterrompue) — elle s'annule par un avoir ou se marque annulée.
     if (doc.type === "facture") {
-      onStatut("⚠️ Une facture ne peut pas être supprimée (numérotation légale). Marque-la annulée ou fais un avoir.");
+      onStatut("⚠️ Un bon de vente ne peut pas être supprimé (numérotation continue). Marque-le annulé ou fais un avoir.");
       return;
     }
     if (!confirm(`Supprimer ${doc.numero} ?`)) return;

@@ -39,7 +39,7 @@ const rendre = (extra = {}) => {
 describe("Réglages — tout tient sur un écran", () => {
   it("montre les cinq sujets, repliés", () => {
     rendre();
-    ["Ma boutique", "Identité sur les factures", "Mon compte", "Mes données", "Préférences", "Zone sensible"]
+    ["Ma boutique", "Identité sur tes documents", "Mon compte", "Mes données", "Préférences", "Zone sensible"]
       .filter(x => x !== "Ma boutique") // la boutique n'est pas un bloc pliable
       .forEach(titre => expect(screen.getByText(titre)).toBeInTheDocument());
   });
@@ -120,7 +120,7 @@ describe("Réglages — aucun emoji", () => {
     const user = userEvent.setup();
     const { container } = rendre();
     // Tout déplier pour couvrir aussi les contenus
-    for (const t of ["Identité sur les factures", "Mon compte", "Mes données", "Préférences", "Zone sensible"]) {
+    for (const t of ["Identité sur tes documents", "Mon compte", "Mes données", "Préférences", "Zone sensible"]) {
       await user.click(screen.getByText(t));
     }
     // Les drapeaux des langues (🇫🇷 🇬🇧) sont volontairement gardés : ils

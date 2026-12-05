@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { supabase, protegerStockageLocal } from "./supabase";
 import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, DEGRADE, R, OMBRE } from "./theme";
 import { Icone, Pastille } from "./icones";
@@ -12,6 +12,8 @@ import Credits from "./components/Credits";
 import SaisieForm from "./components/SaisieForm";
 import Compte from "./components/Compte";
 import Paywall from "./components/Paywall";
+import SousCle from "./components/SousCle";
+import Cloche from "./components/Cloche";
 import Onboarding, { onboardingVu } from "./components/Onboarding";
 import PremiereBoutique from "./components/PremiereBoutique";
 // Lazy : onglets secondaires (chargés à la demande → bundle initial plus léger)
@@ -33,7 +35,10 @@ const Documents = lazy(() => import("./components/Documents"));
 const BonsCommande = lazy(() => import("./components/BonsCommande"));
 const Promotions = lazy(() => import("./components/Promotions"));
 import { bipVente, bipErreur } from "./feedback";
-import { ADMIN_EMAIL, DUREE_ESSAI_JOURS, ADMIN_WHATSAPP, PRIX_ABONNEMENT } from "./config";
+import { ADMIN_EMAIL, DUREE_ESSAI_JOURS, ADMIN_WHATSAPP } from "./config";
+import { prixMensuel, planEffectif, planAutorise } from "./plans";
+import { notifier, dernierLu, marquerLu, apercuMessage } from "./notifications";
+import { calculerAlertes } from "./alertes";
 import { imprimerFacture, envoyerRecuWhatsApp } from "./receipt";
 import { lireOutbox, ajouterOutbox, retirerOutbox, tailleOutbox } from "./outbox";
 import { sauverCache, lireCache, ageCache } from "./cache";
@@ -72,6 +77,13 @@ const COLS_PRODUIT = "id, boutique_id, nom, marque, categorie, prix_achat, prix_
 export default function App() {
   const [session, setSession] = useState(null);
   const [boutiques, setBoutiques] = useState([]);
+  // Offre de fin d'essai deja ecartee, par date d'echeance : une nouvelle
+  // expiration la remontre, un rechargement de page non.
+  const [voirOffres, setVoirOffres] = useState(false);
+  const [msgNonLus, setMsgNonLus] = useState(0);
+  const [offreVue, setOffreVue] = useState(() => {
+    try { return localStorage.getItem("gollam_offre_vue") || ""; } catch { return ""; }
+  });
   const [mesMembres, setMesMembres] = useState([]); // boutiques où je suis employé
   const [boutiqueActive, setBoutiqueActive] = useState(null);
   const [vueGlobale, setVueGlobale] = useState(false);
@@ -96,6 +108,10 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem("gollam_dernier_onglet", onglet); } catch { /* mode privé */ }
   }, [onglet]);
+  // Une ref, pas une dépendance : l'écoute des messages ne doit pas se
+  // réabonner à chaque changement d'onglet.
+  const ongletRef = useRef(onglet);
+  useEffect(() => { ongletRef.current = onglet; }, [onglet]);
   const [menuPlus, setMenuPlus] = useState(false);
   const [statut, setStatut] = useState("");
   const [chargement, setChargement] = useState(false);
@@ -258,7 +274,7 @@ export default function App() {
   // Demande d'abonnement par WhatsApp (depuis le bandeau de rappel)
   const demanderAbonnement = () => {
     envoyerWhatsApp(ADMIN_WHATSAPP,
-      `Bonjour 👋\nJe veux m'abonner à Gollam Platform (${fmt(PRIX_ABONNEMENT)}/mois).\nEmail : ${session?.user?.email || ""}`);
+      `Bonjour 👋\nJe veux m'abonner à Gollam (${boutiques.length} boutique${boutiques.length > 1 ? "s" : ""} - ${fmt(prixMensuel(boutiques.length))}/mois).\nEmail : ${session?.user?.email || ""}`);
   };
   const [kpi, setKpi] = useState({ ca: 0, depenses: 0, benefice: 0, dettes: 0, margeTotal: 0 });
 
@@ -270,6 +286,53 @@ export default function App() {
     window.addEventListener("offline", offline);
     return () => { window.removeEventListener("online", online); window.removeEventListener("offline", offline); };
   }, []);
+
+  // Messages reçus pendant qu'on travaille ailleurs dans l'app.
+  //
+  // Le composant Chat écoute déjà les nouveaux messages, mais seulement quand
+  // son onglet est ouvert. Un vendeur qui encaisse au comptoir ne voyait donc
+  // jamais arriver un message de son patron. Cette écoute-ci vit tant que
+  // l'app est ouverte, quel que soit l'onglet affiché.
+  useEffect(() => {
+    const bid = boutiqueActive?.id;
+    if (!bid || !session?.user?.id) return;
+    const moi = session.user.id;
+    let vivant = true;
+
+    // Combien sont arrivés depuis la dernière ouverture du chat.
+    (async () => {
+      const repere = dernierLu(bid);
+      let q = supabase.from("messages").select("id", { count: "exact", head: true })
+        .eq("boutique_id", bid).neq("expediteur_id", moi);
+      if (repere) q = q.gt("created_at", repere);
+      const { count } = await q;
+      if (vivant) setMsgNonLus(count || 0);
+    })();
+
+    const canal = supabase.channel(`notif-messages-${bid}`)
+      .on("postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `boutique_id=eq.${bid}` },
+        ({ new: m }) => {
+          if (!vivant || m.expediteur_id === moi) return;   // ses propres messages ne comptent pas
+          if (ongletRef.current === "chat") { marquerLu(bid, m.created_at); return; }
+          setMsgNonLus(n => n + 1);
+          const qui = m.expediteur_nom || "Message";
+          const apercu = apercuMessage(m);
+          setStatut(`${qui} : ${apercu}`);
+          notifier(qui, apercu);
+        })
+      .subscribe();
+
+    return () => { vivant = false; supabase.removeChannel(canal); };
+  }, [boutiqueActive?.id, session?.user?.id]);
+
+  // Ouvrir le chat vaut lecture : le compteur retombe à zéro.
+  useEffect(() => {
+    if (onglet === "chat" && boutiqueActive?.id) {
+      marquerLu(boutiqueActive.id);
+      setMsgNonLus(0);
+    }
+  }, [onglet, boutiqueActive?.id]);
 
   // Le toast de statut disparaît tout seul
   useEffect(() => {
@@ -887,7 +950,12 @@ export default function App() {
   const boutiquesEmploye = boutiques.filter(b => b.proprietaire_id !== session.user.id);
   const surBoutiqueDunAutre = !vueGlobale && boutiqueActive && boutiqueActive.proprietaire_id !== session.user.id;
   const aboExpire = estProprio && abonnement && new Date(abonnement.date_fin) <= new Date() && !surBoutiqueDunAutre;
-  if (aboExpire) {
+  // L'expiration ne bloque plus l'application : elle fait retomber le compte en
+  // plan gratuit. L'offre est montrée UNE fois, puis le commerçant travaille.
+  // Un mur ferait perdre le client définitivement, avec ses données ; le plan
+  // gratuit le garde, et il paiera le jour où il embauchera.
+  const offreDejaVue = abonnement && offreVue === String(abonnement.date_fin);
+  if (voirOffres || (aboExpire && !offreDejaVue)) {
     const statsPaywall = {
       boutiques: boutiques.length,
       produits: produits.length,
@@ -896,7 +964,15 @@ export default function App() {
     };
     return <Paywall abonnement={abonnement} nomBoutique={boutiques[0]?.nom} email={session.user.email} stats={statsPaywall}
       boutiquesEmploye={boutiquesEmploye}
+      nbBoutiques={boutiques.length || 1}
+      consultation={voirOffres && !aboExpire}
       onAllerBoutique={(b) => { setVueGlobale(false); setBoutiqueActive(b); setOnglet("saisie"); }}
+      onContinuerGratuit={() => {
+        setVoirOffres(false);
+        const cle = String(abonnement?.date_fin || "");
+        setOffreVue(cle);
+        try { localStorage.setItem("gollam_offre_vue", cle); } catch { /* navigation privée */ }
+      }}
       onDeconnexion={deconnecter} />;
   }
 
@@ -936,8 +1012,34 @@ export default function App() {
   const estOwner = !vueGlobale && boutiqueActive?.proprietaire_id === session.user.id;
   const monMembre = mesMembres.find(x => x.boutique_id === boutiqueActive?.id);
   const perms = permsDe({ estOwner: estOwner || vueGlobale, role: monRole, permissions: monMembre?.permissions });
-  const peutVoirBenefice = perms.benefice_voir;
+  // Le plan passe AVANT les permissions : un propriétaire a tous les droits sur
+  // sa boutique, mais le plan gratuit ne montre pas les bénéfices. C'est la
+  // démangeaison quotidienne qui fait passer au Pro.
+  const plan = planEffectif(abonnement);
+  const peutVoirBenefice = perms.benefice_voir && planAutorise(plan, "benefices");
+
+  // Onglet → fonction verrouillée par le plan. Un onglet absent de cette table
+  // est gratuit (ventes, stock, crédits, entrées, sorties, recherche).
+  const VERROU_ONGLET = {
+    transferts: "transferts", fournisseurs: "fournisseurs", dettes_fourn: "dettes_fourn",
+    documents: "documents", chat: "messages", caisse: "cloture", inventaire: "inventaire",
+    stats: "statistiques", bons_commande: "bons_commande", promotions: "promotions",
+    journal: "journal",
+  };
+  const ouvert = (fonction) => planAutorise(plan, fonction);
+  const fonctionVerrouillee = VERROU_ONGLET[onglet] && !ouvert(VERROU_ONGLET[onglet])
+    ? VERROU_ONGLET[onglet] : null;
   const recepAttente = transferts.filter(t => t.dest_id === boutiqueActive?.id && t.statut === "en_attente").length;
+
+  // Tout est calculé à partir de ce qui est déjà en mémoire : pas de requête,
+  // et la cloche reste juste hors connexion.
+  //
+  // PAS de useMemo ici : on est après les sorties anticipées du composant
+  // (écran d'offre, écran de connexion). Un hook placé à cet endroit n'est pas
+  // appelé à chaque rendu, et React refuse — "Rendered more hooks than during
+  // the previous render". Ces filtres sur des tableaux déjà en mémoire ne
+  // coûtent rien.
+  const alertes = calculerAlertes({ credits, produits, transferts, boutiqueActive, historique, msgNonLus });
 
   // Onglets selon le rôle : un vendeur a un accès restreint
   const tabsPatron = [
@@ -954,7 +1056,7 @@ export default function App() {
     { id: "promotions", label: "🎉", title: "Promotions" },
     { id: "credits", label: "📒", title: t("credits"), badge: credits.length },
     { id: "documents", label: "🧾", title: t("documents") },
-    { id: "chat", label: "💬", title: "Messages & Clients", badge: credits.length },
+    { id: "chat", label: "💬", title: "Messages & Clients", badge: msgNonLus },
     { id: "equipe", label: "🧑‍🤝‍🧑", title: t("equipe") },
     { id: "caisse", label: "🔒", title: t("caisse") },
     { id: "inventaire", label: "📋", title: t("inventaire") },
@@ -971,7 +1073,7 @@ export default function App() {
     perms.stock_modifier && { id: "sorties", label: "📤", title: "Sorties de stock" },
     perms.credit_accorder && { id: "credits", label: "📒", title: t("credits"), badge: credits.length },
     { id: "documents", label: "🧾", title: t("documents") },
-    { id: "chat", label: "💬", title: t("chat") },
+    { id: "chat", label: "💬", title: t("chat"), badge: msgNonLus },
     perms.caisse_voir && { id: "caisse", label: "🔒", title: t("caisse") },
   ].filter(Boolean);
   const tabs = estPatron ? tabsPatron : tabsVendeur;
@@ -1126,6 +1228,7 @@ export default function App() {
               <div style={pastilleHeader}>{kpi.benefice >= 0 ? "+" : ""}{fmt(kpi.benefice)}</div>
             </>
           )}
+          <Cloche alertes={alertes} onAller={(ong) => { setMenuPlus(false); setOnglet(ong); }} />
           <button onClick={() => setRechercheOuverte(true)} title="Recherche globale" aria-label="Recherche globale" style={boutonHeader}>
             <Icone nom="recherche" taille={17} />
           </button>
@@ -1267,7 +1370,7 @@ export default function App() {
             )}
           </div>
         )}
-        {onglet === "transferts" && (
+        {onglet === "transferts" && ouvert("transferts") && (
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
@@ -1280,7 +1383,7 @@ export default function App() {
         )}
         {onglet === "historique" && <Historique historique={historique} produits={produits} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onImprimer={h => imprimerFacture(h, boutique)} onWhatsApp={h => envoyerRecuWhatsApp(h, boutique)} onRetour={effectuerRetour} voirBenefice={peutVoirBenefice} peutRetourner={perms.vente_modifier || estPatron} peutModifier={perms.vente_modifier || estPatron} onSupprimer={supprimerMouvement} />}
         {onglet === "stock" && <Stock produits={produits} boutiqueId={boutiqueActive?.id} boutique={boutiqueActive} onRefresh={chargerDonnees} fournisseurs={fournisseurs} onTransfer={!vueGlobale && boutiques.length > 1 ? () => setOnglet("transferts") : null} voirPrixAchat={perms.prix_achat_voir} peutModifier={perms.stock_modifier || estPatron} onAudit={loggerModif} onStatut={setStatut} />}
-        {onglet === "fournisseurs" && estPatron && (
+        {onglet === "fournisseurs" && ouvert("fournisseurs") && estPatron && (
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
@@ -1304,7 +1407,7 @@ export default function App() {
               fournisseurs={fournisseurs} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
           )
         )}
-        {onglet === "dettes_fourn" && estPatron && (
+        {onglet === "dettes_fourn" && ouvert("dettes_fourn") && estPatron && (
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
@@ -1316,7 +1419,7 @@ export default function App() {
           )
         )}
         {onglet === "credits" && <Credits credits={credits} kpi={kpi} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onStatut={setStatut} boutique={boutique} />}
-        {onglet === "documents" && (
+        {onglet === "documents" && ouvert("documents") && (
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
@@ -1327,7 +1430,7 @@ export default function App() {
             <Documents produits={produits} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} onStatut={setStatut} prefill={docPrefill} onPrefillDone={() => setDocPrefill(null)} />
           )
         )}
-        {onglet === "chat" && (
+        {onglet === "chat" && ouvert("messages") && (
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
@@ -1344,7 +1447,7 @@ export default function App() {
               onDevis={(client, phone) => { setDocPrefill({ client, phone, type: "devis" }); setOnglet("documents"); }} />
           )
         )}
-        {onglet === "caisse" && (
+        {onglet === "caisse" && ouvert("cloture") && (
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
@@ -1366,7 +1469,7 @@ export default function App() {
             <Equipe boutiqueActive={boutiqueActive} proprietaireId={session.user.id} historique={historique} onStatut={setStatut} />
           )
         )}
-        {onglet === "inventaire" && estPatron && (
+        {onglet === "inventaire" && ouvert("inventaire") && estPatron && (
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
@@ -1377,16 +1480,20 @@ export default function App() {
             <Inventaire produits={produits} boutiqueActive={boutiqueActive} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
           )
         )}
-        {onglet === "stats" && estPatron && <Stats kpi={kpi} historique={historique} produits={produits} credits={credits} dettesFournisseurs={dettesFournisseurs} boutique={boutique} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale} onRefresh={chargerDonnees} />}
-        {onglet === "bons_commande" && estPatron && (
+        {onglet === "stats" && ouvert("statistiques") && estPatron && <Stats kpi={kpi} historique={historique} produits={produits} credits={credits} dettesFournisseurs={dettesFournisseurs} boutique={boutique} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale} onRefresh={chargerDonnees} />}
+        {onglet === "bons_commande" && ouvert("bons_commande") && estPatron && (
           vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>🌍 Choisis une boutique précise pour gérer ses bons de commande.</div></div>
             : <BonsCommande produits={produits} fournisseurs={fournisseurs} boutiqueId={boutiqueActive?.id} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
         )}
-        {onglet === "promotions" && estPatron && (
+        {onglet === "promotions" && ouvert("promotions") && estPatron && (
           vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>🌍 Choisis une boutique précise pour gérer ses promotions.</div></div>
             : <Promotions produits={produits} boutiqueId={boutiqueActive?.id} monNom={monNom} onStatut={setStatut} onRefresh={chargerPromos} clientsConnus={clientsConnus} boutique={boutiqueActive} />
         )}
-        {onglet === "journal" && estPatron && <Journal boutiqueId={vueGlobale ? null : boutiqueActive?.id} />}
+        {onglet === "journal" && ouvert("journal") && estPatron && <Journal boutiqueId={vueGlobale ? null : boutiqueActive?.id} />}
+        {fonctionVerrouillee && (
+          <SousCle fonction={fonctionVerrouillee} nbBoutiques={boutiques.length || 1}
+            onVoirOffres={() => setVoirOffres(true)} />
+        )}
         {onglet === "admin" && estAdmin && <Admin onStatut={setStatut} />}
         </>}
        </Suspense>

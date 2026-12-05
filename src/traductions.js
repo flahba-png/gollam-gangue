@@ -167,7 +167,7 @@ export const TRADUCTIONS = {
 
   // ---- Documents ----
   devis:           { fr: "Devis",           en: "Quote",         bm: "", ff: "" },
-  facture:         { fr: "Facture",         en: "Invoice",       bm: "", ff: "" },
+  facture:         { fr: "Bon de vente",   en: "Sales note",    bm: "", ff: "" },
   bon_livr:        { fr: "Bon livr.",       en: "Delivery",      bm: "", ff: "" },
   nouveau:         { fr: "Nouveau",         en: "New",           bm: "", ff: "" },
   envoyer:         { fr: "Envoyer",         en: "Send",          bm: "", ff: "" },

@@ -1,11 +1,24 @@
 import { fmt, today, envoyerWhatsApp, envoyerSMS } from "./theme";
 import { esc, escImage } from "./securite";
 
+// Libellés affichés. L'identifiant en base reste "facture" : le renommer
+// casserait tous les documents déjà enregistrés.
+//
+// On n'imprime PAS le mot « FACTURE ». Depuis décembre 2025, seule une Facture
+// Normalisée Électronique (FNE), certifiée par la plateforme de la DGI et
+// porteuse d'un QR code, a valeur légale en Côte d'Ivoire. Gollam ne s'y
+// raccorde pas encore. Un document qui s'annoncerait « FACTURE » laisserait
+// croire au commerçant qu'il est en règle : 100 000 F d'amende par facture.
 export const LIBELLE_DOC = {
   devis: "DEVIS",
-  facture: "FACTURE",
+  facture: "BON DE VENTE",
   bon_livraison: "BON DE LIVRAISON",
 };
+
+// Mention portée au bas des bons de vente, pour lever toute ambiguïté.
+export const MENTION_FNE =
+  "Ce document n'est pas une facture normalisée électronique (FNE). " +
+  "Il ne peut pas justifier une charge ni une déduction de TVA.";
 
 // Document imprimable A4 (impression → enregistrer en PDF)
 export const imprimerDocument = (doc, boutique) => {
@@ -78,6 +91,7 @@ export const imprimerDocument = (doc, boutique) => {
     ${avecPrix && boutique?.infos_paiement ? `<div class="notes" style="background:#eefaf4;border:1px solid #bfe8d6"><b>💳 Modalités de paiement :</b> ${esc(boutique.infos_paiement)}</div>` : ""}
     ${doc.notes ? `<div class="notes"><b>Notes :</b> ${esc(doc.notes)}</div>` : ""}
     ${doc.type === "devis" ? '<div class="notes">Ce devis est valable sous réserve de disponibilité des articles. Bon pour accord : __________</div>' : ""}
+    ${doc.type === "facture" ? `<div class="notes" style="background:#fdf6e3;border:1px solid #e8d9a8;font-size:10px">${MENTION_FNE}</div>` : ""}
     <div class="foot">Merci pour votre confiance — ${esc(boutique?.nom || "Gollam")}${boutique?.rccm ? ` · RCCM ${esc(boutique.rccm)}` : ""}${boutique?.ncc ? ` · NCC ${esc(boutique.ncc)}` : ""}</div>
   </body></html>`);
   w.document.close();

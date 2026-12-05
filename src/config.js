@@ -24,9 +24,7 @@ export const PAIEMENT_INFOS = {
   orange: "07 69 69 14 15",
 };
 
-// Tarif de l'abonnement
-export const PRIX_ABONNEMENT = 18000; // FCFA / mois
-export const PRIX_ABONNEMENT_ANNUEL = 180000; // FCFA / an (2 mois offerts vs 12 x mensuel)
-// 60 jours : un commerçant met plusieurs semaines rien qu'à saisir son stock.
-// Un essai trop court se termine avant qu'il ait vu la valeur de l'app.
-export const DUREE_ESSAI_JOURS = 60;
+// Tarif de l'abonnement — la grille vit dans plans.js, qui en est la seule
+// source de vérité. Le prix n'est plus un montant unique : il dépend du nombre
+// de boutiques (5 000 F chacune, plafonné à 25 000 F).
+export { DUREE_ESSAI_JOURS, prixMensuel, prixAnnuel } from "./plans";

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { C, DEVISES, R, TAILLES, OMBRE, ESP, styleCarte } from "../theme";
+import { autorisationNotifs, demanderNotifications } from "../notifications";
 import { Icone, Pastille } from "../icones";
 import { supabase } from "../supabase";
 import { LANGUES_DISPO } from "../i18n";
@@ -37,6 +38,7 @@ const Libelle = ({ children }) => (
 export default function Compte({ email, onClose, onLogout, onStatut, onExport, onRestaurer, theme = "sombre", onTheme, langue = "fr", onLangue,
   devise = "XOF", onDevise,
   boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee , onCreerCode, onRetirerCode, codePose = false}) {
+  const [notifs, setNotifs] = useState(autorisationNotifs());
   const [logoEnCours, setLogoEnCours] = useState(false);
   // Ordinateur : deux colonnes, comme le reste de l'app (même seuil que App.jsx)
   const [estBureau, setEstBureau] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
@@ -63,7 +65,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
     const { error } = await supabase.from("boutiques").update(patch).eq("id", boutiqueActive.id);
     if (error) { onStatut("⚠️ Mise à jour de la base requise (migrations 36-37) pour enregistrer ces informations."); return; }
     onBoutiqueUpdated && onBoutiqueUpdated({ ...boutiqueActive, ...patch });
-    onStatut("✅ Informations enregistrées (visibles sur les factures).");
+    onStatut("✅ Informations enregistrées (visibles sur tes documents).");
   };
 
   // Logo de la boutique pour ses reçus/factures : on redimensionne avant de stocker
@@ -164,7 +166,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
 
         {/* IDENTITÉ SUR LES FACTURES — réglé une fois, donc replié */}
         {estPatron && !vueGlobale && boutiqueActive && (
-          <Bloc icone="documents" titre="Identité sur les factures"
+          <Bloc icone="documents" titre="Identité sur tes documents"
             apercu={`${boutiqueActive.logo ? "Logo ajouté" : "Aucun logo"} · ${rccm ? "RCCM " + rccm : "RCCM non renseigné"}`}>
             {/* LOGO DE LA BOUTIQUE (reçus/factures) — patron */}
             <div>
@@ -209,7 +211,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
                     style={{ flex: 1, boxSizing: "border-box", padding: "9px 12px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
                 </div>
                 <input value={infosPaiement} onChange={e => setInfosPaiement(e.target.value)} placeholder="💳 Paiement (ex: Wave 07 69 69 14 15 · OM 05 xx)"
-                  title="Affiché sur les factures pour que tes clients sachent où payer"
+                  title="Affiché sur tes bons de vente pour que tes clients sachent où payer"
                   style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px", marginBottom: 8, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
                 <button onClick={sauverMentions}
                   style={{ width: "100%", padding: "9px 0", background: C.green + "18", color: C.green, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
@@ -307,6 +309,33 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
               ))}
             </div>
           </div>
+
+          {/* NOTIFICATIONS — l'autorisation doit suivre un clic : un navigateur
+              refuse une demande spontanée, et un refus ferme la porte. */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 12px", background: C.surface2, borderRadius: R.petit, marginBottom: ESP.sm }}>
+            <span style={{ display: "flex", alignItems: "center", gap: ESP.sm, color: C.text, fontSize: 13 }}>
+              <Icone nom="chat" taille={16} couleur={C.muted} />Alertes messages
+            </span>
+            {notifs === "granted" ? (
+              <span style={{ fontSize: 11, fontWeight: 600, color: C.green }}>Activées</span>
+            ) : notifs === "denied" ? (
+              <span style={{ fontSize: 11, color: C.muted }}>Bloquées par le navigateur</span>
+            ) : notifs === "unsupported" ? (
+              <span style={{ fontSize: 11, color: C.muted }}>Indisponible ici</span>
+            ) : (
+              <button onClick={async () => setNotifs(await demanderNotifications())}
+                style={{ padding: "6px 12px", borderRadius: 6, border: "none", cursor: "pointer", fontSize: 11, fontWeight: 600, background: C.green, color: "#fff" }}>
+                Activer
+              </button>
+            )}
+          </div>
+          {notifs === "granted" && (
+            <div style={{ fontSize: 11, color: C.muted, margin: "-4px 2px 10px", lineHeight: 1.6 }}>
+              Tu seras prévenu d'un nouveau message quand l'application est
+              ouverte mais que tu regardes ailleurs. Application fermée, l'alerte
+              n'arrive pas — le compteur sur l'onglet, lui, reste toujours juste.
+            </div>
+          )}
 
           {/* LANGUE */}
           <div style={{ padding: "12px", background: C.surface2, borderRadius: R.petit, marginBottom: ESP.sm }}>

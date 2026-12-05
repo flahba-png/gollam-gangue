@@ -3,7 +3,7 @@ import { C, fmt, appeler, envoyerWhatsApp , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
-import { PRIX_ABONNEMENT } from "../config";
+import { prixMensuel } from "../plans";
 
 // Panneau admin de la plateforme : activer / prolonger les abonnements
 export default function Admin({ onStatut }) {
@@ -18,11 +18,57 @@ export default function Admin({ onStatut }) {
 
   useEffect(() => { charger(); }, [charger]);
 
+  // "actif" n'existe plus depuis la migration 45 : les plans valides sont
+  // essai | gratuit | pro | entreprise | expire. Écrire "actif" ferait
+  // échouer la contrainte et le bouton ne ferait plus rien.
   const prolonger = async (abo, mois) => {
     const base = new Date(abo.date_fin) > new Date() ? new Date(abo.date_fin) : new Date();
     base.setMonth(base.getMonth() + mois);
-    await supabase.from("abonnements").update({ plan: "actif", date_fin: base.toISOString() }).eq("proprietaire_id", abo.proprietaire_id);
+    const plan = abo.plan === "entreprise" ? "entreprise" : "pro";
+    const { error } = await supabase.from("abonnements")
+      .update({ plan, date_fin: base.toISOString() })
+      .eq("proprietaire_id", abo.proprietaire_id);
+    if (error) { onStatut(`❌ Échec : ${error.message}`); return; }
     onStatut(`✅ ${abo.nom || abo.email} activé +${mois} mois.`);
+    charger();
+  };
+
+  // Retirer l'abonnement = faire retomber le compte en plan gratuit, tout de
+  // suite. Le commerçant garde ses données, ses ventes et son stock restent
+  // illimités ; il perd les bénéfices, les stats et l'historique long.
+  // Réversible : un clic sur "+1 mois" le remet où il était.
+  const retirer = async (abo) => {
+    if (!confirm(`Retirer l'abonnement de ${abo.nom || abo.email} ?
+
+`
+      + `Son compte repasse en plan gratuit immédiatement. Il garde toutes ses `
+      + `données et peut continuer à vendre. Tu peux le réactiver à tout moment.`)) return;
+    const { error } = await supabase.from("abonnements")
+      .update({ plan: "gratuit", date_fin: new Date().toISOString() })
+      .eq("proprietaire_id", abo.proprietaire_id);
+    if (error) { onStatut(`❌ Échec : ${error.message}`); return; }
+    onStatut(`${abo.nom || abo.email} est repassé en plan gratuit.`);
+    charger();
+  };
+
+  // Supprimer la ligne d'abonnement. Le COMPTE du commerçant n'est pas touché
+  // et ses données restent : seule la fiche d'abonnement disparaît de cette
+  // liste. Irréversible, et on perd l'historique de ce qu'il a payé — d'où la
+  // double confirmation. Dans presque tous les cas, "Retirer" suffit.
+  const supprimer = async (abo) => {
+    if (!confirm(`⚠️ Supprimer définitivement la fiche d'abonnement de `
+      + `${abo.nom || abo.email} ?
+
+Son compte et ses données ne sont pas touchés, `
+      + `mais l'historique de son abonnement sera perdu. Cette action est irréversible.`
+      + `
+
+Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) return;
+    if (!confirm(`Dernière vérification : supprimer la fiche de ${abo.email} ?`)) return;
+    const { error } = await supabase.from("abonnements")
+      .delete().eq("proprietaire_id", abo.proprietaire_id);
+    if (error) { onStatut(`❌ Échec : ${error.message}`); return; }
+    onStatut(`Fiche d'abonnement supprimée.`);
     charger();
   };
 
@@ -42,13 +88,17 @@ export default function Admin({ onStatut }) {
     return j <= 3 ? C.red : j <= 7 ? C.yellow : C.green;
   };
 
-  const relancer = (a) => envoyerWhatsApp(a.telephone, `Bonjour ${a.nom || ""} 👋\nVotre abonnement Gollam arrive à échéance. Pensez à renouveler (${fmt(PRIX_ABONNEMENT)}/mois) pour continuer sans interruption. 🙏`);
+  const relancer = (a) => envoyerWhatsApp(a.telephone, `Bonjour ${a.nom || ""} 👋\nVotre abonnement Gollam arrive à échéance. Pensez à renouveler (${fmt(parseInt(a.montant) || prixMensuel(1))}/mois) pour continuer sans interruption. 🙏`);
 
   const filtres = abos
     .filter(a => !recherche || (a.nom || "").toLowerCase().includes(recherche.toLowerCase()) || (a.email || "").toLowerCase().includes(recherche.toLowerCase()))
     .filter(a => filtre === "toutes" || (filtre === "actives" ? estActif(a) : !estActif(a)));
 
-  const ca = abos.filter(a => a.plan === "actif" && estActif(a)).length * PRIX_ABONNEMENT;
+  // Chaque abonnement porte son propre montant : le prix dépend du nombre de
+  // boutiques du client. Multiplier un effectif par un tarif unique donnerait
+  // un chiffre faux dès le premier client multi-boutiques.
+  const ca = abos.filter(a => a.plan === "actif" && estActif(a))
+    .reduce((t, a) => t + (parseInt(a.montant) || prixMensuel(1)), 0);
   const dateFr = (iso) => { try { return new Date(iso).toLocaleDateString("fr-FR"); } catch { return "—"; } };
 
   const FILTRES = [{ id: "toutes", l: "Toutes" }, { id: "actives", l: "Actives" }, { id: "expirees", l: "Expirées" }];
@@ -116,6 +166,18 @@ export default function Admin({ onStatut }) {
                     +{m} mois
                   </button>
                 ))}
+              </div>
+              {/* Retirer est le geste courant et reste neutre ; supprimer est
+                  rare, destructeur, et ne porte le rouge qu'au survol. */}
+              <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                <button onClick={() => retirer(a)} data-puce
+                  style={{ flex: 1, padding: "7px 0", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, cursor: "pointer" }}>
+                  Retirer l'abonnement
+                </button>
+                <button onClick={() => supprimer(a)} data-puce title="Supprimer la fiche"
+                  style={{ padding: "7px 10px", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center" }}>
+                  <Icone nom="supprimer" taille={15} />
+                </button>
               </div>
             </div>
           );

@@ -1,44 +1,85 @@
 import React from "react";
-import { C, fmt, envoyerWhatsApp , styleCarte} from "../theme";
-import { t } from "../i18n";
-import { ADMIN_WHATSAPP, PAIEMENT_INFOS, PRIX_ABONNEMENT, PRIX_ABONNEMENT_ANNUEL } from "../config";
+import { C, fmt, envoyerWhatsApp, styleCarte } from "../theme";
+import { ADMIN_WHATSAPP, PAIEMENT_INFOS } from "../config";
+import {
+  prixMensuel, prixAnnuel, economieAnnuelle, prixParJour,
+  PLAFOND_MENSUEL, PRIX_PAR_BOUTIQUE, HISTORIQUE_GRATUIT_JOURS,
+} from "../plans";
 
-// Écran de blocage quand l'abonnement (ou l'essai) est expiré
-export default function Paywall({ abonnement, nomBoutique, email, stats, onDeconnexion, boutiquesEmploye = [], onAllerBoutique }) {
-  const demander = (formule = "mois") => {
-    const annuel = formule === "an";
-    const montant = annuel ? PRIX_ABONNEMENT_ANNUEL : PRIX_ABONNEMENT;
-    const msg =
-      `Bonjour 👋\n\n` +
-      `Je souhaite m'abonner à Gollam Platform.\n` +
+// Écran d'offre, affiché à la fin de l'essai.
+//
+// Ce n'est PAS un mur. Au 31e jour le commerçant bascule en gratuit : l'app
+// continue de marcher, mais il perd les bénéfices qu'il consultait tous les
+// matins. Perdre fait beaucoup plus mal que ne jamais avoir eu — et même s'il
+// ne paie pas aujourd'hui, il reste, ses données s'accumulent, il en parle
+// autour de lui. Un mur, lui, fait perdre le client définitivement.
+//
+// Les trois offres sont toujours montrées ensemble. Seul, un prix est un
+// montant ; à côté de deux autres, c'est un choix. Le cerveau compare, il
+// n'évalue pas dans le vide.
+export default function Paywall({
+  abonnement, nomBoutique, email, stats, onDeconnexion,
+  boutiquesEmploye = [], onAllerBoutique, onContinuerGratuit,
+  nbBoutiques = 1, consultation = false,
+}) {
+  const mensuel = prixMensuel(nbBoutiques);
+  const annuel = prixAnnuel(nbBoutiques);
+  const parJour = prixParJour(nbBoutiques);
+  const auPlafond = mensuel >= PLAFOND_MENSUEL;
+
+  const demander = (formule) => {
+    const estAnnuel = formule === "an";
+    envoyerWhatsApp(ADMIN_WHATSAPP,
+      `Bonjour,\n\n` +
+      `Je souhaite m'abonner a Gollam.\n` +
       `Boutique : ${nomBoutique || "—"}\n` +
       `Email : ${email || "—"}\n` +
-      `Formule : ${annuel ? "Annuelle (12 mois)" : "Mensuelle"}\n` +
-      `Montant : ${fmt(montant)}${annuel ? "/an" : "/mois"}\n\n` +
-      `J'ai effectué / je vais effectuer le paiement par Mobile Money. Merci d'activer mon compte.`;
-    envoyerWhatsApp(ADMIN_WHATSAPP, msg);
+      `Nombre de boutiques : ${nbBoutiques}\n` +
+      `Formule : ${estAnnuel ? "Annuelle (12 mois, 2 offerts)" : "Mensuelle"}\n` +
+      `Montant : ${fmt(estAnnuel ? annuel : mensuel)}${estAnnuel ? "/an" : "/mois"}\n\n` +
+      `J'ai effectue / je vais effectuer le paiement par Mobile Money.`);
   };
 
-  const economie = PRIX_ABONNEMENT * 12 - PRIX_ABONNEMENT_ANNUEL;
   const aDesDonnees = stats && stats.boutiques > 0;
+  const finEssai = abonnement?.plan === "essai";
+  // consultation = le commerçant est venu voir les offres de lui-même, depuis
+  // un onglet verrouillé. Lui annoncer que son essai est terminé serait faux.
+  const titre = consultation ? "Les offres Gollam"
+    : finEssai ? "Ton essai est terminé" : "Ton abonnement a expiré";
+  const sousTitre = consultation
+    ? "Tes ventes, ton stock et tes crédits restent gratuits et illimités. L'abonnement ouvre ce que tu ne vois pas encore."
+    : "Tu peux continuer gratuitement — tes ventes et ton stock restent illimités. Seuls tes bénéfices et tes statistiques sont en pause.";
+
+  const Ligne = ({ ok, children }) => (
+    <div style={{ display: "flex", gap: 7, alignItems: "flex-start", marginBottom: 3 }}>
+      <span style={{ color: ok ? C.green : C.muted, fontSize: 12, lineHeight: "18px", flexShrink: 0 }}>
+        {ok ? "✓" : "—"}
+      </span>
+      <span style={{ color: ok ? C.text : C.muted, fontSize: 12, lineHeight: "18px" }}>{children}</span>
+    </div>
+  );
 
   return (
-    <div style={{ background: C.bg, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
-      <div style={{ width: "100%", maxWidth: 420 }}>
-        <div style={{ textAlign: "center", marginBottom: 20 }}>
-          <div style={{ fontSize: 40, marginBottom: 8 }}>🔒</div>
+    <div style={{ background: C.bg, minHeight: "100vh", padding: "28px 16px 32px" }}>
+      <div style={{ width: "100%", maxWidth: 420, margin: "0 auto" }}>
+
+        <div style={{ textAlign: "center", marginBottom: 22 }}>
           <div style={{ fontSize: 20, fontWeight: "bold", color: C.text }}>
-            {abonnement?.plan === "essai" ? t("essai_termine") : t("abonnement_expire")}
+            {titre}
           </div>
-          <div style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>
-            Réabonne-toi pour continuer à gérer {nomBoutique || "ta boutique"}.
+          <div style={{ fontSize: 13, color: C.muted, marginTop: 6, lineHeight: 1.6 }}>
+            {sousTitre}
           </div>
         </div>
 
-        {/* AVERSION À LA PERTE — ce que le commerçant garde en se réabonnant */}
+        {/* Ce qu'il a déjà construit ici. Ce n'est pas une menace : ses données
+            lui restent. C'est le rappel de ce qu'il perdrait en recommençant
+            ailleurs — son vrai coût de départ. */}
         {aDesDonnees && (
-          <div style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.yellow}55`, padding: 16, marginBottom: 14 }}>
-            <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 11, marginBottom: 12 }}>⚠️ TON TRAVAIL T'ATTEND</div>
+          <div style={{ ...styleCarte(), padding: 16, marginBottom: 18 }}>
+            <div style={{ color: C.muted, fontWeight: "bold", fontSize: 10, letterSpacing: 0.6, marginBottom: 12 }}>
+              TON TRAVAIL EST EN SÉCURITÉ
+            </div>
             <div style={{ display: "flex", justifyContent: "space-around", textAlign: "center" }}>
               <div>
                 <div style={{ fontSize: 22, fontWeight: "bold", color: C.text }}>{stats.boutiques}</div>
@@ -57,66 +98,130 @@ export default function Paywall({ abonnement, nomBoutique, email, stats, onDecon
                 </div>
               )}
             </div>
-            <div style={{ fontSize: 11, color: C.muted, marginTop: 12, textAlign: "center", lineHeight: 1.6 }}>
-              {stats.ca > 0 ? <>Tu as enregistré <b style={{ color: C.green }}>{fmt(stats.ca)}</b> de ventes. </> : null}
-              Tes données sont en sécurité — réabonne-toi pour y accéder à nouveau.
-            </div>
           </div>
         )}
 
-        <div style={{ background: C.surface, borderRadius: 14, border: `1px solid ${C.green}55`, padding: 22, marginBottom: 14 }}>
-          <div style={{ textAlign: "center", marginBottom: 12 }}>
-            <span style={{ fontSize: 34, fontWeight: "bold", color: C.green }}>{fmt(PRIX_ABONNEMENT)}</span>
-            <span style={{ color: C.muted, fontSize: 14 }}> / {t("par_mois")}</span>
+        {/* ————— GRATUIT ————— */}
+        <div style={{ ...styleCarte(), padding: 18, marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 12 }}>
+            <span style={{ fontSize: 14, fontWeight: "bold", color: C.text }}>Gratuit</span>
+            <span style={{ fontSize: 20, fontWeight: "bold", color: C.text }}>0 F</span>
+          </div>
+          <Ligne ok>Ventes et produits illimités</Ligne>
+          <Ligne ok>Stock, entrées, sorties</Ligne>
+          <Ligne ok>Crédits clients</Ligne>
+          <Ligne ok>Sauvegarde et export</Ligne>
+          <Ligne>Bénéfices et statistiques</Ligne>
+          <Ligne>Historique au-delà de {HISTORIQUE_GRATUIT_JOURS} jours</Ligne>
+          <Ligne>Un seul utilisateur</Ligne>
+          {onContinuerGratuit && (
+            <button onClick={onContinuerGratuit}
+              style={{ width: "100%", marginTop: 14, padding: 11, background: "transparent", color: C.text, border: `1px solid ${C.border}`, borderRadius: 10, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
+              {consultation ? "Retour à l'application" : "Continuer gratuitement"}
+            </button>
+          )}
+        </div>
+
+        {/* ————— PRO — l'offre mise en avant ————— */}
+        <div style={{ background: C.surface, borderRadius: 14, border: `1px solid ${C.green}66`, padding: 20, marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+            <span style={{ fontSize: 14, fontWeight: "bold", color: C.text }}>Pro</span>
+            <span style={{ fontSize: 10, fontWeight: "bold", color: C.green, background: C.green + "1A", padding: "3px 8px", borderRadius: 999 }}>
+              RECOMMANDÉ
+            </span>
           </div>
 
-          {/* OFFRE ANNUELLE — 2 mois offerts */}
+          <div style={{ marginBottom: 2 }}>
+            <span style={{ fontSize: 34, fontWeight: "bold", color: C.text }}>{fmt(mensuel)}</span>
+            <span style={{ color: C.muted, fontSize: 13 }}> / mois</span>
+          </div>
+          {/* Un commerçant raisonne sur sa recette du jour, pas sur un budget
+              mensuel. Le montant quotidien ne déclenche aucun calcul. */}
+          <div style={{ fontSize: 12, color: C.muted, marginBottom: 14 }}>
+            soit <b style={{ color: C.text }}>{fmt(parJour)} par jour</b>
+            {nbBoutiques > 1 && ` · ${nbBoutiques} boutiques`}
+          </div>
+
+          <Ligne ok><b>Tes bénéfices et tes marges</b></Ligne>
+          <Ligne ok>Statistiques et historique complet</Ligne>
+          <Ligne ok>Qui te doit, et depuis quand</Ligne>
+          <Ligne ok>Clôture de caisse</Ligne>
+          <Ligne ok>Documents, fournisseurs, inventaire</Ligne>
+          <Ligne ok>Jusqu'à 5 utilisateurs</Ligne>
+
           <div onClick={() => demander("an")}
-            style={{ cursor: "pointer", background: C.green + "18", border: `1px solid ${C.green}55`, borderRadius: 10, padding: "10px 12px", marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            style={{ cursor: "pointer", background: C.green + "14", borderRadius: 10, padding: "10px 12px", margin: "14px 0 12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <div>
-              <div style={{ fontSize: 13, fontWeight: "bold", color: C.green }}>💚 12 mois = {fmt(PRIX_ABONNEMENT_ANNUEL)}</div>
-              <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>2 mois offerts · tu économises {fmt(economie)}</div>
+              <div style={{ fontSize: 13, fontWeight: "bold", color: C.text }}>12 mois = {fmt(annuel)}</div>
+              {/* En francs, jamais en pourcentage : un montant se ressent. */}
+              <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>
+                2 mois offerts · tu économises {fmt(economieAnnuelle(nbBoutiques))}
+              </div>
             </div>
             <span style={{ fontSize: 12, fontWeight: "bold", color: C.green, whiteSpace: "nowrap" }}>Choisir ›</span>
           </div>
 
-          <div style={{ fontSize: 12, color: C.text, lineHeight: 1.9 }}>
-            ✅ Boutiques & entrepôts illimités<br />
-            ✅ Employés, caisse, transferts<br />
-            ✅ Analyse, réassort, fournisseurs<br />
-            ✅ Reçus WhatsApp, scan, hors-ligne
+          <button onClick={() => demander("mois")}
+            style={{ width: "100%", padding: 13, background: C.green, color: "#fff", border: "none", borderRadius: 10, fontWeight: "bold", fontSize: 14, cursor: "pointer" }}>
+            Prendre l'abonnement Pro
+          </button>
+        </div>
+
+        {/* ————— ENTREPRISE ————— */}
+        <div style={{ ...styleCarte(), padding: 18, marginBottom: 18 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 2 }}>
+            <span style={{ fontSize: 14, fontWeight: "bold", color: C.text }}>Entreprise</span>
+            <span style={{ fontSize: 20, fontWeight: "bold", color: C.text }}>{fmt(PLAFOND_MENSUEL)}</span>
           </div>
+          <div style={{ fontSize: 12, color: C.muted, marginBottom: 14 }}>
+            par mois · boutiques illimitées
+          </div>
+          <Ligne ok>Tout le plan Pro</Ligne>
+          <Ligne ok>Transferts entre boutiques</Ligne>
+          <Ligne ok><b>Journal : qui a fait quoi</b></Ligne>
+          <Ligne ok>Masquer les bénéfices aux vendeurs</Ligne>
+          <Ligne ok>Import Excel du stock</Ligne>
+          <Ligne ok>Utilisateurs illimités</Ligne>
+          <button onClick={() => demander("mois")}
+            style={{ width: "100%", marginTop: 14, padding: 11, background: "transparent", color: C.text, border: `1px solid ${C.border}`, borderRadius: 10, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
+            Parler à quelqu'un
+          </button>
+        </div>
+
+        {/* Le prix se compare à ce que coûte le désordre, pas à une dépense. */}
+        <div style={{ fontSize: 12, color: C.muted, textAlign: "center", lineHeight: 1.7, marginBottom: 18, padding: "0 6px" }}>
+          {auPlafond
+            ? `${fmt(PRIX_PAR_BOUTIQUE)} par boutique, et jamais plus de ${fmt(PLAFOND_MENSUEL)} par mois quel que soit leur nombre.`
+            : `Un vendeur qui prend 2 000 F par jour coûte 60 000 F par mois. Gollam coûte ${fmt(parJour)} par jour.`}
         </div>
 
         <div style={{ ...styleCarte(), padding: 16, marginBottom: 14 }}>
-          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 8 }}>💳 PAYER PAR MOBILE MONEY</div>
+          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 10, letterSpacing: 0.6, marginBottom: 8 }}>
+            PAYER PAR MOBILE MONEY
+          </div>
           <div style={{ fontSize: 13, color: C.text, lineHeight: 1.8 }}>
-            🌊 Wave : <b>{PAIEMENT_INFOS.wave}</b><br />
-            🟠 Orange Money : <b>{PAIEMENT_INFOS.orange}</b>
+            Wave : <b>{PAIEMENT_INFOS.wave}</b><br />
+            Orange Money : <b>{PAIEMENT_INFOS.orange}</b>
           </div>
           <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>
-            Envoie le montant, puis clique ci-dessous pour confirmer. Ton compte sera activé rapidement.
+            Envoie le montant, puis clique sur l'offre choisie pour confirmer.
           </div>
         </div>
 
-        <button onClick={() => demander("mois")}
-          style={{ width: "100%", padding: 14, background: "#25D366", color: "#fff", border: "none", borderRadius: 10, fontWeight: "bold", fontSize: 15, cursor: "pointer", marginBottom: 10 }}>
-          💬 {t("jai_paye")}
-        </button>
-        {/* Il travaille aussi comme employé ailleurs : ces boutiques restent accessibles */}
         {boutiquesEmploye.length > 0 && onAllerBoutique && (
           <div style={{ marginBottom: 10, paddingTop: 10, borderTop: `1px solid ${C.border}` }}>
             <div style={{ color: C.muted, fontSize: 11, marginBottom: 6 }}>
-              Ce blocage ne concerne que tes propres boutiques. Tu peux continuer à travailler là où tu es employé :
+              Tu peux continuer à travailler là où tu es employé :
             </div>
             {boutiquesEmploye.map(b => (
               <button key={b.id} onClick={() => onAllerBoutique(b)}
                 style={{ width: "100%", padding: 11, marginBottom: 6, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 10, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
-                🏪 Aller à {b.nom}
+                Aller à {b.nom}
               </button>
             ))}
           </div>
         )}
+
         <button onClick={onDeconnexion}
           style={{ width: "100%", padding: 10, background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, cursor: "pointer" }}>
           Se déconnecter
