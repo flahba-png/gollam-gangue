@@ -33,10 +33,15 @@ export const BOUTIQUES_AVANT_PLAFOND = PLAFOND_MENSUEL / PRIX_PAR_BOUTIQUE; // 5
 // Un montant se ressent, un pourcentage se calcule.
 export const MOIS_OFFERTS_ANNUEL = 2;
 
-// 30 jours de Pro offerts, puis bascule AUTOMATIQUE en gratuit — pas un mur.
+// 14 jours de Pro offerts, puis bascule AUTOMATIQUE en gratuit — pas un mur.
 // Perdre ses bénéfices après les avoir consultés tous les matins motive bien
 // plus que ne jamais les avoir eus. Et même s'il ne paie pas, il reste.
-export const DUREE_ESSAI_JOURS = 30;
+//
+// Deux semaines, pas un mois : le commerçant qui sait qu'il a trente jours
+// repousse la vraie saisie au mois prochain et l'essai s'éteint sans qu'il
+// ait rien vu de ce que Gollam sait faire. Quinze jours couvrent deux fins
+// de semaine et un cycle complet de réapprovisionnement — assez pour juger.
+export const DUREE_ESSAI_JOURS = 14;
 export const PLAN_APRES_ESSAI = "gratuit";
 
 // Au-delà, le plan gratuit ne montre plus l'historique. Un mois suffit pour

@@ -1280,7 +1280,10 @@ export default function App() {
       )}
 
       {/* RAPPEL FIN D'ESSAI — progressif : doux dès J-7, urgent à J-3 */}
-      {estProprio && abonnement?.plan === "essai" && joursRestants != null && joursRestants <= 7 && (() => {
+      {/* Le bandeau n'apparait que sur le dernier tiers de l'essai. Fixe a 7
+          jours, il couvrait la moitie d'un essai de deux semaines : un rappel
+          permanent n'est plus un rappel, on cesse de le voir. */}
+      {estProprio && abonnement?.plan === "essai" && joursRestants != null && joursRestants <= Math.ceil(DUREE_ESSAI_JOURS / 3) && (() => {
         const urgent = joursRestants <= 3;
         const col = urgent ? C.red : C.yellow;
         return (
