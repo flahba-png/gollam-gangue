@@ -33,15 +33,26 @@ export const BOUTIQUES_AVANT_PLAFOND = PLAFOND_MENSUEL / PRIX_PAR_BOUTIQUE; // 5
 // Un montant se ressent, un pourcentage se calcule.
 export const MOIS_OFFERTS_ANNUEL = 2;
 
-// 14 jours de Pro offerts, puis bascule AUTOMATIQUE en gratuit — pas un mur.
+// 30 jours de Pro offerts, puis bascule AUTOMATIQUE en gratuit — pas un mur.
 // Perdre ses bénéfices après les avoir consultés tous les matins motive bien
 // plus que ne jamais les avoir eus. Et même s'il ne paie pas, il reste.
 //
-// Deux semaines, pas un mois : le commerçant qui sait qu'il a trente jours
-// repousse la vraie saisie au mois prochain et l'essai s'éteint sans qu'il
-// ait rien vu de ce que Gollam sait faire. Quinze jours couvrent deux fins
-// de semaine et un cycle complet de réapprovisionnement — assez pour juger.
-export const DUREE_ESSAI_JOURS = 14;
+// Un mois entier, et pas deux semaines, pour trois raisons :
+//
+// 1. Un essai de 14 jours ne contient aucune FIN DE MOIS. Or c'est là que
+//    Gollam fait mal : clôture de caisse, bénéfice du mois, relances des
+//    crédits, qui tournent sur un cycle mensuel en Côte d'Ivoire. Le
+//    commerçant jugerait un outil de saisie, pas un outil de décision.
+//
+// 2. L'essai ne coûte rien, puisqu'il retombe en GRATUIT et non sur un mur.
+//    Ce n'est pas une vente retardée. La seule chose qu'il donne, c'est
+//    l'exposition aux fonctions Pro — donc plus il dure, plus le manque est
+//    fort à la fin. Raccourcir l'essai affaiblit ce qui fait vendre.
+//
+// 3. Le démarrage mange une semaine : importer le stock (1 739 références
+//    chez notre premier client), former les vendeurs, corriger les erreurs
+//    des premiers jours. Sur 14 jours, la moitié part en installation.
+export const DUREE_ESSAI_JOURS = 30;
 export const PLAN_APRES_ESSAI = "gratuit";
 
 // Au-delà, le plan gratuit ne montre plus l'historique. Un mois suffit pour
