@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gollam en mouvement</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   GOLLAM — FILM DE PRÉSENTATION
+   Scène 16:9 fixe (1600×900) mise à l'échelle dans la fenêtre.
+   Monde visuel unique, volontairement sombre : le téléphone en
+   thème clair (l'identité réelle de l'app) ressort dessus.
+   Palette et typographie reprises telles quelles de src/theme.js.
+   ============================================================ */
+:root{
+  --vert:#0B5D3B;        /* vert de marque */
+  --vert-vif:#1E8A5A;    /* dégradé, états positifs */
+  --vert-pale:#E6F4EC;   /* pastilles */
+  --rouge:#D93838;
+  --jaune:#E0A100;
+  --nuit:#07100C;        /* fond du film */
+  --nuit-2:#0E1A14;
+  --encre:#1A1A1A;       /* texte sur le téléphone */
+  --gris:#8A8F8C;
+  --surface:#FFFFFF;
+  --surface-2:#F0F2F1;
+  --bord:#E8EBE9;
+  --clair:#EAF3EE;       /* texte sur le film */
+  --display:'Inter',system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  background:var(--nuit);color:var(--clair);
+  font-family:var(--display);font-variant-numeric:tabular-nums;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:18px;padding:16px;overflow:hidden;
+}
+
+/* ---------- Cadre et mise à l'échelle ---------- */
+#cadre{
+  width:100%;max-width:1600px;aspect-ratio:16/9;position:relative;
+  border-radius:18px;overflow:hidden;
+  background:var(--nuit);
+  box-shadow:0 30px 90px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06);
+}
+#scene{
+  position:absolute;top:0;left:0;width:1600px;height:900px;
+  transform-origin:top left;
+  background:
+    radial-gradient(120% 100% at 80% 8%,rgba(30,138,90,.26) 0%,transparent 55%),
+    radial-gradient(90% 90% at 8% 96%,rgba(11,93,59,.30) 0%,transparent 60%),
+    var(--nuit);
+}
+/* grain très léger : évite l'aplat numérique des dégradés */
+#scene::after{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background-image:radial-gradient(rgba(255,255,255,.045) 1px,transparent 1px);
+  background-size:3px 3px;
+}
+
+/* ---------- Structure d'une scène ---------- */
+.sc{
+  position:absolute;inset:0;display:grid;
+  grid-template-columns:1fr 480px;align-items:center;
+  gap:80px;padding:0 110px;
+  opacity:0;visibility:hidden;
+}
+.sc.on{opacity:1;visibility:visible}
+.sc.plein{grid-template-columns:1fr;justify-items:center;text-align:center;padding:0 140px}
+
+.num{
+  font-size:13px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--vert-vif);display:flex;align-items:center;gap:14px;margin-bottom:26px;
+}
+.num i{display:block;width:46px;height:2px;background:var(--vert-vif);border-radius:2px;font-style:normal}
+h2{
+  font-size:70px;line-height:1.02;font-weight:800;letter-spacing:-.034em;
+  text-wrap:balance;color:#fff;margin-bottom:26px;
+}
+h2 em{font-style:normal;color:#5FD79B}
+.dit{font-size:23px;line-height:1.5;color:#A9BFB4;max-width:40ch;font-weight:400}
+.dit b{color:#D9EAE1;font-weight:600}
+
+/* liste de preuves */
+.preuves{margin-top:34px;display:flex;flex-direction:column;gap:14px}
+.preuve{
+  display:flex;align-items:center;gap:14px;font-size:19px;color:#CFE2D8;font-weight:500;
+}
+.coche{
+  flex:0 0 auto;width:26px;height:26px;border-radius:50%;
+  background:rgba(95,215,155,.16);color:#5FD79B;
+  display:grid;place-items:center;font-size:14px;font-weight:800;
+}
+
+/* ---------- Téléphone ---------- */
+.tel{
+  width:360px;height:730px;border-radius:46px;padding:11px;
+  background:linear-gradient(160deg,#2B3833,#131C18);
+  box-shadow:0 40px 90px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08);
+  justify-self:center;
+}
+.ecran{
+  width:100%;height:100%;border-radius:36px;overflow:hidden;
+  background:#F5F7F6;color:var(--encre);display:flex;flex-direction:column;
+  position:relative;
+}
+.barre{
+  background:linear-gradient(135deg,#0B5D3B 0%,#1E8A5A 100%);
+  color:#fff;padding:16px 18px 20px;border-radius:0 0 20px 20px;flex:0 0 auto;
+}
+.barre b{display:block;font-size:17px;font-weight:700;letter-spacing:-.01em}
+.barre span{font-size:11px;opacity:.78}
+.corps{flex:1;padding:14px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+
+.carte{
+  background:var(--surface);border-radius:16px;padding:13px 14px;
+  box-shadow:0 1px 3px rgba(0,0,0,.07);
+}
+.lab{font-size:10px;font-weight:600;color:var(--gris);letter-spacing:.04em;text-transform:uppercase}
+.gros{font-size:30px;font-weight:800;letter-spacing:-.03em;color:var(--encre);line-height:1.1}
+.gros.v{color:var(--vert)}
+.gros.r{color:var(--rouge)}
+
+.ligne{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ligne .nom{font-size:13px;font-weight:500;color:var(--encre)}
+.ligne .sous{font-size:10.5px;color:var(--gris);margin-top:2px}
+.pille{
+  font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;
+}
+.p-v{background:rgba(30,138,90,.14);color:var(--vert)}
+.p-r{background:rgba(217,56,56,.13);color:var(--rouge)}
+.p-j{background:rgba(224,161,0,.15);color:#A87A00}
+
+.champ{
+  background:var(--surface-2);border:1px solid var(--bord);border-radius:12px;
+  padding:11px 13px;font-size:13px;color:var(--gris);display:flex;align-items:center;gap:9px;
+}
+.btn{
+  background:var(--vert);color:#fff;border-radius:12px;padding:13px;
+  font-size:14px;font-weight:600;text-align:center;
+}
+.modes{display:flex;gap:6px}
+.mode{
+  flex:1;border:1px solid var(--bord);border-radius:10px;padding:8px 4px;
+  font-size:10px;font-weight:700;color:var(--gris);text-align:center;
+  display:flex;align-items:center;justify-content:center;gap:5px;
+}
+.mode .pt{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+.mode.sel{border-color:var(--vert);background:rgba(11,93,59,.09);color:var(--vert)}
+
+/* pavé du code */
+.pave{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:4px}
+.pave div{
+  background:var(--surface);border-radius:13px;height:46px;
+  display:grid;place-items:center;font-size:19px;font-weight:500;
+  box-shadow:0 1px 3px rgba(0,0,0,.07);
+}
+.points{display:flex;gap:11px;justify-content:center;margin:14px 0 6px}
+.points i{width:11px;height:11px;border-radius:50%;border:2px solid var(--bord);display:block}
+.points i.plein{background:var(--vert);border-color:var(--vert)}
+
+/* ---------- Ouverture / fin ---------- */
+.logo{width:300px;max-width:62%;display:block;margin:0 auto 30px}
+.sc.plein h2{font-size:84px;margin-bottom:22px}
+.sc.plein .dit{max-width:30ch;margin:0 auto;font-size:25px}
+.signature{
+  margin-top:44px;font-size:14px;letter-spacing:.3em;text-transform:uppercase;
+  color:#5D8C75;font-weight:600;
+}
+
+/* ============================================================
+   MOUVEMENT
+   Chaque scène rejoue ses animations quand elle passe à l'écran.
+   Tout part d'un état visible : rien ne reste bloqué transparent.
+   ============================================================ */
+@keyframes monte{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+@keyframes entreD{from{opacity:0;transform:translateX(52px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes pousse{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes grossit{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:scale(1)}}
+@keyframes bat{0%,100%{transform:scale(1)}40%{transform:scale(1.07)}}
+@keyframes glisse{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@keyframes compte{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes luit{0%,100%{box-shadow:0 1px 3px rgba(0,0,0,.07)}50%{box-shadow:0 0 0 3px rgba(30,138,90,.28)}}
+
+.sc.on .num{animation:glisse .6s cubic-bezier(.22,1,.36,1) both}
+.sc.on h2{animation:monte .75s cubic-bezier(.22,1,.36,1) .08s both}
+.sc.on .dit{animation:monte .75s cubic-bezier(.22,1,.36,1) .18s both}
+.sc.on .preuve{animation:glisse .6s cubic-bezier(.22,1,.36,1) both}
+.sc.on .preuve:nth-child(1){animation-delay:.5s}
+.sc.on .preuve:nth-child(2){animation-delay:.72s}
+.sc.on .preuve:nth-child(3){animation-delay:.94s}
+.sc.on .tel{animation:entreD .9s cubic-bezier(.22,1,.36,1) .12s both}
+.sc.on .corps>*{animation:pousse .55s cubic-bezier(.22,1,.36,1) both}
+.sc.on .corps>*:nth-child(1){animation-delay:.6s}
+.sc.on .corps>*:nth-child(2){animation-delay:.78s}
+.sc.on .corps>*:nth-child(3){animation-delay:.96s}
+.sc.on .corps>*:nth-child(4){animation-delay:1.14s}
+.sc.on .corps>*:nth-child(5){animation-delay:1.32s}
+.sc.on .corps>*:nth-child(6){animation-delay:1.5s}
+.sc.on .gros{animation:compte .7s cubic-bezier(.22,1,.36,1) 1s both}
+.sc.on .logo{animation:grossit 1s cubic-bezier(.22,1,.36,1) both}
+.sc.on .signature{animation:monte .8s cubic-bezier(.22,1,.36,1) .7s both}
+.sc.on .vedette{animation:luit 2.4s ease-in-out 1.6s infinite}
+.sc.on .bat{animation:bat 1.6s ease-in-out 1.8s infinite}
+.sc.on .points i.plein{animation:grossit .3s cubic-bezier(.3,1.6,.5,1) both}
+.sc.on .points i:nth-child(1){animation-delay:1.0s}
+.sc.on .points i:nth-child(2){animation-delay:1.18s}
+.sc.on .points i:nth-child(3){animation-delay:1.36s}
+.sc.on .points i:nth-child(4){animation-delay:1.54s}
+.sc.on .points i:nth-child(5){animation-delay:1.72s}
+.sc.on .points i:nth-child(6){animation-delay:1.9s}
+
+/* pause : on fige tout, rien ne saute */
+#cadre.fige *{animation-play-state:paused!important}
+
+/* ---------- Commandes ---------- */
+#commandes{
+  width:100%;max-width:1600px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+}
+#jouer{
+  display:inline-flex;align-items:center;gap:10px;flex:0 0 auto;
+  background:var(--vert);color:#fff;border:none;border-radius:999px;
+  padding:0 22px;height:46px;font:600 14px/1 var(--display);cursor:pointer;
+}
+#jouer:hover{background:var(--vert-vif)}
+.lien{
+  background:transparent;color:#9FBAAC;border:1px solid rgba(255,255,255,.17);
+  border-radius:999px;padding:0 18px;height:46px;font:600 13px/1 var(--display);
+  cursor:pointer;display:inline-flex;align-items:center;gap:8px;
+}
+.lien:hover{color:#fff;border-color:rgba(255,255,255,.4)}
+#puces{display:flex;gap:7px;flex:1 1 220px;min-width:0}
+#puces button{
+  flex:1;height:5px;min-width:10px;border:none;border-radius:4px;padding:0;cursor:pointer;
+  background:rgba(255,255,255,.16);position:relative;overflow:hidden;
+}
+#puces button .jauge{
+  position:absolute;inset:0;width:0;background:var(--vert-vif);border-radius:4px;
+}
+#puces button.vu .jauge{width:100%}
+#titrePuce{font-size:13px;color:#8FA99C;flex:0 0 auto;min-width:210px;text-align:right}
+button:focus-visible{outline:2px solid #5FD79B;outline-offset:3px}
+
+@media (prefers-reduced-motion:reduce){
+  .sc.on *{animation:none!important}
+}
+@media (max-width:760px){
+  #titrePuce{display:none}
+  body{gap:12px}
+}
+</style>
+</head>
+<body>
+
+<div id="cadre">
+  <div id="scene">
+
+    <!-- 0 — OUVERTURE -->
+    <section class="sc plein on" data-t="5200" data-nom="Ouverture">
+      <div>
+        <img class="logo" src="logo-gollam.png" alt="Gollam">
+        <h2>La boutique entière,<br>dans un téléphone.</h2>
+        <p class="dit">Ventes, stock, crédits et caisse. Conçu pour le commerce ivoirien, et pour les connexions qui vont avec.</p>
+        <div class="signature">Gollam Platform</div>
+      </div>
+    </section>
+
+    <!-- 1 — LA VENTE -->
+    <section class="sc" data-t="8600" data-nom="La vente">
+      <div>
+        <div class="num"><i></i>01 — Encaisser</div>
+        <h2>Une vente<br><em>en trois gestes.</em></h2>
+        <p class="dit">On cherche l'article, on choisit le mode de paiement, on enregistre. Le stock se met à jour tout seul, le reçu part sur WhatsApp.</p>
+        <div class="preuves">
+          <div class="preuve"><span class="coche">✓</span>Code-barres au scanner, ou recherche au nom</div>
+          <div class="preuve"><span class="coche">✓</span>Espèces, Wave, Orange, MTN, Moov — ou un mélange</div>
+          <div class="preuve"><span class="coche">✓</span>Prix de gros appliqué seul selon la quantité</div>
+        </div>
+      </div>
+      <div class="tel"><div class="ecran">
+        <div class="barre"><b>Gollam</b><span>GANGUE.SERVICES · Issia</span></div>
+        <div class="corps">
+          <div class="champ vedette">🔍 Casque SONLINK</div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Casque SONLINK</div><div class="sous">5 000 F × 2</div></div><span class="pille p-v">10 000 F</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Chaîne 428 YX</div><div class="sous">2 500 F × 1</div></div><span class="pille p-v">2 500 F</span></div>
+          </div>
+          <div class="modes">
+            <div class="mode sel"><span class="pt" style="background:#00A884"></span>Espèces</div>
+            <div class="mode"><span class="pt" style="background:#1DC8FF"></span>Wave</div>
+            <div class="mode"><span class="pt" style="background:#FF7900"></span>Orange</div>
+          </div>
+          <div class="carte"><div class="lab">Total</div><div class="gros v">12 500 F</div></div>
+          <div class="btn bat">Enregistrer la vente</div>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- 2 — LE STOCK -->
+    <section class="sc" data-t="8600" data-nom="Le stock">
+      <div>
+        <div class="num"><i></i>02 — Stock</div>
+        <h2>Il te dit ce qui<br><em>dort sur l'étagère.</em></h2>
+        <p class="dit">Un article à zéro n'apprend rien tant qu'on ignore s'il s'est vidé ce matin ou s'il ne bouge plus depuis trois mois. Gollam montre la différence.</p>
+        <div class="preuves">
+          <div class="preuve"><span class="coche">✓</span>Alerte de réassort au seuil que tu fixes</div>
+          <div class="preuve"><span class="coche">✓</span>Date du dernier mouvement sur chaque article</div>
+          <div class="preuve"><span class="coche">✓</span>Catalogue importé depuis Excel en une fois</div>
+        </div>
+      </div>
+      <div class="tel"><div class="ecran">
+        <div class="barre"><b>Stock</b><span>248 articles · 3 en rupture</span></div>
+        <div class="corps">
+          <div class="champ">🔍 Rechercher un produit…</div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Amortisseur APSONIC</div><div class="sous">Mouvement aujourd'hui</div></div><span class="pille p-v">40 u</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Chaîne 428 YX</div><div class="sous">Dernier mouvement il y a 4 j</div></div><span class="pille p-j">2 u</span></div>
+          </div>
+          <div class="carte vedette">
+            <div class="ligne"><div><div class="nom">Rétroviseur chromé</div><div class="sous" style="color:#A87A00;font-weight:600">⚠ Rien depuis 62 j</div></div><span class="pille p-r">18 u</span></div>
+          </div>
+          <div class="carte"><div class="lab">Valeur immobilisée</div><div class="gros">1 240 000 F</div></div>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- 3 — LES CRÉDITS -->
+    <section class="sc" data-t="8200" data-nom="Les crédits">
+      <div>
+        <div class="num"><i></i>03 — Crédits</div>
+        <h2>Qui te doit quoi,<br><em>et depuis quand.</em></h2>
+        <p class="dit">Chaque créance porte son âge. Au-delà du délai que tu fixes, le client passe en retard et la relance WhatsApp se prépare toute seule.</p>
+        <div class="preuves">
+          <div class="preuve"><span class="coche">✓</span>Plafond de crédit par client, vérifié à la vente</div>
+          <div class="preuve"><span class="coche">✓</span>Versements partiels suivis jusqu'au solde</div>
+          <div class="preuve"><span class="coche">✓</span>Relance de tous les retards en un seul geste</div>
+        </div>
+      </div>
+      <div class="tel"><div class="ecran">
+        <div class="barre"><b>Crédits</b><span>14 clients · 486 000 F dus</span></div>
+        <div class="corps">
+          <div class="carte"><div class="lab">Total des créances</div><div class="gros r">486 000 F</div></div>
+          <div class="carte vedette">
+            <div class="ligne"><div><div class="nom">Koffi Adama</div><div class="sous">🕘 12/09/2026</div></div><span class="pille p-r">47 j de retard</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Traoré Moussa</div><div class="sous">🕘 28/11/2026</div></div><span class="pille p-j">6 j</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Garage Bouaké</div><div class="sous">🕘 02/12/2026</div></div><span class="pille p-v">à jour</span></div>
+          </div>
+          <div class="btn bat" style="background:#25D366">Relancer par WhatsApp</div>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- 4 — LA CAISSE -->
+    <section class="sc" data-t="8200" data-nom="La caisse">
+      <div>
+        <div class="num"><i></i>04 — Caisse</div>
+        <h2>La recette du soir,<br><em>vendeur par vendeur.</em></h2>
+        <p class="dit">Le seul chiffre qu'on vérifie tous les soirs. Ventes, dépenses et versements d'une journée, séparés par personne et par mode de paiement.</p>
+        <div class="preuves">
+          <div class="preuve"><span class="coche">✓</span>Chaque opération porte le nom de qui l'a saisie</div>
+          <div class="preuve"><span class="coche">✓</span>Date modifiable : un samedi tapé lundi reste au samedi</div>
+          <div class="preuve"><span class="coche">✓</span>Journal d'audit de toute modification</div>
+        </div>
+      </div>
+      <div class="tel"><div class="ecran">
+        <div class="barre"><b>Clôture de caisse</b><span>Mercredi 3 décembre 2026</span></div>
+        <div class="corps">
+          <div class="carte vedette"><div class="lab">Recette du jour</div><div class="gros v">327 500 F</div></div>
+          <div class="carte">
+            <div class="ligne"><div class="nom">Espèces</div><span class="pille p-v">186 000 F</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div class="nom">Wave + Orange Money</div><span class="pille p-v">141 500 F</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Moussa</div><div class="sous">22 ventes · 1 dépense</div></div><span class="pille p-v">198 000 F</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Ibrahim</div><div class="sous">11 ventes</div></div><span class="pille p-v">129 500 F</span></div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- 5 — HORS LIGNE -->
+    <section class="sc" data-t="8000" data-nom="Hors-ligne">
+      <div>
+        <div class="num"><i></i>05 — Terrain</div>
+        <h2>Le réseau tombe.<br><em>La boutique continue.</em></h2>
+        <p class="dit">Les ventes s'enregistrent sans connexion et partent d'elles-mêmes au retour du réseau. Rien ne se perd, rien ne s'arrête, personne n'attend.</p>
+        <div class="preuves">
+          <div class="preuve"><span class="coche">✓</span>File d'attente visible : tu sais ce qui reste à envoyer</div>
+          <div class="preuve"><span class="coche">✓</span>Consultation du stock et des crédits hors connexion</div>
+          <div class="preuve"><span class="coche">✓</span>Deux caisses en même temps sans écraser le stock</div>
+        </div>
+      </div>
+      <div class="tel"><div class="ecran">
+        <div class="barre"><b>Gollam</b><span>📴 Hors-ligne — données il y a 12 min</span></div>
+        <div class="corps">
+          <div class="carte vedette">
+            <div class="ligne"><div><div class="nom">3 opérations en attente</div><div class="sous">Envoi dès le retour du réseau</div></div><span class="pille p-j">⏳ 3</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Vente · 12 500 F</div><div class="sous">14:02 · Moussa</div></div><span class="pille p-j">en attente</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Dépense · 5 000 F</div><div class="sous">14:20 · Carburant</div></div><span class="pille p-j">en attente</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Vente · 32 000 F</div><div class="sous">15:11 · Ibrahim</div></div><span class="pille p-j">en attente</span></div>
+          </div>
+          <div class="btn bat">Tout envoyer maintenant</div>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- 6 — MULTI-BOUTIQUES -->
+    <section class="sc" data-t="8000" data-nom="Multi-boutiques">
+      <div>
+        <div class="num"><i></i>06 — Réseau</div>
+        <h2>Plusieurs boutiques,<br><em>une seule vue.</em></h2>
+        <p class="dit">Chaque point de vente garde ses chiffres. Le patron bascule en vue globale et voit l'ensemble, sans additionner quoi que ce soit à la main.</p>
+        <div class="preuves">
+          <div class="preuve"><span class="coche">✓</span>Transfert d'articles d'une boutique à l'autre</div>
+          <div class="preuve"><span class="coche">✓</span>Entrepôt central qui alimente les points de vente</div>
+          <div class="preuve"><span class="coche">✓</span>Comparaison des performances par boutique</div>
+        </div>
+      </div>
+      <div class="tel"><div class="ecran">
+        <div class="barre"><b>Vue globale</b><span>3 boutiques · décembre 2026</span></div>
+        <div class="corps">
+          <div class="carte vedette"><div class="lab">Chiffre d'affaires du mois</div><div class="gros v">8 940 000 F</div></div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">GANGUE.SERVICES · Issia</div><div class="sous">248 articles</div></div><span class="pille p-v">4 120 000 F</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Daloa Centre</div><div class="sous">196 articles</div></div><span class="pille p-v">3 260 000 F</span></div>
+          </div>
+          <div class="carte">
+            <div class="ligne"><div><div class="nom">Entrepôt Bouaké</div><div class="sous">512 articles</div></div><span class="pille p-v">1 560 000 F</span></div>
+          </div>
+          <div class="btn">Transférer vers Daloa</div>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- 7 — ÉQUIPE ET SÉCURITÉ -->
+    <section class="sc" data-t="8600" data-nom="Équipe et accès">
+      <div>
+        <div class="num"><i></i>07 — Équipe</div>
+        <h2>Chacun ses droits,<br><em>chacun son code.</em></h2>
+        <p class="dit">Le vendeur encaisse sans voir tes prix d'achat ni tes bénéfices. Et six chiffres suffisent pour rouvrir l'app — sans eux, le téléphone ne livre rien.</p>
+        <div class="preuves">
+          <div class="preuve"><span class="coche">✓</span>Permissions au détail : crédits, prix d'achat, caisse</div>
+          <div class="preuve"><span class="coche">✓</span>Session chiffrée par le code, pas seulement masquée</div>
+          <div class="preuve"><span class="coche">✓</span>Effacement automatique après dix essais ratés</div>
+        </div>
+      </div>
+      <div class="tel"><div class="ecran" style="align-items:center;justify-content:center;padding:26px">
+        <div style="width:62px;height:62px;border-radius:50%;background:linear-gradient(135deg,#0B5D3B,#1E8A5A);display:grid;place-items:center;color:#fff;font-size:28px;margin-bottom:18px">🛡</div>
+        <div style="font-size:21px;font-weight:700;text-align:center">Bonjour Moussa</div>
+        <div style="font-size:12px;color:var(--gris);text-align:center;margin-top:6px">Tape tes 6 chiffres pour ouvrir Gollam.</div>
+        <div class="points"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i><i></i><i></i></div>
+        <div class="pave" style="width:100%">
+          <div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div>
+          <div>7</div><div>8</div><div>9</div><div></div><div>0</div><div>⌫</div>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- 8 — FIN -->
+    <section class="sc plein" data-t="6000" data-nom="Fin">
+      <div>
+        <img class="logo" src="logo-gollam.png" alt="Gollam">
+        <h2>Prêt pour ta boutique.</h2>
+        <p class="dit">Installé sur le téléphone, utilisable dès la première vente. Sans formation, sans serveur, sans attendre le réseau.</p>
+        <div class="signature">Gollam · Côte d'Ivoire</div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<div id="commandes">
+  <button id="jouer" aria-label="Mettre en pause"><span id="ico">❚❚</span><span id="mot">Pause</span></button>
+  <button class="lien" id="reprise">↻ Revoir</button>
+  <button class="lien" id="plein">⛶ Plein écran</button>
+  <div id="puces" role="tablist" aria-label="Scènes"></div>
+  <div id="titrePuce"></div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var cadre = document.getElementById('cadre');
+  var scene = document.getElementById('scene');
+  var scs   = Array.prototype.slice.call(document.querySelectorAll('.sc'));
+  var puces = document.getElementById('puces');
+  var titre = document.getElementById('titrePuce');
+  var btn   = document.getElementById('jouer');
+  var ico   = document.getElementById('ico');
+  var mot   = document.getElementById('mot');
+
+  var durees = scs.map(function(s){ return parseInt(s.dataset.t,10) || 7000; });
+  var i = 0, joue = true, debut = 0, restant = durees[0], tick = null, raf = null;
+
+  // Mise à l'échelle de la scène 1600×900 dans le cadre
+  function ajuster(){
+    var r = cadre.getBoundingClientRect();
+    scene.style.transform = 'scale(' + (r.width/1600) + ')';
+  }
+  window.addEventListener('resize', ajuster);
+
+  // Les puces servent de sommaire ET de barre de progression
+  scs.forEach(function(s,k){
+    var b = document.createElement('button');
+    b.setAttribute('role','tab');
+    b.title = s.dataset.nom;
+    b.setAttribute('aria-label','Scène ' + (k+1) + ' : ' + s.dataset.nom);
+    b.innerHTML = '<span class="jauge"></span>';
+    b.addEventListener('click', function(){ aller(k); });
+    puces.appendChild(b);
+  });
+  var jauges = Array.prototype.map.call(puces.children, function(b){ return b.firstChild; });
+
+  function progresser(){
+    if(joue){
+      var passe = Math.min(1, (Date.now() - debut + (durees[i]-restant)) / durees[i]);
+      jauges[i].style.width = (passe*100) + '%';
+    }
+    raf = requestAnimationFrame(progresser);
+  }
+
+  function aller(n){
+    i = ((n % scs.length) + scs.length) % scs.length;
+    scs.forEach(function(s,k){ s.classList.toggle('on', k===i); });
+    // Relance les animations de la scène : on force un recalcul du style
+    void scs[i].offsetWidth;
+    puces.querySelectorAll('button').forEach(function(b,k){
+      b.classList.toggle('vu', k < i);
+      if(k !== i) jauges[k].style.width = (k < i ? '100%' : '0');
+    });
+    titre.textContent = (i+1) + ' / ' + scs.length + ' · ' + scs[i].dataset.nom;
+    restant = durees[i];
+    lancer();
+  }
+
+  function lancer(){
+    clearTimeout(tick);
+    if(!joue) return;
+    debut = Date.now();
+    tick = setTimeout(function(){ aller(i+1); }, restant);
+  }
+
+  function basculer(){
+    joue = !joue;
+    cadre.classList.toggle('fige', !joue);
+    if(joue){ lancer(); }
+    else { clearTimeout(tick); restant -= (Date.now() - debut); }
+    ico.textContent = joue ? '❚❚' : '▶';
+    mot.textContent = joue ? 'Pause' : 'Jouer';
+    btn.setAttribute('aria-label', joue ? 'Mettre en pause' : 'Reprendre');
+  }
+
+  btn.addEventListener('click', basculer);
+  document.getElementById('reprise').addEventListener('click', function(){
+    if(!joue) basculer();
+    aller(0);
+  });
+  document.getElementById('plein').addEventListener('click', function(){
+    try{
+      if(document.fullscreenElement) document.exitFullscreen();
+      else cadre.requestFullscreen();
+    }catch(e){ /* refusé par le cadre : on ne fait rien */ }
+  });
+  document.addEventListener('keydown', function(e){
+    if(e.key === ' '){ e.preventDefault(); basculer(); }
+    else if(e.key === 'ArrowRight') aller(i+1);
+    else if(e.key === 'ArrowLeft') aller(i-1);
+  });
+
+  ajuster();
+  aller(0);
+  progresser();
+})();
+</script>
+</body>
+</html>

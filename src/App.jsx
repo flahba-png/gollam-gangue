@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
-import { supabase } from "./supabase";
+import { supabase, protegerStockageLocal } from "./supabase";
 import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, DEGRADE, R, OMBRE } from "./theme";
 import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
@@ -40,6 +40,13 @@ import { sauverCache, lireCache, ageCache } from "./cache";
 import { msgErreur } from "./erreurs";
 import { synchroniserFilets, tailleFilet } from "./fallback";
 import { ecrireOperation } from "./operations";
+import { Squelette, SqueletteKpi } from "./components/Etats";
+import Verrou from "./components/Verrou";
+import {
+  verrouPose, verrouPossible, lireVerrou, retirerVerrou, poserVerrou,
+  ouvrirVerrou, rafraichirVerrou, memoriserCode, oublierCode, codeMemorise,
+  DELAI_REVERROUILLAGE_MS,
+} from "./verrou";
 
 // Pastilles et boutons ronds du header en dégradé
 const pastilleHeader = {
@@ -79,10 +86,28 @@ export default function App() {
   const [credits, setCredits] = useState([]);
   const [transferts, setTransferts] = useState([]);
   const [fournisseurs, setFournisseurs] = useState([]);
-  const [onglet, setOnglet] = useState("dashboard");
+  // L'app rouvre sur le dernier écran utilisé. La personne qui saisit les ventes
+  // comptoir toute la journée retrouve la saisie directement, sans repasser par
+  // le tableau de bord à chaque ouverture.
+  const [onglet, setOnglet] = useState(() => {
+    try { return localStorage.getItem("gollam_dernier_onglet") || "dashboard"; }
+    catch { return "dashboard"; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("gollam_dernier_onglet", onglet); } catch { /* mode privé */ }
+  }, [onglet]);
   const [menuPlus, setMenuPlus] = useState(false);
   const [statut, setStatut] = useState("");
   const [chargement, setChargement] = useState(false);
+  // Tout premier chargement des données : on montre la forme des cartes à venir
+  // (squelettes) au lieu d'un écran vide qui ressemble à une app cassée.
+  const [premierChargement, setPremierChargement] = useState(true);
+  // VERROU PAR CODE : si un code existe sur cet appareil, la session n'est pas
+  // sur le disque — il faut l'ouvrir avec le code avant de voir quoi que ce soit.
+  const [verrouille, setVerrouille] = useState(() => { try { return verrouPose(); } catch { return false; } });
+  const [creationCode, setCreationCode] = useState(false);
+  const [msgVerrou, setMsgVerrou] = useState("");
+  const [essaisVerrou, setEssaisVerrou] = useState(0);
   const [enLigne, setEnLigne] = useState(navigator.onLine);
   const [enAttente, setEnAttente] = useState(tailleOutbox());
   const [enAttenteFilet, setEnAttenteFilet] = useState(0); // clients/promos/bons gardés en local
@@ -270,12 +295,42 @@ export default function App() {
   }, [session?.user?.id]);
 
   useEffect(() => {
+    // Demande au navigateur de ne pas effacer notre stockage tout seul.
+    // Sans ça, la boutique retape son mot de passe après une semaine sans
+    // ouvrir l'app (comportement normal d'iOS/Safari).
+    protegerStockageLocal();
+
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session);
       if (event === "PASSWORD_RECOVERY") setRecovery(true);
+      // Supabase fait tourner le jeton toutes les heures. Si on ne rechiffre
+      // pas le nouveau, le code ne rouvrirait plus rien à la prochaine
+      // ouverture — et la boutique devrait retaper son mot de passe.
+      if (event === "TOKEN_REFRESHED" && session?.refresh_token) {
+        const code = codeMemorise();
+        if (code) rafraichirVerrou(code, session.refresh_token);
+      }
     });
     return () => subscription.unsubscribe();
+  }, []);
+
+  // Reverrouillage quand l'app reste en arrière-plan.
+  // C'est ce qui protège quand quelqu'un prend le téléphone posé sur le
+  // comptoir : au bout de quelques minutes, le code est redemandé.
+  useEffect(() => {
+    if (!verrouPose()) return;
+    let partiA = null;
+    const surChangement = () => {
+      if (document.visibilityState === "hidden") { partiA = Date.now(); return; }
+      if (partiA && Date.now() - partiA > DELAI_REVERROUILLAGE_MS) {
+        oublierCode();
+        setVerrouille(true);
+      }
+      partiA = null;
+    };
+    document.addEventListener("visibilitychange", surChangement);
+    return () => document.removeEventListener("visibilitychange", surChangement);
   }, []);
 
   const definirNouveauMdp = async () => {
@@ -368,7 +423,7 @@ export default function App() {
 
     // Vue globale = toutes les boutiques du propriétaire ; sinon la boutique active
     const ids = vueGlobale ? boutiques.map(b => b.id) : (boutiqueActive ? [boutiqueActive.id] : []);
-    if (ids.length === 0) { setProduits([]); setHistorique([]); setCredits([]); setKpi({ ca: 0, depenses: 0, benefice: 0, dettes: 0, margeTotal: 0 }); return; }
+    if (ids.length === 0) { setProduits([]); setHistorique([]); setCredits([]); setKpi({ ca: 0, depenses: 0, benefice: 0, dettes: 0, margeTotal: 0 }); setPremierChargement(false); return; }
 
     const scope = vueGlobale ? `g_${session.user.id}` : `b_${boutiqueActive.id}`;
     const calcKpi = (histo, creds) => {
@@ -419,6 +474,11 @@ export default function App() {
       } else {
         setStatut("📴 Hors-ligne — aucune donnée en cache pour cette boutique.");
       }
+    } finally {
+      // Fin du tout premier chargement : on arrête d'afficher les squelettes.
+      // Dans `finally` pour que l'app ne reste jamais bloquée sur des squelettes
+      // si la requête échoue.
+      setPremierChargement(false);
     }
   }, [session, boutiqueActive, vueGlobale, boutiques]);
 
@@ -705,6 +765,12 @@ export default function App() {
   useEffect(() => { setEnAttenteFilet(tailleFilet(boutiqueActive?.id)); }, [boutiqueActive]);
 
   const deconnecter = async () => {
+    // Se déconnecter, c'est renoncer à l'appareil : le code chiffrait une
+    // session qui n'existe plus. Le laisser afficherait un écran de code qui
+    // ne peut plus rien ouvrir.
+    retirerVerrou();
+    oublierCode();
+    setVerrouille(false);
     await supabase.auth.signOut();
     setSession(null);
     setBoutiques([]);
@@ -714,7 +780,76 @@ export default function App() {
     setEstProprio(false);
   };
 
+  // ---- VERROU : avant l'écran de connexion ET avant l'app ----
+  // Un code posé sur cet appareil = la session n'existe qu'en mémoire. Tant
+  // qu'on n'a pas ouvert le verrou, il n'y a rien à montrer.
+  if (verrouille) {
+    return (
+      <Verrou
+        mode="ouvrir"
+        nom={lireVerrou()?.nom || ""}
+        message={msgVerrou}
+        essais={essaisVerrou}
+        onValider={async (code) => {
+          const r = await ouvrirVerrou(code);
+          if (!r.ok) {
+            setEssaisVerrou(r.essais || 0);
+            if (r.efface) { setVerrouille(false); setMsgVerrou(r.err); }
+            return r;
+          }
+          // Le code a déchiffré le jeton : on rouvre la vraie session Supabase.
+          const { data, error } = await supabase.auth.refreshSession({ refresh_token: r.refreshToken });
+          if (error || !data?.session) {
+            // Jeton périmé (projet en pause, session révoquée…) : le code est
+            // bon mais ne vaut plus rien. On repasse par email + mot de passe.
+            retirerVerrou();
+            setVerrouille(false);
+            setMsgVerrou("Ta session a expiré. Reconnecte-toi une fois, ton code sera recréé.");
+            return { ok: false, err: "Session expirée." };
+          }
+          memoriserCode(code);
+          // Supabase a fourni un NOUVEAU jeton : sans ce rechiffrement, le
+          // prochain déverrouillage échouerait.
+          await rafraichirVerrou(code, data.session.refresh_token);
+          setSession(data.session);
+          setVerrouille(false);
+          setMsgVerrou("");
+          setEssaisVerrou(0);
+          return { ok: true };
+        }}
+        onOublie={() => {
+          retirerVerrou();
+          setVerrouille(false);
+          setMsgVerrou("");
+        }}
+      />
+    );
+  }
+
   if (!session) return <Auth />;
+
+  // ---- Création du code, après connexion ----
+  if (creationCode) {
+    return (
+      <Verrou
+        mode="creer"
+        onAnnuler={() => setCreationCode(false)}
+        onValider={async (code) => {
+          const { data } = await supabase.auth.getSession();
+          const jeton = data?.session?.refresh_token;
+          const r = await poserVerrou({ code, refreshToken: jeton, nom: monNom, email: session.user.email });
+          if (!r.ok) return r;
+          // On verrouille tout de suite : ça purge la session du disque (le
+          // client repart en mémoire au prochain chargement) et ça prouve à la
+          // personne que son code marche, pendant qu'elle s'en souvient encore.
+          memoriserCode(code);
+          setCreationCode(false);
+          setStatut("Code créé. Il te sera demandé à chaque ouverture.");
+          return { ok: true };
+        }}
+      />
+    );
+  }
 
   // Écran de définition d'un nouveau mot de passe (après clic sur le lien email)
   if (recovery) {
@@ -949,6 +1084,8 @@ export default function App() {
     );
   };
   const badgeSecondaire = secondaires.some(t => t.badge > 0);
+  // Bouton « Nouvelle vente » flottant : seulement là où il fait gagner un geste
+  const fabVente = !estBureau && onglet !== "saisie" && !menuPlus && !compteOuvert && tabs.some(t => t.id === "saisie");
 
   // Si le vendeur est sur un onglet interdit, le ramener sur "saisie"
   if (!tabs.some(t => t.id === onglet)) {
@@ -1014,6 +1151,9 @@ export default function App() {
 
       {compteOuvert && (
         <Compte email={session.user.email} onClose={() => setCompteOuvert(false)}
+          codePose={verrouPose()}
+          onCreerCode={verrouPossible() ? () => { setCompteOuvert(false); setCreationCode(true); } : null}
+          onRetirerCode={() => { retirerVerrou(); oublierCode(); setStatut("Code retiré. L'app s'ouvrira sans rien demander sur cet appareil."); }}
           onLogout={() => { setCompteOuvert(false); deconnecter(); }} onStatut={setStatut}
           onExport={() => { setCompteOuvert(false); exporterDonnees(); }}
           onRestaurer={(f) => { setCompteOuvert(false); restaurerSauvegarde(f); }}
@@ -1065,7 +1205,7 @@ export default function App() {
         const err = statut.startsWith("❌") || statut.startsWith("⚠️");
         const couleur = err ? C.red : C.green;
         return (
-          <div onClick={() => setStatut("")} className="app-toast" style={{ position: "fixed", bottom: 74, left: "50%", transform: "translateX(-50%)", zIndex: 500, width: "calc(100% - 24px)", maxWidth: 456, animation: "fadeInUp 0.25s cubic-bezier(0.22,1,0.36,1)" }}>
+          <div onClick={() => setStatut("")} className="app-toast" style={{ position: "fixed", bottom: fabVente ? 128 : 74, left: "50%", transform: "translateX(-50%)", zIndex: 500, width: "calc(100% - 24px)", maxWidth: 456, animation: "fadeInUp 0.25s cubic-bezier(0.22,1,0.36,1)" }}>
             <div style={{ background: C.surface, border: `1px solid ${couleur}66`, borderLeft: `4px solid ${couleur}`, borderRadius: 10, padding: "11px 14px", fontSize: 13, color: C.text, boxShadow: "0 8px 28px rgba(0,0,0,0.45)", display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ flex: 1 }}>{statut}</span>
             </div>
@@ -1106,7 +1246,15 @@ export default function App() {
       )}
 
       <div key={onglet} className="tab-content app-content" style={{ paddingTop: 12, paddingBottom: "calc(70px + env(safe-area-inset-bottom))" }}>
-       <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: C.muted, fontSize: 13 }}>⏳ Chargement…</div>}>
+       <Suspense fallback={<div style={{ padding: "0 12px" }}><Squelette lignes={3} /></div>}>
+        {/* Tout premier chargement : on montre la forme des cartes à venir.
+            Seulement sur les écrans alimentés par la base — la saisie, elle,
+            doit rester utilisable immédiatement, même sans données chargées. */}
+        {premierChargement && ["dashboard", "stock", "historique", "credits"].includes(onglet) ? (
+          <div style={{ padding: "0 12px" }}>
+            {onglet === "dashboard" ? <><SqueletteKpi /><div style={{ height: 12 }} /><Squelette lignes={3} /></> : <Squelette lignes={6} />}
+          </div>
+        ) : <>
         {onglet === "dashboard" && <Dashboard kpi={kpi} historique={historique} credits={credits} produits={produits} dettesFournisseurs={dettesFournisseurs} estPatron={peutVoirBenefice} onImprimer={h => imprimerFacture(h, boutique)} onWhatsApp={h => envoyerRecuWhatsApp(h, boutique)} onVoirCredits={() => setOnglet("credits")} cameras={(!vueGlobale && boutiqueActive?.cameras) || []} peutGererCameras={estPatron && !vueGlobale} onSurveillance={() => setSurveillanceOuverte(true)} />}
         {onglet === "saisie" && (
           <div style={{ padding: "0 12px 12px" }}>
@@ -1240,6 +1388,7 @@ export default function App() {
         )}
         {onglet === "journal" && estPatron && <Journal boutiqueId={vueGlobale ? null : boutiqueActive?.id} />}
         {onglet === "admin" && estAdmin && <Admin onStatut={setStatut} />}
+        </>}
        </Suspense>
       </div>
 
@@ -1276,6 +1425,21 @@ export default function App() {
             </div>
           </div>
         </>
+      )}
+
+      {/* BOUTON VENTE FLOTTANT — la vente est l'opération la plus fréquente de
+          la journée : elle doit être à un seul geste depuis n'importe quel
+          écran, sans chercher dans la barre. Masqué quand on y est déjà, sur
+          ordinateur (tous les onglets sont visibles) et quand un menu est
+          ouvert. Placé à gauche pour ne pas gêner le pouce sur « Plus ». */}
+      {fabVente && (
+        <button onClick={() => setOnglet("saisie")} aria-label="Enregistrer une vente"
+          style={{ position: "fixed", bottom: "calc(78px + env(safe-area-inset-bottom))", left: "50%", transform: "translateX(-50%)", zIndex: 151,
+            display: "flex", alignItems: "center", gap: 7, padding: "11px 18px", borderRadius: 999,
+            background: C.green, color: "#FFFFFF", border: "none", fontSize: 13, fontWeight: 600,
+            boxShadow: "0 6px 20px rgba(0,0,0,0.28)", cursor: "pointer" }}>
+          <Icone nom="panier" taille={18} />Nouvelle vente
+        </button>
       )}
 
       <div className="app-nav" style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, background: C.surface, borderTop: `1px solid ${C.border}`, display: "flex", boxSizing: "border-box", paddingBottom: "env(safe-area-inset-bottom)", boxShadow: OMBRE.haut, zIndex: 152 }}>

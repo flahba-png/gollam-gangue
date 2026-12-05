@@ -36,7 +36,7 @@ const Libelle = ({ children }) => (
 // Écran "Mon compte" : boutiques, email, changer mot de passe, déconnexion
 export default function Compte({ email, onClose, onLogout, onStatut, onExport, onRestaurer, theme = "sombre", onTheme, langue = "fr", onLangue,
   devise = "XOF", onDevise,
-  boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee }) {
+  boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee , onCreerCode, onRetirerCode, codePose = false}) {
   const [logoEnCours, setLogoEnCours] = useState(false);
   // Ordinateur : deux colonnes, comme le reste de l'app (même seuil que App.jsx)
   const [estBureau, setEstBureau] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
@@ -239,6 +239,30 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
           {enCours ? "..." : "Mettre à jour le mot de passe"}
         </button>
         </Bloc>
+
+        {/* CODE DE DÉVERROUILLAGE — propre à cet appareil, pas au compte.
+            C'est ce qui protège si quelqu'un prend le téléphone. */}
+        {onCreerCode && (
+          <Bloc icone="verrou" titre="Code de déverrouillage"
+            apercu={codePose ? "Actif sur cet appareil" : "Aucun code — l'app s'ouvre sans rien demander"}>
+            <div style={{ fontSize: TAILLES.petit, color: C.muted, lineHeight: 1.5, marginBottom: ESP.md }}>
+              {codePose
+                ? "Ton code est demandé à chaque ouverture. Tant qu'il n'est pas tapé, les données de la boutique restent illisibles sur ce téléphone."
+                : "Six chiffres pour rouvrir l'app, au lieu de ton email et ton mot de passe. Sans code, quiconque prend ce téléphone entre directement dans la boutique."}
+            </div>
+            {codePose ? (
+              <button onClick={onRetirerCode}
+                style={{ width: "100%", padding: 12, background: C.red + "18", color: C.red, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                <Icone nom="danger" taille={16} />Retirer le code de cet appareil
+              </button>
+            ) : (
+              <button onClick={onCreerCode}
+                style={{ width: "100%", padding: 12, background: C.green, color: "#fff", border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                <Icone nom="cle" taille={16} />Créer mon code
+              </button>
+            )}
+          </Bloc>
+        )}
 
         {(onExport || onRestaurer) && (
           <Bloc icone="sauvegarde" titre="Mes données" apercu="Sauvegarder ou restaurer un fichier .json">

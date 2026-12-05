@@ -1,11 +1,31 @@
 import { supabase } from "./supabase";
-import { fmt, today, todayISO, heure } from "./theme";
+import { fmt, todayISO, heure, isoVersFr } from "./theme";
+
+// Date métier d'une opération : celle que la boutique a saisie si elle est
+// valide et pas dans le futur, sinon aujourd'hui. On ne fait jamais confiance
+// à la valeur brute : elle peut venir de l'outbox hors-ligne, donc d'un
+// appareil dont l'horloge ou la saisie est douteuse.
+export const dateMetier = (dateOp) => {
+  const auj = todayISO();
+  if (!dateOp || !/^\d{4}-\d{2}-\d{2}$/.test(dateOp)) return auj;
+  return dateOp > auj ? auj : dateOp;
+};
 
 // Retire des unités du stock sans risque quand plusieurs personnes saisissent
 // en même temps. La mise à jour n'a lieu QUE si le stock n'a pas bougé depuis
 // la lecture (`.eq("stock", actuel)`). Sinon une autre caisse est passée : on
 // relit et on recommence. Sans ça, deux ventes simultanées écrasent le calcul
 // l'une de l'autre et le stock se décale silencieusement.
+// Marque la date du dernier mouvement d'un produit (date métier, pas l'instant
+// d'écriture). Jamais bloquant : si la colonne manque encore (migration 44 pas
+// passée) ou que la mise à jour échoue, l'opération métier reste valide.
+export const marquerMouvement = async (produitIds, dateIso) => {
+  const ids = (Array.isArray(produitIds) ? produitIds : [produitIds]).filter(Boolean);
+  if (ids.length === 0 || !dateIso) return;
+  try { await supabase.from("produits").update({ dernier_mouvement: dateIso }).in("id", ids); }
+  catch { /* colonne absente ou réseau : sans conséquence sur la vente */ }
+};
+
 export const retirerDuStock = async (id, qte, essais = 5) => {
   for (let i = 0; i < essais; i++) {
     const { data: p, error } = await supabase.from("produits").select("stock").eq("id", id).maybeSingle();
@@ -42,7 +62,10 @@ export const rendreAuStock = async (id, qte, essais = 5) => {
 export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
   const { action, nom, quantite, prixVente, prixAchat, montantDepense, isCredit, client, avance, modePaiement = "especes", clientPhone = "", paiements = null } = donnees;
   const uid = boutiqueId;
-  const log = { boutique_id: uid, heure: heure(), date_iso: todayISO(), texte: "", type: action, montant: 0, benefice_etabli: 0, details_facture: null, mode_paiement: modePaiement, paiements: null, vendeur_nom: monNom };
+  // date_iso = jour auquel l'opération compte (modifiable à la saisie)
+  // heure    = instant réel de la saisie, jamais retouché : c'est la trace
+  const dateIso = dateMetier(donnees.dateOp);
+  const log = { boutique_id: uid, heure: heure(), date_iso: dateIso, texte: "", type: action, montant: 0, benefice_etabli: 0, details_facture: null, mode_paiement: modePaiement, paiements: null, vendeur_nom: monNom };
   // Paiement mixte : on garde la répartition et on étiquette le mode
   if (paiements && typeof paiements === "object" && Object.keys(paiements).length) {
     log.paiements = paiements;
@@ -100,13 +123,14 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
       }
       retires.push({ id: r.produit.id, qte: r.qte });
     }
+    await marquerMouvement(resolues.map(r => r.produit.id), dateIso);
 
     if (isCredit) {
       log.texte = `📉 [CRÉDIT] ${resume} → ${client}`;
       log.montant = avance;
       log.benefice_etabli = gain;
       log.details_facture = { client, clientPhone, article: resume, lignes: lignesFacture, remise, total: totalVente, reste, type: "Vente à Crédit" };
-      await supabase.from("credits").insert({ boutique_id: uid, client, client_phone: clientPhone, article: resume, total: totalVente, avance, reste_a_payer: reste, date: today(), mode_paiement: modePaiement });
+      await supabase.from("credits").insert({ boutique_id: uid, client, client_phone: clientPhone, article: resume, total: totalVente, avance, reste_a_payer: reste, date: isoVersFr(dateIso), mode_paiement: modePaiement });
     } else {
       log.texte = nbArticles > 1 ? `🔴 Vente ${nbArticles} articles (${resume})` : `🔴 Vendu ${resume}`;
       log.montant = totalVente;
@@ -130,8 +154,12 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
         ...(prixAchat ? { prix_achat: prixAchat } : {}),
         ...(fId ? { fournisseur_id: fId } : {}),
       }).eq("id", existant.id);
+      await marquerMouvement(existant.id, dateIso);
     } else {
-      await supabase.from("produits").insert({ boutique_id: uid, nom, prix_achat: prixAchat || 0, prix_vente: prixVente || 0, stock: quantite, fournisseur_id: fId });
+      const { data: cree } = await supabase.from("produits")
+        .insert({ boutique_id: uid, nom, prix_achat: prixAchat || 0, prix_vente: prixVente || 0, stock: quantite, fournisseur_id: fId })
+        .select("id");
+      await marquerMouvement((cree || []).map(p => p.id), dateIso);
     }
     log.texte = `🟢 Reçu +${quantite}x ${nom}`;
     log.montant = (prixVente || 0) * quantite;

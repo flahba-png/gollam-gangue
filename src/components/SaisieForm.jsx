@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { C, fmt, MODES_PAIEMENT, styleCarte, R } from "../theme";
+import { C, fmt, MODES_PAIEMENT, styleCarte, R, todayISO, isoVersFr } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import Scanner from "./Scanner";
@@ -9,6 +9,15 @@ import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../t
 // Formulaire de saisie : panier multi-articles pour vente/crédit, simple pour stock/dépense
 export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [] }) {
   const [type, setType] = useState(estEntrepot ? "ajout" : "vente"); // vente | ajout | depense | credit
+
+  // DATE DE L'OPÉRATION (date métier, pas l'instant de la saisie).
+  // Par défaut aujourd'hui. On peut reculer pour rattraper un jour non saisi
+  // (le samedi tapé le lundi doit compter pour le samedi, sinon la recette du
+  // jour est fausse). Jamais dans le futur.
+  const [dateOp, setDateOp] = useState(todayISO());
+  const [dateOuverte, setDateOuverte] = useState(false);
+  const aujourdhui = todayISO();
+  const dateAutre = dateOp !== aujourdhui;
 
   // Constructeur de ligne
   const [produitId, setProduitId] = useState("");
@@ -119,7 +128,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
 
     if (type === "depense") {
       if (!description.trim() || !prixUnit) return;
-      onSubmit({ action: "depense", nom: description.trim(), montantDepense: parseInt(prixUnit) || 0, quantite: 1, prixAchat: 0, prixVente: 0, isCredit: false, client: "", avance: 0, modePaiement, clientPhone: "", beneficiaire: beneficiaire.trim() });
+      onSubmit({ dateOp, action: "depense", nom: description.trim(), montantDepense: parseInt(prixUnit) || 0, quantite: 1, prixAchat: 0, prixVente: 0, isCredit: false, client: "", avance: 0, modePaiement, clientPhone: "", beneficiaire: beneficiaire.trim() });
       resetTout();
       return;
     }
@@ -130,7 +139,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
       // Conversion carton → pièces si réception en cartons
       const facteur = (uniteSaisie === "carton" && produitSel?.unites_par_carton > 1) ? produitSel.unites_par_carton : 1;
       const qteBase = (parseInt(quantite) || 1) * facteur;
-      onSubmit({ action: "ajout", nom, quantite: qteBase, prixAchat: parseInt(prixAchat) || 0, prixVente: parseInt(prixUnit) || 0, montantDepense: 0, isCredit: false, client: "", avance: 0, modePaiement: "especes", clientPhone: "", fournisseurId: fournisseurId || null });
+      onSubmit({ dateOp, action: "ajout", nom, quantite: qteBase, prixAchat: parseInt(prixAchat) || 0, prixVente: parseInt(prixUnit) || 0, montantDepense: 0, isCredit: false, client: "", avance: 0, modePaiement: "especes", clientPhone: "", fournisseurId: fournisseurId || null });
       resetTout();
       return;
     }
@@ -149,6 +158,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
     }
 
     onSubmit({
+      dateOp,
       action: "vente",
       lignes: panier.map(l => ({ nom: l.nom, quantite: l.qte, prixVente: l.pu })),
       remise: 0,
@@ -187,6 +197,44 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
             {ty.label}
           </button>
         ))}
+      </div>
+
+      {/* DATE DE L'OPÉRATION — repliée par défaut.
+          Le cas courant (vendre aujourd'hui) ne doit coûter aucun geste et ne
+          pas repousser le champ produit vers le bas : une seule ligne discrète.
+          Dès que la date n'est pas celle du jour, le bloc s'ouvre et crie, car
+          la date n'est PAS remise à zéro après un enregistrement (on saisit un
+          jour de rattrapage d'affilée). */}
+      <div style={{ marginBottom: dateAutre ? 12 : 10 }}>
+        {!dateAutre && !dateOuverte ? (
+          <button type="button" data-puce onClick={() => setDateOuverte(true)}
+            style={{ display: "flex", alignItems: "center", gap: 5, marginLeft: "auto", background: "transparent", border: "none", padding: "6px 0", color: C.muted, fontSize: 11, cursor: "pointer" }}>
+            <Icone nom="heure" taille={13} />Aujourd'hui<span style={{ color: C.blue, fontWeight: 600 }}>· changer</span>
+          </button>
+        ) : (
+          <>
+            <label style={labelStyle} htmlFor="date-operation">DATE DE L'OPÉRATION</label>
+            <input
+              id="date-operation" type="date" value={dateOp} max={aujourdhui} autoFocus
+              onChange={e => setDateOp(e.target.value || aujourdhui)}
+              style={{ ...inputStyle, ...(dateAutre ? { border: `1px solid ${C.yellow}`, color: C.yellow, fontWeight: 600 } : {}) }}
+            />
+            {dateAutre ? (
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 6, marginTop: 6, padding: "8px 10px", borderRadius: R.champ, background: C.yellow + "1F", color: C.yellow, fontSize: 11, fontWeight: 600 }}>
+                <Icone nom="alerte" taille={14} />
+                <span style={{ flex: 1 }}>
+                  Tu saisis pour le {isoVersFr(dateOp)}, pas pour aujourd'hui. Cette opération ne comptera pas dans la recette du jour.
+                </span>
+                <button type="button" data-puce onClick={() => { setDateOp(aujourdhui); setDateOuverte(false); }}
+                  style={{ background: "transparent", border: `1px solid ${C.yellow}66`, borderRadius: 999, color: C.yellow, fontSize: 10, fontWeight: 700, padding: "2px 8px", cursor: "pointer", flexShrink: 0 }}>
+                  Aujourd'hui
+                </button>
+              </div>
+            ) : (
+              <div style={{ fontSize: 10, color: C.muted, marginTop: 4 }}>Recule la date pour rattraper un jour qui n'a pas été saisi.</div>
+            )}
+          </>
+        )}
       </div>
 
       {type === "depense" ? (

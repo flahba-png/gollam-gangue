@@ -1,5 +1,7 @@
 import React, { useState, useMemo } from "react";
-import { C, fmt, heure, todayISO, envoyerWhatsApp, ageEnJours, SEUIL_RETARD } from "../theme";
+import { C, fmt, heure, todayISO, isoVersFr, envoyerWhatsApp, ageEnJours, SEUIL_RETARD } from "../theme";
+import { dateMetier } from "../operations";
+import { EtatVide } from "./Etats";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
@@ -11,6 +13,11 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
   const relancerSMS = (c) => relanceSMS(infosDe(c), boutique);
 
   const [montantsRembours, setMontantsRembours] = useState({});
+  // Date des versements saisis sur cet écran. Un versement est de l'argent qui
+  // entre en caisse : s'il tombe au mauvais jour, la recette du soir est fausse.
+  const [dateVers, setDateVers] = useState(todayISO());
+  const [dateOuverte, setDateOuverte] = useState(false);
+  const versAutreJour = dateVers !== todayISO();
 
   // Créances en retard (impayées depuis +SEUIL_RETARD jours), triées par ancienneté
   const enRetard = useMemo(
@@ -41,7 +48,7 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
     await supabase.from("historique").insert({
       boutique_id: boutiqueId,
       heure: heure(),
-      date_iso: todayISO(),
+      date_iso: dateMetier(dateVers), // un versement de samedi tapé lundi
       texte: `💰 Versement de ${fiche.client} (${fiche.article})`,
       type: "vente",
       montant,
@@ -63,6 +70,35 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
+      {/* DATE DES VERSEMENTS — repliée tant qu'on encaisse aujourd'hui */}
+      <div style={{ marginBottom: 10 }}>
+        {!versAutreJour && !dateOuverte ? (
+          <button type="button" data-puce onClick={() => setDateOuverte(true)}
+            style={{ display: "flex", alignItems: "center", gap: 5, marginLeft: "auto", background: "transparent", border: "none", padding: "2px 0", color: C.muted, fontSize: 11, cursor: "pointer" }}>
+            <Icone nom="heure" taille={13} />Versements du jour<span style={{ color: C.blue, fontWeight: 600 }}>· changer</span>
+          </button>
+        ) : (
+          <div style={{ padding: versAutreJour ? "10px 12px" : 0, borderRadius: 10, background: versAutreJour ? C.yellow + "1F" : "transparent" }}>
+            <label htmlFor="date-versement" style={{ display: "block", fontSize: 11, color: versAutreJour ? C.yellow : C.muted, fontWeight: 500, marginBottom: 4 }}>
+              DATE DES VERSEMENTS
+            </label>
+            <input id="date-versement" type="date" value={dateVers} max={todayISO()} autoFocus
+              onChange={e => setDateVers(e.target.value || todayISO())}
+              style={{ width: "100%", padding: "9px 12px", background: C.surface2, border: `1px solid ${versAutreJour ? C.yellow : C.border}`, borderRadius: 12, color: versAutreJour ? C.yellow : C.text, fontSize: 13, fontWeight: versAutreJour ? 600 : 400, boxSizing: "border-box", outline: "none" }} />
+            {versAutreJour && (
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: 11, color: C.yellow, fontWeight: 600 }}>
+                <Icone nom="alerte" taille={14} />
+                <span style={{ flex: 1 }}>Les versements iront au {isoVersFr(dateVers)}, pas dans la recette du jour.</span>
+                <button type="button" data-puce onClick={() => { setDateVers(todayISO()); setDateOuverte(false); }}
+                  style={{ background: "transparent", border: `1px solid ${C.yellow}66`, borderRadius: 999, color: C.yellow, fontSize: 10, fontWeight: 700, padding: "2px 8px", cursor: "pointer", flexShrink: 0 }}>
+                  Aujourd'hui
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* RELANCES AUTOMATIQUES : clients en retard */}
       {enRetard.length > 0 && (
         <div style={{ background: C.red + "14", borderRadius: 8, border: `1px solid ${C.red}55`, padding: 14, marginBottom: 12 }}>
@@ -97,9 +133,8 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
         </div>
 
         {credits.length === 0 ? (
-          <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic", padding: "20px 0", textAlign: "center" }}>
-            ✅ {t("aucune_dette")}
-          </div>
+          <EtatVide compact icone="credits" titre={t("aucune_dette")}
+            detail="Les crédits apparaissent ici dès qu'une vente est enregistrée en crédit." />
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {credits.map(c => (
@@ -114,7 +149,13 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
                     <span style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
                       Reste : {fmt(c.reste_a_payer)}
                     </span>
-                    {c.date && <div style={{ fontSize: 9, color: C.muted, marginTop: 4 }}>{c.date}</div>}
+                    {/* La date était en 9 px : illisible sur un téléphone, donc
+                        inutile. C'est pourtant elle qui dit depuis quand on attend. */}
+                    {c.date && (
+                      <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: C.muted, marginTop: 4 }}>
+                        <Icone nom="heure" taille={12} />{c.date}
+                      </div>
+                    )}
                     {(c.reste_a_payer || 0) > 0 && ageEnJours(c) >= SEUIL_RETARD && (
                       <div style={{ marginTop: 4, display: "inline-block", background: C.red + "22", color: C.red, border: `1px solid ${C.red}55`, borderRadius: 10, padding: "1px 7px", fontSize: 9, fontWeight: "bold" }}>
                         ⏰ {ageEnJours(c)}j de retard

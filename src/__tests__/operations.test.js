@@ -21,12 +21,22 @@ vi.mock("../supabase", () => ({
       };
       // `await builder` direct (liste des dettes du client)
       b.then = (resolve) => Promise.resolve({ data: table === "credits" ? etat.dettes : [] }).then(resolve);
-      b.insert = async (row) => { etat.inserts.push({ table, row }); return { error: null }; };
+      // insert(...) s'attend directement, ou se chaîne en .select("id") quand
+      // l'appelant a besoin de l'id créé (réception d'un produit nouveau).
+      b.insert = (row) => {
+        etat.inserts.push({ table, row });
+        const res = { data: [{ id: 999 }], error: null };
+        return {
+          select: async () => res,
+          then: (resolve) => Promise.resolve({ error: null }).then(resolve),
+        };
+      };
       // update(...).eq(...).eq(...).select() : écriture conditionnelle.
       // `etat.collision` simule une autre caisse passée entre la lecture et l'écriture.
       b.update = (patch) => {
         const u = { _table: table, _conds: {} };
         u.eq = (col, val) => { u._conds[col] = val; return u; };
+        u.in = (col, vals) => { u._conds[col] = vals; return u; };
         u.select = async () => {
           if (table === "produits" && etat.collision > 0) { etat.collision--; return { data: [], error: null }; }
           etat.updates.push({ table, patch });
@@ -148,6 +158,47 @@ describe("ecrireOperation — réception stock", () => {
     const prod = insere("produits")[0].row;
     expect(prod.nom).toBe("Bougie");
     expect(prod.stock).toBe(10);
+  });
+});
+
+describe("ecrireOperation — date métier de l'opération", () => {
+  const auj = new Date().toISOString().split("T")[0];
+
+  it("fait tomber la vente au jour saisi, pas au jour de la frappe", async () => {
+    etat.produits["Pneu"] = { id: 1, nom: "Pneu", stock: 10, prix_vente: 1000, prix_achat: 600 };
+    await ecrireOperation({ dateOp: "2026-11-28", action: "vente", lignes: [{ nom: "Pneu", quantite: 1, prixVente: 1000 }], isCredit: false, client: "", avance: 0 }, "b1");
+    const log = insere("historique")[0].row;
+    expect(log.date_iso).toBe("2026-11-28"); // la recette du 28, pas celle du jour
+    expect(log.heure).toMatch(/^\d{2}:\d{2}$/); // l'heure reste la trace réelle
+  });
+
+  it("datera la créance au même jour que la vente", async () => {
+    etat.produits["Pneu"] = { id: 1, nom: "Pneu", stock: 10, prix_vente: 1000, prix_achat: 600 };
+    await ecrireOperation({ dateOp: "2026-11-28", action: "vente", lignes: [{ nom: "Pneu", quantite: 1, prixVente: 1000 }], isCredit: true, client: "Koffi", avance: 0 }, "b1");
+    expect(insere("credits")[0].row.date).toBe("28/11/2026");
+  });
+
+  it("retombe sur aujourd'hui quand la saisie ne donne pas de date", async () => {
+    await ecrireOperation({ action: "depense", nom: "Carburant", montantDepense: 5000 }, "b1");
+    expect(insere("historique")[0].row.date_iso).toBe(auj);
+  });
+
+  it("refuse une date future venue d'un appareil mal réglé", async () => {
+    await ecrireOperation({ dateOp: "2099-01-01", action: "depense", nom: "Loyer", montantDepense: 1000 }, "b1");
+    expect(insere("historique")[0].row.date_iso).toBe(auj);
+  });
+
+  it("marque le dernier mouvement du produit vendu", async () => {
+    etat.produits["Pneu"] = { id: 1, nom: "Pneu", stock: 10, prix_vente: 1000, prix_achat: 600 };
+    await ecrireOperation({ dateOp: "2026-11-28", action: "vente", lignes: [{ nom: "Pneu", quantite: 1, prixVente: 1000 }], isCredit: false, client: "", avance: 0 }, "b1");
+    const marque = etat.updates.find(u => u.patch.dernier_mouvement);
+    expect(marque.patch.dernier_mouvement).toBe("2026-11-28");
+  });
+
+  it("marque aussi le dernier mouvement à la réception de stock", async () => {
+    etat.produits["Pneu"] = { id: 1, nom: "Pneu", stock: 5, prix_vente: 1000, prix_achat: 600 };
+    await ecrireOperation({ dateOp: "2026-11-28", action: "ajout", nom: "Pneu", quantite: 3 }, "b1");
+    expect(etat.updates.find(u => u.patch.dernier_mouvement).patch.dernier_mouvement).toBe("2026-11-28");
   });
 });
 

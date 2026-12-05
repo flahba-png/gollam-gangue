@@ -111,17 +111,34 @@ export const today = () => new Date().toLocaleDateString("fr-FR");
 export const todayISO = () => new Date().toISOString().split("T")[0];
 export const heure = () => new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
+// Conversions entre la date métier saisie (ISO aaaa-mm-jj, celle des champs
+// <input type="date">) et l'affichage/stockage français jj/mm/aaaa.
+export const isoVersFr = (iso) => {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return today();
+  const [a, m, j] = iso.split("-");
+  return `${j}/${m}/${a}`;
+};
+export const frVersIso = (fr) => {
+  if (!fr || !/^\d{2}\/\d{2}\/\d{4}$/.test(fr)) return "";
+  const [j, m, a] = fr.split("/");
+  return `${a}-${m}-${j}`;
+};
+
 // Seuil (en jours) au-delà duquel une créance est considérée "en retard"
 export const SEUIL_RETARD = 30;
 
-// Âge en jours d'un enregistrement : priorité à created_at, sinon date fr (jj/mm/aaaa)
+// Âge en jours d'un enregistrement.
+// La DATE MÉTIER (celle que la boutique a saisie) passe avant created_at :
+// une vente du samedi enregistrée le lundi doit vieillir depuis le samedi,
+// pas depuis l'instant où quelqu'un l'a tapée.
 export const ageEnJours = (rec) => {
   let d = null;
-  if (rec?.created_at) d = new Date(rec.created_at);
-  else if (rec?.date && /^\d{2}\/\d{2}\/\d{4}$/.test(rec.date)) {
+  if (rec?.date && /^\d{2}\/\d{2}\/\d{4}$/.test(rec.date)) {
     const [j, m, a] = rec.date.split("/");
     d = new Date(`${a}-${m}-${j}T12:00:00`);
-  }
+  } else if (rec?.date_iso && /^\d{4}-\d{2}-\d{2}$/.test(rec.date_iso)) {
+    d = new Date(`${rec.date_iso}T12:00:00`);
+  } else if (rec?.created_at) d = new Date(rec.created_at);
   if (!d || isNaN(d.getTime())) return 0;
   return Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
 };

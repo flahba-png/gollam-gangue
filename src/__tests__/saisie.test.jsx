@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SaisieForm from "../components/SaisieForm";
 
@@ -31,6 +31,21 @@ const choisirProduit = async (user, nom) => {
   await user.type(champ, nom.slice(0, 6));
   const option = await screen.findByText(nom);
   await user.click(option);
+};
+
+// La date est repliée par défaut : il faut d'abord ouvrir la ligne « changer ».
+const ouvrirDate = () => {
+  const lien = screen.queryByRole("button", { name: /changer/i });
+  if (lien) fireEvent.click(lien);
+  return screen.getByLabelText(/date de l'opération/i);
+};
+
+// Les champs <input type="date"> ne se remplissent pas caractère par caractère :
+// on pose la valeur comme le ferait le sélecteur de date du téléphone.
+const mettreDate = (iso) => {
+  const champ = ouvrirDate();
+  fireEvent.change(champ, { target: { value: iso } });
+  return champ;
 };
 
 describe("Saisie — les quatre types d'opération", () => {
@@ -122,6 +137,85 @@ describe("Saisie — encaissement", () => {
     await choisirProduit(user, "Casque SONLINK");
     await user.click(screen.getByRole("button", { name: /enregistrer/i }));
     expect(onSubmit).toHaveBeenCalled();
+  });
+});
+
+describe("Saisie — date de l'opération", () => {
+  const aujourdhui = new Date().toISOString().split("T")[0];
+
+  it("reste repliée pour ne pas repousser le champ produit", () => {
+    rendre();
+    // Le cas courant — vendre aujourd'hui — ne coûte aucun geste et aucune place
+    expect(screen.queryByLabelText(/date de l'opération/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /aujourd'hui.*changer/i })).toBeInTheDocument();
+  });
+
+  it("propose aujourd'hui par défaut quand on l'ouvre", () => {
+    rendre();
+    expect(ouvrirDate()).toHaveValue(aujourdhui);
+  });
+
+  it("interdit une date dans le futur", () => {
+    rendre();
+    expect(ouvrirDate()).toHaveAttribute("max", aujourdhui);
+  });
+
+  it("ne crie pas quand la date est celle du jour", () => {
+    rendre();
+    expect(screen.queryByText(/ne comptera pas dans la recette du jour/i)).not.toBeInTheDocument();
+  });
+
+  it("alerte visiblement dès qu'on saisit pour un autre jour", async () => {
+    const user = userEvent.setup();
+    rendre();
+    const champ = mettreDate("2026-11-28");
+
+    const alerte = screen.getByText(/ne comptera pas dans la recette du jour/i);
+    expect(alerte).toBeInTheDocument();
+    expect(alerte).toHaveTextContent("28/11/2026"); // date lisible, pas l'ISO
+  });
+
+  it("permet de revenir à aujourd'hui en un clic", async () => {
+    const user = userEvent.setup();
+    rendre();
+    mettreDate("2026-11-28");
+    await user.click(screen.getByRole("button", { name: /^Aujourd'hui$/i }));
+    // L'alerte disparaît et la ligne se replie : retour à l'état rapide
+    expect(screen.queryByText(/ne comptera pas dans la recette du jour/i)).not.toBeInTheDocument();
+    expect(ouvrirDate()).toHaveValue(aujourdhui);
+  });
+
+  it("transmet la date choisie avec la vente", async () => {
+    const user = userEvent.setup();
+    const { onSubmit } = rendre();
+    const champ = mettreDate("2026-11-28");
+    await choisirProduit(user, "Casque SONLINK");
+    await user.click(screen.getByRole("button", { name: /enregistrer/i }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ dateOp: "2026-11-28" }));
+  });
+
+  it("garde la date après un enregistrement, pour saisir le jour d'affilée", async () => {
+    const user = userEvent.setup();
+    rendre();
+    const champ = mettreDate("2026-11-28");
+    await choisirProduit(user, "Casque SONLINK");
+    await user.click(screen.getByRole("button", { name: /enregistrer/i }));
+
+    expect(champ).toHaveValue("2026-11-28");
+    expect(screen.getByText(/panier \(0\)/i)).toBeInTheDocument(); // le reste est bien vidé
+  });
+
+  it("transmet aussi la date pour une dépense", async () => {
+    const user = userEvent.setup();
+    const { onSubmit } = rendre();
+    await user.click(screen.getByRole("button", { name: "Dépense" }));
+    const champ = mettreDate("2026-11-28");
+    await user.type(screen.getByPlaceholderText(/carburant/i), "Carburant moto");
+    await user.type(screen.getByPlaceholderText("0"), "5000");
+    await user.click(screen.getByRole("button", { name: /enregistrer/i }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ dateOp: "2026-11-28", action: "depense" }));
   });
 });
 

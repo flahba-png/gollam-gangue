@@ -1,3 +1,30 @@
+/* ===== Inter, servie depuis notre domaine =====
+   Police variable : un seul fichier par jeu de caractères couvre 400 à 700.
+   On ne charge que le latin et le latin étendu — pas le cyrillique, le grec ni
+   le vietnamien que Google envoyait sans qu'on les utilise jamais.
+   font-display: swap = le texte s'affiche tout de suite dans la police système,
+   puis bascule. Jamais d'écran sans texte parce qu'une police charge. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/inter-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -63,6 +90,33 @@ button {
   -webkit-user-select: none;
   user-select: none;
 }
+
+/* ===== Cibles tactiles : 44 px minimum =====
+   Un vendeur debout au comptoir tape vite, avec le pouce. En dessous de 44 px
+   il rate la cible — défaut invisible pour qui teste assis au calme.
+   Règle unique plutôt que 29 paddings corrigés un par un : les boutons et les
+   champs ne peuvent plus être plus petits, où qu'ils soient dans l'app.
+   Exception : data-puce, pour les quelques liens-texte en ligne (« changer »,
+   « Aujourd'hui ») qui ne sont pas des cibles de saisie rapide. */
+button,
+select,
+input:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 44px;
+}
+[data-puce] {
+  min-height: 0;
+}
+
+/* ===== Focus clavier visible =====
+   La personne qui saisit les factures en gros travaille au clavier, en série,
+   sur ordinateur. Sans repère de focus elle ne sait pas où elle en est.
+   :focus-visible = seulement au clavier, jamais un contour après un clic. */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+}
 /* Champs numériques : cache les flèches (inutiles au doigt, moche à l'écran) */
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
@@ -127,6 +181,13 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus {
   border-color: var(--accent) !important;
   box-shadow: 0 0 0 3px rgba(31, 208, 138, 0.18);
+}
+/* Au clavier, le champ reçoit en plus le même contour que les boutons.
+   !important est nécessaire : les champs portent `outline: none` en style
+   inline, et un style inline gagne toujours contre une feuille de style. */
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 1px;
 }
 
 /* ===== Cartes : transition douce ===== */
@@ -222,7 +283,40 @@ input:focus, select:focus, textarea:focus {
   }
 }
 
+/* ===== Squelettes de chargement =====
+   La forme grise de ce qui va s'afficher, au lieu d'un écran blanc pendant que
+   les données arrivent. Le reflet qui balaie la carte dit « ça travaille ». */
+.squelette {
+  background: linear-gradient(
+    90deg,
+    var(--surface2) 0%,
+    var(--border) 50%,
+    var(--surface2) 100%
+  );
+  background-size: 200% 100%;
+  animation: squeletteBalayage 1.3s ease-in-out infinite;
+}
+@keyframes squeletteBalayage {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 /* Respecte les préférences d'accessibilité */
 @media (prefers-reduced-motion: reduce) {
   *, .tab-content { animation: none !important; transition: none !important; }
+  /* Sans animation, le squelette doit rester visible comme bloc gris */
+  .squelette { background: var(--surface2); }
+}
+
+/* ===== Publicité injectée par l'hébergeur =====
+   Netlify ajoute sur le plan gratuit un <iframe id="nl-badge-frame"> en
+   position fixe avec z-index 2147483645 (le maximum). Il affiche un bandeau
+   « Powered by Netlify » et ouvre une fenêtre « Build your own site with
+   Netlify » PAR-DESSUS le tableau de bord de la boutique.
+   Ce n'est pas notre code : il est injecté au moment où la page est servie,
+   il n'existe pas dans notre build.
+   Mesure d'attente, en attendant de couper le bandeau dans les réglages
+   Netlify ou de changer d'hébergeur. */
+#nl-badge-frame {
+  display: none !important;
 }

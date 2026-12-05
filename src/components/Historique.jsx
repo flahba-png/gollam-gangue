@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { C, fmt , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
+import { EtatVide } from "./Etats";
 
 const exporterCSV = (historique) => {
   const lignes = [
@@ -187,7 +188,15 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
               )}
             </div>
           );})}
-          {histoFiltre.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic", padding: "10px 0" }}>Aucune opération pour ce filtre.</div>}
+          {histoFiltre.length === 0 && (
+            historique.length === 0
+              ? <EtatVide compact icone="historique" titre="Aucune opération enregistrée"
+                  detail="L'historique se remplit tout seul dès la première vente, dépense ou entrée de stock." />
+              : <EtatVide compact icone="recherche" titre="Rien pour ce filtre"
+                  detail="Aucune opération ne correspond à la date ou au type choisi."
+                  action={() => { setFiltreDate(""); setFiltreType("tous"); }}
+                  libelleAction="Voir toutes les opérations" />
+          )}
         </div>
       </div>
 

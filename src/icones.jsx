@@ -6,7 +6,7 @@ import {
   Search, Save, Scale, Calendar, Clock, Coins, Cloud, AlertTriangle, X,
   Trash2, Pencil, Megaphone, Camera, Printer, Phone, ShoppingCart, MessageSquare,
   Store, Mail, KeyRound, EyeOff, RotateCcw, HelpCircle, Palette, Moon, Sun,
-  Globe, Banknote, LogOut, ChevronRight, ShieldAlert,
+  Globe, Banknote, LogOut, ChevronRight, ShieldAlert, ShieldCheck, Delete,
 } from "lucide-react";
 import { C } from "./theme";
 
@@ -30,6 +30,8 @@ const ICONES = {
   restaurer: RotateCcw, aide: HelpCircle, theme: Palette, nuit: Moon, jour: Sun,
   langue: Globe, devise: Banknote, deconnexion: LogOut, fleche: ChevronRight,
   danger: ShieldAlert,
+  // Verrou par code
+  verrou: ShieldCheck, retour: Delete,
 };
 
 // Icône simple : <Icone nom="stock" taille={20} />

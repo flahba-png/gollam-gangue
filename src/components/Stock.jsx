@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, lazy, Suspense } from "react";
-import { C, fmt, styleCarte, R } from "../theme";
+import { C, fmt, styleCarte, R, isoVersFr, ageEnJours } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
@@ -7,7 +7,30 @@ import Scanner from "./Scanner";
 import { compresserPhoto, partagerPubArticle } from "../affiche";
 import { estIndisponible } from "../fallback";
 import { msgErreur } from "../erreurs";
+import { EtatVide } from "./Etats";
 const ImportStock = lazy(() => import("./ImportStock"));
+
+// Au-delà de ce nombre de jours sans vente ni entrée, l'article est signalé :
+// c'est de l'argent immobilisé sur une étagère.
+const SEUIL_DORMANT = 45;
+
+// Date du dernier mouvement d'un article. Sans elle, un produit à 0 n'apprend
+// rien : impossible de distinguer "vidé ce matin" de "mort depuis 3 mois".
+function Dormance({ produit }) {
+  const iso = produit.dernier_mouvement;
+  if (!iso) return null; // migration 44 pas encore passée, ou article jamais vu
+  const jours = ageEnJours({ date_iso: String(iso).slice(0, 10) });
+  const dormant = jours >= SEUIL_DORMANT;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, marginTop: 2, color: dormant ? C.yellow : C.muted, fontWeight: dormant ? 600 : 400 }}>
+      <Icone nom={dormant ? "alerte" : "heure"} taille={13} />
+      {jours === 0 ? "Mouvement aujourd'hui"
+        : jours === 1 ? "Dernier mouvement hier"
+        : dormant ? `Rien depuis ${jours} j (${isoVersFr(String(iso).slice(0, 10))})`
+        : `Dernier mouvement il y a ${jours} j`}
+    </div>
+  );
+}
 
 const TRIS = [
   { id: "stock", label: "Stock ↑" },
@@ -16,6 +39,8 @@ const TRIS = [
   { id: "za", label: "Z → A" },
   { id: "prix_desc", label: "Prix ↓" },
   { id: "prix", label: "Prix ↑" },
+  // Les articles qui ne bougent pas en premier : de l'argent immobilisé
+  { id: "dormants", label: "Dormants" },
 ];
 
 export default function Stock({ produits, boutiqueId, boutique, onRefresh, fournisseurs = [], onTransfer, voirPrixAchat = true, peutModifier = true, onAudit, onStatut }) {
@@ -109,6 +134,12 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       za: (a, b) => (b.nom || "").localeCompare(a.nom || ""),
       prix: (a, b) => (a.prix_vente || 0) - (b.prix_vente || 0),
       prix_desc: (a, b) => (b.prix_vente || 0) - (a.prix_vente || 0),
+      // Le plus ancien mouvement d'abord. Un article sans date connue passe en
+      // tête : on ne sait rien de lui, c'est au moins aussi suspect.
+      dormants: (a, b) => {
+        const j = (p) => p.dernier_mouvement ? ageEnJours({ date_iso: String(p.dernier_mouvement).slice(0, 10) }) : Infinity;
+        return j(b) - j(a);
+      },
     }[tri] || (() => 0);
     return [...liste].sort(cmp);
   }, [produits, recherche, categorie, marque, tri]);
@@ -286,8 +317,29 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
           </div>
         </div>
 
+        {/* Deux vides différents, donc deux actions différentes :
+            un catalogue jamais rempli (le premier jour de la boutique) et une
+            recherche qui ne donne rien. Les confondre, c'est proposer
+            « Importer » à quelqu'un qui a juste mal tapé un nom. */}
         {produitsFiltres.length === 0 && (
-          <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun produit trouvé.</div>
+          produits.length === 0 ? (
+            <EtatVide
+              icone="stock"
+              titre="Ton catalogue est vide"
+              detail="Importe la liste de tes articles depuis un fichier Excel ou CSV — c'est le plus rapide pour démarrer."
+              action={peutModifier ? () => setImportOuvert(true) : null}
+              libelleAction={peutModifier ? "Importer depuis Excel / CSV" : null}
+            />
+          ) : (
+            <EtatVide
+              compact
+              icone="recherche"
+              titre="Aucun article ne correspond"
+              detail="Essaie un autre nom, ou enlève les filtres de marque et de catégorie."
+              action={() => { setRecherche(""); setMarque("toutes"); setCategorie("toutes"); }}
+              libelleAction="Effacer la recherche et les filtres"
+            />
+          )
         )}
 
         {produitsFiltres.map(p => (
@@ -414,6 +466,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                   {p.reference_oem && <div style={{ fontSize: 10, color: C.blue, marginTop: 1 }}>réf. {p.reference_oem}</div>}
                   {p.compatibilite && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}>compatible : {p.compatibilite}</div>}
                   {p.unites_par_carton > 1 && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}><Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{p.unites_par_carton} pièces/carton</div>}
+                  <Dormance produit={p} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
                   <span style={{
