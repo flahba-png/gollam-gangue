@@ -203,3 +203,32 @@ export const envoyerWhatsApp = (tel, message) => {
     : `https://wa.me/?text=${encodeURIComponent(message)}`;
   window.open(url, "_blank");
 };
+
+// Étiquette de jour pour le fil de discussion, à la manière de WhatsApp :
+// "Aujourd'hui", "Hier", puis le jour nommé dans la semaine écoulée, et la
+// date complète au-delà. Sans elle, un message de mardi et un de ce matin
+// se suivent avec la même heure affichée et plus rien ne les distingue.
+export const etiquetteJour = (iso) => {
+  // new Date(null) ne vaut PAS une date invalide : il vaut le 1er janvier
+  // 1970. Sans ce garde-fou, un message sans date affichait "01 janvier 1970".
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  const jour = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const ecart = Math.round((jour(new Date()) - jour(d)) / 86400000);
+  if (ecart === 0) return "Aujourd'hui";
+  if (ecart === 1) return "Hier";
+  if (ecart > 1 && ecart < 7) {
+    const nom = d.toLocaleDateString("fr-FR", { weekday: "long" });
+    return nom.charAt(0).toUpperCase() + nom.slice(1);
+  }
+  return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
+};
+
+// Deux instants tombent-ils le même jour ?
+export const memeJour = (a, b) => {
+  if (!a || !b) return false;
+  const x = new Date(a), y = new Date(b);
+  if (isNaN(x) || isNaN(y)) return false;
+  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
+};

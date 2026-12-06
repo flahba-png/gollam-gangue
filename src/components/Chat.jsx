@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { C , styleCarte} from "../theme";
+import { C, styleCarte, etiquetteJour, memeJour } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
@@ -136,10 +136,24 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
             {canal === "groupe" ? t("aucun_message") : "Démarre la conversation privée 👇"}
           </div>
         )}
-        {messagesCanal.map((m) => {
+        {messagesCanal.map((m, i) => {
           const moi = m.expediteur_id === userId;
+          // Séparateur de jour : seulement quand le jour change, comme dans
+          // WhatsApp. Sans lui, un message de mardi et un de ce matin se
+          // suivent avec la même heure et plus rien ne les distingue.
+          const precedent = messagesCanal[i - 1];
+          const nouveauJour = !precedent || !memeJour(precedent.created_at, m.created_at);
           return (
-            <div key={m.id} style={{ display: "flex", justifyContent: moi ? "flex-end" : "flex-start", marginBottom: 8 }}>
+            <React.Fragment key={m.id}>
+            {nouveauJour && (
+              <div style={{ display: "flex", justifyContent: "center", margin: "10px 0 8px" }}>
+                <span style={{
+                  background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 999,
+                  padding: "3px 11px", fontSize: 10, fontWeight: 600, color: C.muted,
+                }}>{etiquetteJour(m.created_at)}</span>
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: moi ? "flex-end" : "flex-start", marginBottom: 8 }}>
               <div style={{ maxWidth: "78%", background: moi ? C.green + "22" : C.surface2, border: `1px solid ${moi ? C.green + "44" : C.border}`, borderRadius: 12, padding: "7px 11px" }}>
                 {!moi && canal === "groupe" && <div style={{ color: C.blue, fontSize: 10, fontWeight: "bold", marginBottom: 2 }}>{m.expediteur_nom || "?"}</div>}
                 {m.media_url && m.media_type === "image" ? (
@@ -164,6 +178,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
                 <div style={{ color: C.muted, fontSize: 9, textAlign: "right", marginTop: 2 }}>{heureDe(m.created_at)}</div>
               </div>
             </div>
+            </React.Fragment>
           );
         })}
         <div ref={finRef} />
