@@ -13,7 +13,6 @@ import SaisieForm from "./components/SaisieForm";
 import Compte from "./components/Compte";
 import Paywall from "./components/Paywall";
 import SousCle from "./components/SousCle";
-import Cloche from "./components/Cloche";
 import Onboarding, { onboardingVu } from "./components/Onboarding";
 import PremiereBoutique from "./components/PremiereBoutique";
 // Lazy : onglets secondaires (chargés à la demande → bundle initial plus léger)
@@ -38,7 +37,6 @@ import { bipVente, bipErreur } from "./feedback";
 import { ADMIN_EMAIL, DUREE_ESSAI_JOURS, ADMIN_WHATSAPP } from "./config";
 import { prixMensuel, planEffectif, planAutorise } from "./plans";
 import { notifier, dernierLu, marquerLu, apercuMessage } from "./notifications";
-import { calculerAlertes } from "./alertes";
 import { imprimerFacture, envoyerRecuWhatsApp } from "./receipt";
 import { lireOutbox, ajouterOutbox, retirerOutbox, tailleOutbox } from "./outbox";
 import { sauverCache, lireCache, ageCache } from "./cache";
@@ -1039,7 +1037,6 @@ export default function App() {
   // appelé à chaque rendu, et React refuse — "Rendered more hooks than during
   // the previous render". Ces filtres sur des tableaux déjà en mémoire ne
   // coûtent rien.
-  const alertes = calculerAlertes({ credits, produits, transferts, boutiqueActive, historique, msgNonLus });
 
   // Onglets selon le rôle : un vendeur a un accès restreint
   const tabsPatron = [
@@ -1188,6 +1185,10 @@ export default function App() {
   const badgeSecondaire = secondaires.some(t => t.badge > 0);
   // Bouton « Nouvelle vente » flottant : seulement là où il fait gagner un geste
   const fabVente = !estBureau && onglet !== "saisie" && !menuPlus && !compteOuvert && tabs.some(t => t.id === "saisie");
+  // Le chat flottant ne sort que sur l'accueil : partout ailleurs il
+  // couvrirait une liste. Il suit les memes regles que le bouton de vente.
+  const fabChat = !estBureau && onglet === "accueil" && !menuPlus && !compteOuvert
+    && tabs.some(t => t.id === "chat");
 
   // Si le vendeur est sur un onglet interdit, le ramener sur "saisie"
   if (!tabs.some(t => t.id === onglet)) {
@@ -1228,7 +1229,6 @@ export default function App() {
               <div style={pastilleHeader}>{kpi.benefice >= 0 ? "+" : ""}{fmt(kpi.benefice)}</div>
             </>
           )}
-          <Cloche alertes={alertes} onAller={(ong) => { setMenuPlus(false); setOnglet(ong); }} />
           <button onClick={() => setRechercheOuverte(true)} title="Recherche globale" aria-label="Recherche globale" style={boutonHeader}>
             <Icone nom="recherche" taille={17} />
           </button>
@@ -1549,6 +1549,27 @@ export default function App() {
             background: C.green, color: "#FFFFFF", border: "none", fontSize: 13, fontWeight: 600,
             boxShadow: "0 6px 20px rgba(0,0,0,0.28)", cursor: "pointer" }}>
           <Icone nom="panier" taille={18} />Nouvelle vente
+        </button>
+      )}
+
+      {/* BOUTON CHAT FLOTTANT — l'equipe repond a une question en cours de
+          vente : le chat doit être à un geste, pas derrière "Plus". Sur
+          l'accueil seulement, pour ne pas couvrir les écrans de travail, et
+          a droite pour laisser le centre au bouton de vente. */}
+      {fabChat && (
+        <button onClick={() => setOnglet("chat")} aria-label={msgNonLus ? `Messages (${msgNonLus} non lus)` : "Messages"}
+          style={{ position: "fixed", bottom: "calc(78px + env(safe-area-inset-bottom))", right: 16, zIndex: 151,
+            width: 52, height: 52, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center",
+            background: C.surface, color: C.text, border: `1px solid ${C.border}`,
+            boxShadow: "0 6px 20px rgba(0,0,0,0.28)", cursor: "pointer" }}>
+          <Icone nom="chat" taille={22} />
+          {msgNonLus > 0 && (
+            <span style={{
+              position: "absolute", top: 2, right: 2, minWidth: 18, height: 18, borderRadius: 999,
+              background: C.red, color: "#FFFFFF", fontSize: 10, fontWeight: "bold",
+              lineHeight: "18px", textAlign: "center", padding: "0 4px",
+            }}>{msgNonLus > 99 ? "99+" : msgNonLus}</span>
+          )}
         </button>
       )}
 
