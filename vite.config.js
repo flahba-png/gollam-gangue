@@ -19,11 +19,14 @@ export default defineConfig({
       manifest: {
         name: 'Gollam Platform',
         short_name: 'Gollam',
-        description: 'Gestion commerciale multi-boutiques — Côte d\'Ivoire',
+        description: 'Gestion commerciale multi-boutiques',
         theme_color: '#0C1016',
         background_color: '#0C1016',
         display: 'standalone',
-        orientation: 'portrait',
+        // 'any' et non 'portrait' : un portrait verrouille empechait l'ecran
+        // de tourner une fois l'app installee, donc le mode paysage ne
+        // servait a rien. En paysage, le CSS elargit la mise en page.
+        orientation: 'any',
         lang: 'fr',
         start_url: '/',
         categories: ['business', 'productivity', 'finance'],

@@ -39,7 +39,9 @@ describe("prix à la boutique", () => {
 
 describe("plan effectif", () => {
   it("fait goûter au Pro pendant l'essai", () => {
-    expect(planEffectif({ plan: "essai" })).toBe("pro");
+    // L'essai donne tout : c'est le seul moment où on peut prouver qu'on
+    // remplace un logiciel payé 3 millions.
+    expect(planEffectif({ plan: "essai" })).toBe("entreprise");
   });
 
   it("bascule en gratuit à l'expiration, pas dans le vide", () => {

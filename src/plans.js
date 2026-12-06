@@ -100,10 +100,25 @@ export const FONCTIONS = {
 
 const RANG = { gratuit: 0, pro: 1, entreprise: 2 };
 
-// Plan effectif : pendant l'essai, le commerçant goûte au Pro.
+// Plan effectif : pendant l'essai, le commerçant a TOUT, niveau Entreprise.
+//
+// Avant, l'essai donnait le Pro. C'était une erreur, pour trois raisons :
+//
+//  1. Ce qui permet de remplacer un logiciel payé 3 M FCFA, ce sont justement
+//     les fonctions Entreprise — journal, surveillance, permissions. Les
+//     cacher pendant l'essai, c'est cacher le seul argument qui compte.
+//  2. `import_stock` est la porte d'entrée pour reprendre les clients d'un
+//     concurrent. Verrouillé pendant l'essai, le nouveau venu doit saisir son
+//     stock à la main avant de voir la moindre valeur : il abandonne.
+//  3. Le chat d'équipe est ce que WhatsApp ne sait pas faire. L'habitude se
+//     prend dans les premiers jours, pas après le premier paiement.
+//
+// Le risque assumé : quelqu'un profite de 30 jours complets puis s'en va.
+// Mais la chute vers le plan gratuit est précisément ce qui fait payer —
+// et on ne regrette que ce qu'on a eu.
 export const planEffectif = (abonnement) => {
   const p = abonnement?.plan;
-  if (p === "essai") return "pro";
+  if (p === "essai") return "entreprise";
   if (p === "expire" || !p) return "gratuit";
   return PLANS.includes(p) ? p : "gratuit";
 };

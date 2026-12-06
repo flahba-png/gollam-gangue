@@ -3,7 +3,7 @@ import { C, fmt, appeler, envoyerWhatsApp , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
-import { prixMensuel, PLAFOND_MENSUEL, LIMITES, PAYANTS } from "../plans";
+import { prixMensuel, PLAFOND_MENSUEL, LIMITES, PAYANTS, DUREE_ESSAI_JOURS } from "../plans";
 
 // Panneau admin de la plateforme : activer / prolonger les abonnements
 export default function Admin({ onStatut }) {
@@ -12,6 +12,8 @@ export default function Admin({ onStatut }) {
   const [filtre, setFiltre] = useState("toutes"); // toutes | actives | expirees
   // Le plan choisi pour chaque fiche, avant de cliquer "+N mois".
   const [planChoisi, setPlanChoisi] = useState({});
+  // Date d'échéance saisie à la main, par client.
+  const [dateChoisie, setDateChoisie] = useState({});
 
   const charger = useCallback(async () => {
     const { data } = await supabase.from("abonnements").select("*").order("date_fin");
@@ -40,17 +42,68 @@ export default function Admin({ onStatut }) {
   const montantPour = (a, plan) =>
     plan === "entreprise" ? PLAFOND_MENSUEL : prixPro(a);
 
+  // `mois` peut être négatif : c'est comme ça qu'on corrige une erreur de clic.
   const prolonger = async (abo, mois) => {
     const plan = planPour(abo);
     const montant = montantPour(abo, plan);
-    const base = new Date(abo.date_fin) > new Date() ? new Date(abo.date_fin) : new Date();
+    const ech = new Date(abo.date_fin);
+    // En ajoutant, on part de la date la plus tardive (on ne vole pas de jours
+    // déjà payés). En retirant, on part de l'échéance réelle, sinon retirer un
+    // mois à un abonnement déjà expiré ne voudrait rien dire.
+    const base = mois < 0
+      ? (isNaN(ech) ? new Date() : ech)
+      : (ech > new Date() ? ech : new Date());
     base.setMonth(base.getMonth() + mois);
     const { error } = await supabase.from("abonnements")
       .update({ plan, montant, date_fin: base.toISOString() })
       .eq("proprietaire_id", abo.proprietaire_id);
     if (error) { onStatut(`❌ Échec : ${error.message}`); return; }
     onStatut(`✅ ${abo.nom || abo.email} — ${plan === "entreprise" ? "Entreprise" : "Pro"} `
-      + `à ${fmt(montant)}/mois, +${mois} mois.`);
+      + `à ${fmt(montant)}/mois, ${mois < 0 ? "−" : "+"}${Math.abs(mois)} mois. `
+      + `Échéance : ${dateFr(base.toISOString())}.`);
+    charger();
+  };
+
+  // Fixer l'échéance à une date précise. C'est la sortie de secours quand on
+  // s'est trompé : on ne calcule plus en mois, on dit simplement le jour.
+  const fixerEcheance = async (abo) => {
+    const v = dateChoisie[abo.proprietaire_id];
+    if (!v) { onStatut("⚠️ Choisis d'abord une date."); return; }
+    // 23:59 : l'abonnement court jusqu'au bout du jour choisi, pas jusqu'à minuit.
+    const d = new Date(`${v}T23:59:59`);
+    if (isNaN(d)) { onStatut("⚠️ Date invalide."); return; }
+    const plan = planPour(abo);
+    const montant = montantPour(abo, plan);
+    const { error } = await supabase.from("abonnements")
+      .update({ plan, montant, date_fin: d.toISOString() })
+      .eq("proprietaire_id", abo.proprietaire_id);
+    if (error) { onStatut(`❌ Échec : ${error.message}`); return; }
+    onStatut(`✅ ${abo.nom || abo.email} — échéance fixée au ${dateFr(d.toISOString())}.`);
+    charger();
+  };
+
+  // Remettre un client en essai gratuit. Sert à annuler un abonnement donné
+  // par erreur sans pour autant punir le commerçant : au lieu de le jeter en
+  // plan gratuit, on lui redonne ses 30 jours avec TOUT (l'essai vaut
+  // Entreprise). Le montant repasse à 0, donc il disparaît du revenu mensuel.
+  const donnerEssai = async (abo) => {
+    const fin = new Date();
+    fin.setDate(fin.getDate() + DUREE_ESSAI_JOURS);
+    if (!confirm(`Mettre ${abo.nom || abo.email} en essai gratuit ?
+
+`
+      + `Il a accès à TOUTES les fonctions pendant ${DUREE_ESSAI_JOURS} jours, `
+      + `jusqu'au ${dateFr(fin.toISOString())}.
+
+`
+      + `Son abonnement payant actuel est remplacé, et il ne compte plus dans le `
+      + `revenu mensuel.`)) return;
+    const { error } = await supabase.from("abonnements")
+      .update({ plan: "essai", montant: 0, date_fin: fin.toISOString() })
+      .eq("proprietaire_id", abo.proprietaire_id);
+    if (error) { onStatut(`❌ Échec : ${error.message}`); return; }
+    onStatut(`✅ ${abo.nom || abo.email} — essai gratuit de ${DUREE_ESSAI_JOURS} jours, `
+      + `jusqu'au ${dateFr(fin.toISOString())}.`);
     charger();
   };
 
@@ -205,6 +258,10 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
                 })}
               </div>
               <div style={{ display: "flex", gap: 6 }}>
+                <button onClick={() => prolonger(a, -1)} title="Retirer un mois (corriger une erreur)"
+                  style={{ flex: 1, padding: "7px 0", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+                  −1 mois
+                </button>
                 {[1, 3, 6, 12].map(m => (
                   <button key={m} onClick={() => prolonger(a, m)}
                     style={{ flex: 1, padding: "7px 0", background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
@@ -212,9 +269,25 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
                   </button>
                 ))}
               </div>
+              {/* Échéance à la main : pour corriger sans compter en mois. */}
+              <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center" }}>
+                <input type="date" aria-label="Échéance"
+                  value={dateChoisie[a.proprietaire_id] ?? (a.date_fin ? String(a.date_fin).slice(0, 10) : "")}
+                  onChange={e => setDateChoisie(d => ({ ...d, [a.proprietaire_id]: e.target.value }))}
+                  style={{ flex: 1, padding: "6px 8px", background: C.bg, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12 }} />
+                <button onClick={() => fixerEcheance(a)}
+                  style={{ padding: "7px 12px", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+                  Fixer
+                </button>
+              </div>
               {/* Retirer est le geste courant et reste neutre ; supprimer est
                   rare, destructeur, et ne porte le rouge qu'au survol. */}
               <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                <button onClick={() => donnerEssai(a)}
+                  title={`Essai gratuit de ${DUREE_ESSAI_JOURS} jours, toutes fonctions`}
+                  style={{ flex: 1, padding: "7px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+                  Essai {DUREE_ESSAI_JOURS} j
+                </button>
                 <button onClick={() => retirer(a)} data-puce
                   style={{ flex: 1, padding: "7px 0", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, cursor: "pointer" }}>
                   Retirer l'abonnement

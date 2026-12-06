@@ -209,6 +209,19 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 
+/* ===== TELEPHONE EN PAYSAGE (< 1024px, ecran couche) =====
+   En portrait, la colonne de 480 px est la bonne largeur de lecture. Couche,
+   un telephone fait environ 850 x 390 : la hauteur devient rare, et il serait
+   absurde de laisser 180 px de vide de chaque cote. On remplit donc l'ecran,
+   et la barre du bas s'etire avec lui. */
+@media (max-width: 1023px) and (orientation: landscape) {
+  .app-shell { max-width: none !important; }
+  .app-nav   { max-width: none !important; }
+  .app-content { padding-bottom: 20px !important; }
+  /* Le message de confirmation reste lisible : elargi, pas etale. */
+  .app-toast { max-width: 620px !important; }
+}
+
 /* ===== Mise en page ORDINATEUR (≥1024px) =====
    La barre d'onglets du bas devient une barre latérale fixe et le contenu
    occupe la largeur de l'écran : rendu d'une vraie application de bureau. */
