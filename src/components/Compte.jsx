@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { C, DEVISES, R, TAILLES, OMBRE, ESP, styleCarte } from "../theme";
+import { C, DEVISES, PAYS_DISPO, R, TAILLES, OMBRE, ESP, styleCarte } from "../theme";
 import { autorisationNotifs, demanderNotifications } from "../notifications";
 import { Icone, Pastille } from "../icones";
 import { supabase } from "../supabase";
@@ -37,6 +37,7 @@ const Libelle = ({ children }) => (
 // Écran "Mon compte" : boutiques, email, changer mot de passe, déconnexion
 export default function Compte({ email, onClose, onLogout, onStatut, onExport, onRestaurer, theme = "sombre", onTheme, langue = "fr", onLangue,
   devise = "XOF", onDevise,
+  pays = "CI", onPays,
   boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee , onCreerCode, onRetirerCode, codePose = false}) {
   const [notifs, setNotifs] = useState(autorisationNotifs());
   const [logoEnCours, setLogoEnCours] = useState(false);
@@ -353,11 +354,23 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
             </div>
           </div>
 
+          {/* PAYS (patron uniquement) — décide l'indicatif des numéros WhatsApp/SMS */}
+          {estPatron && onPays && (
+            <div style={{ padding: "12px", background: C.surface2, borderRadius: R.petit, marginBottom: ESP.sm }}>
+              <div style={{ display: "flex", alignItems: "center", gap: ESP.sm, color: C.text, fontSize: 13, marginBottom: ESP.sm }}><Icone nom="whatsapp" taille={16} couleur={C.muted} />Pays de la boutique</div>
+              <select value={pays} onChange={e => onPays(e.target.value)} aria-label="Pays de la boutique"
+                style={{ width: "100%", padding: "10px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text, fontSize: 13 }}>
+                {PAYS_DISPO.map(p => <option key={p.code} value={p.code}>{p.drapeau} {p.nom} (+{p.indicatif})</option>)}
+              </select>
+              <div style={{ fontSize: TAILLES.petit, color: C.muted, marginTop: ESP.sm }}>Indicatif ajouté devant les numéros locaux de tes clients, fournisseurs et de l'équipe (WhatsApp, SMS, appels). Un numéro tapé avec + ou 00 n'est jamais modifié.</div>
+            </div>
+          )}
+
           {/* DEVISE (patron uniquement) */}
           {estPatron && onDevise && (
             <div style={{ padding: "12px", background: C.surface2, borderRadius: R.petit }}>
               <div style={{ display: "flex", alignItems: "center", gap: ESP.sm, color: C.text, fontSize: 13, marginBottom: ESP.sm }}><Icone nom="devise" taille={16} couleur={C.muted} />Devise affichée</div>
-              <select value={devise} onChange={e => onDevise(e.target.value)}
+              <select value={devise} onChange={e => onDevise(e.target.value)} aria-label="Devise affichée"
                 style={{ width: "100%", padding: "10px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text, fontSize: 13 }}>
                 {DEVISES.map(d => <option key={d.code} value={d.code}>{d.nom} — {d.symbole}</option>)}
               </select>

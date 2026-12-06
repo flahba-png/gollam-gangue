@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { supabase, protegerStockageLocal } from "./supabase";
-import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, DEGRADE, R, OMBRE } from "./theme";
+import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE } from "./theme";
 import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
 import { permsDe } from "./permissions";
@@ -1262,6 +1262,7 @@ export default function App() {
           onRestaurer={(f) => { setCompteOuvert(false); restaurerSauvegarde(f); }}
           theme={theme} onTheme={changerTheme} langue={langue} onLangue={changerLangue}
           devise={DEVISE.code} onDevise={(code) => { appliquerDevise(code); window.location.reload(); }}
+          pays={PAYS.code} onPays={(code) => { appliquerPays(code); window.location.reload(); }}
           boutiques={boutiques} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale}
           proprietaireId={session.user.id} estPatron={estPatron}
           onSelectBoutique={(b) => { setBoutiqueActive(b); setVueGlobale(false); }}

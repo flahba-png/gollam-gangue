@@ -27,6 +27,7 @@ const rendre = (extra = {}) => {
     theme: "clair", onTheme: vi.fn(),
     langue: "fr", onLangue: vi.fn(),
     devise: "XOF", onDevise: vi.fn(),
+    pays: "CI", onPays: vi.fn(),
     boutiques: [{ id: 1, nom: "GANGUE.SERVICES", ville: "ISSIA" }],
     boutiqueActive: { id: 1, nom: "GANGUE.SERVICES", ville: "ISSIA" },
     vueGlobale: false, proprietaireId: "u1", estPatron: true,
@@ -80,7 +81,7 @@ describe("Réglages — les commandes marchent encore", () => {
     const user = userEvent.setup();
     const { props } = rendre();
     await user.click(screen.getByText("Préférences"));
-    await user.selectOptions(screen.getByRole("combobox"), "EUR");
+    await user.selectOptions(screen.getByLabelText("Devise affichée"), "EUR");
     expect(props.onDevise).toHaveBeenCalledWith("EUR");
   });
 
@@ -127,5 +128,28 @@ describe("Réglages — aucun emoji", () => {
     // identifient la langue mieux qu'un mot pour un lecteur non francophone.
     const texte = container.textContent.replace(/[\u{1F1E6}-\u{1F1FF}]/gu, "");
     expect(texte).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u);
+  });
+});
+
+describe("Réglages — pays de la boutique", () => {
+  it("laisse le patron choisir son pays, et propose bien le Mali", async () => {
+    const { props } = rendre();
+    await userEvent.click(screen.getByText(/Préférences/i));
+    expect(screen.getByLabelText("Pays de la boutique")).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Mali/ })).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Côte d'Ivoire/ })).toBeTruthy();
+    expect(props.onPays).not.toHaveBeenCalled();
+  });
+
+  it("prévient quand on change de pays", async () => {
+    const { props } = rendre();
+    await userEvent.click(screen.getByText(/Préférences/i));
+    await userEvent.selectOptions(screen.getByLabelText("Pays de la boutique"), "ML");
+    expect(props.onPays).toHaveBeenCalledWith("ML");
+  });
+
+  it("cache le réglage à un employé", async () => {
+    rendre({ estPatron: false });
+    expect(screen.queryByText(/Pays de la boutique/i)).toBe(null);
   });
 });

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { C , styleCarte} from "../theme";
+import { C , styleCarte, PAYS_DISPO, PAYS, appliquerPays } from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
@@ -9,12 +9,16 @@ import { msgErreur } from "../erreurs";
 export default function PremiereBoutique({ email, proprietaireId, onCreated, onLogout, onRafraichir }) {
   const [nom, setNom] = useState("");
   const [ville, setVille] = useState("");
+  // Pays demandé dès le départ : il décide l'indicatif des numéros (WhatsApp, SMS).
+  // Avant, l'app supposait la Côte d'Ivoire pour tout le monde.
+  const [pays, setPays] = useState(PAYS.code);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState("");
 
   const creer = async () => {
     if (!nom.trim()) { setErreur("Donne un nom à ta boutique."); return; }
     setEnCours(true); setErreur("");
+    appliquerPays(pays);
     const { data, error } = await supabase.from("boutiques")
       .insert({ proprietaire_id: proprietaireId, nom: nom.trim(), ville: ville.trim(), type: "boutique" })
       .select().single();
@@ -40,6 +44,13 @@ export default function PremiereBoutique({ email, proprietaireId, onCreated, onL
             style={champ} />
           <label style={{ display: "block", fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, margin: "12px 0 4px" }}>VILLE</label>
           <input value={ville} onChange={e => setVille(e.target.value)} placeholder="Ex : Daloa" style={champ} />
+          <label style={{ display: "block", fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, margin: "12px 0 4px" }}>PAYS *</label>
+          <select value={pays} onChange={e => setPays(e.target.value)} style={champ}>
+            {PAYS_DISPO.map(p => <option key={p.code} value={p.code}>{p.drapeau} {p.nom} (+{p.indicatif})</option>)}
+          </select>
+          <div style={{ fontSize: 11, color: C.muted, marginTop: 6, lineHeight: 1.45 }}>
+            Sert à joindre tes clients : l'indicatif ajouté devant les numéros locaux. Modifiable ensuite dans Mon compte.
+          </div>
 
           {erreur && <div style={{ color: C.red, fontSize: 12, marginTop: 10 }}>{erreur}</div>}
 

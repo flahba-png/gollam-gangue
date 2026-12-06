@@ -167,18 +167,68 @@ export const repartitionPaiement = (h) => {
 // ==========================================
 // TÉLÉPHONE & WHATSAPP
 // ==========================================
+// Pays de la boutique. Sert à savoir quel indicatif mettre devant un numéro
+// local, pour WhatsApp et les SMS. Avant, l'app forçait 225 pour tout le monde :
+// un commerçant malien qui tapait 8 chiffres voyait son client joint en
+// Côte d'Ivoire. `longueurs` = nombre de chiffres d'un numéro local du pays.
+export const PAYS_DISPO = [
+  { code: "CI", nom: "Côte d'Ivoire", drapeau: "🇨🇮", indicatif: "225", longueurs: [10] },
+  { code: "ML", nom: "Mali",          drapeau: "🇲🇱", indicatif: "223", longueurs: [8] },
+  { code: "BF", nom: "Burkina Faso",  drapeau: "🇧🇫", indicatif: "226", longueurs: [8] },
+  { code: "SN", nom: "Sénégal",       drapeau: "🇸🇳", indicatif: "221", longueurs: [9] },
+  { code: "GN", nom: "Guinée",        drapeau: "🇬🇳", indicatif: "224", longueurs: [9] },
+  { code: "NE", nom: "Niger",         drapeau: "🇳🇪", indicatif: "227", longueurs: [8] },
+  { code: "TG", nom: "Togo",          drapeau: "🇹🇬", indicatif: "228", longueurs: [8] },
+  { code: "BJ", nom: "Bénin",         drapeau: "🇧🇯", indicatif: "229", longueurs: [10, 8] },
+  { code: "MR", nom: "Mauritanie",    drapeau: "🇲🇷", indicatif: "222", longueurs: [8] },
+  { code: "GW", nom: "Guinée-Bissau", drapeau: "🇬🇼", indicatif: "245", longueurs: [9, 7] },
+  { code: "SL", nom: "Sierra Leone",  drapeau: "🇸🇱", indicatif: "232", longueurs: [8] },
+  { code: "LR", nom: "Liberia",       drapeau: "🇱🇷", indicatif: "231", longueurs: [9, 8] },
+  { code: "GH", nom: "Ghana",         drapeau: "🇬🇭", indicatif: "233", longueurs: [9] },
+  { code: "NG", nom: "Nigeria",       drapeau: "🇳🇬", indicatif: "234", longueurs: [10] },
+  { code: "CM", nom: "Cameroun",      drapeau: "🇨🇲", indicatif: "237", longueurs: [9] },
+  { code: "TD", nom: "Tchad",         drapeau: "🇹🇩", indicatif: "235", longueurs: [8] },
+  { code: "CF", nom: "Centrafrique",  drapeau: "🇨🇫", indicatif: "236", longueurs: [8] },
+  { code: "GA", nom: "Gabon",         drapeau: "🇬🇦", indicatif: "241", longueurs: [9, 8] },
+  { code: "CG", nom: "Congo",         drapeau: "🇨🇬", indicatif: "242", longueurs: [9] },
+  { code: "CD", nom: "RD Congo",      drapeau: "🇨🇩", indicatif: "243", longueurs: [9] },
+  { code: "RW", nom: "Rwanda",        drapeau: "🇷🇼", indicatif: "250", longueurs: [9] },
+  { code: "KE", nom: "Kenya",         drapeau: "🇰🇪", indicatif: "254", longueurs: [9] },
+  { code: "MA", nom: "Maroc",         drapeau: "🇲🇦", indicatif: "212", longueurs: [9] },
+  { code: "DZ", nom: "Algérie",       drapeau: "🇩🇿", indicatif: "213", longueurs: [9] },
+  { code: "TN", nom: "Tunisie",       drapeau: "🇹🇳", indicatif: "216", longueurs: [8] },
+  { code: "FR", nom: "France",        drapeau: "🇫🇷", indicatif: "33",  longueurs: [9] },
+];
+
+const PAYS_KEY = "gangue_pays";
+const paysStocke = () => { try { return localStorage.getItem(PAYS_KEY); } catch { return null; } };
+// Défaut : Côte d'Ivoire, pour ne rien changer aux comptes déjà en place.
+export let PAYS = PAYS_DISPO.find(p => p.code === paysStocke()) || PAYS_DISPO[0];
+export const appliquerPays = (code) => {
+  PAYS = PAYS_DISPO.find(p => p.code === code) || PAYS_DISPO[0];
+  try { localStorage.setItem(PAYS_KEY, PAYS.code); } catch { /* ignore */ }
+  return PAYS;
+};
+
 // Normalise un numéro au format international (chiffres, sans +) pour wa.me.
-// Gère les numéros d'autres pays : on ne force 225 que pour un numéro local ivoirien.
-export const normaliserTel = (tel) => {
+// L'indicatif ajouté est celui du pays choisi dans Mon compte, plus jamais 225 en dur.
+// `pays` n'est là que pour les tests ; l'app utilise le pays enregistré.
+export const normaliserTel = (tel, pays) => {
   if (!tel) return "";
   const brut = String(tel).trim();
   const n = brut.replace(/[^\d]/g, "");
   if (!n) return "";
-  if (brut.startsWith("+")) return n;          // international explicite (+33...)
-  if (n.startsWith("00")) return n.slice(2);    // 00 = préfixe international
-  if (n.startsWith("225")) return n;            // déjà Côte d'Ivoire
-  if (n.length > 10) return n;                  // a déjà un indicatif pays
-  return "225" + n;                             // numéro local ivoirien (10 chiffres)
+  if (brut.startsWith("+")) return n;           // international explicite (+223...)
+  if (n.startsWith("00")) return n.slice(2);     // 00 = préfixe international
+  const p = pays || PAYS;
+  const ind = p.indicatif;
+  // Déjà l'indicatif du pays devant, et la longueur colle : rien à ajouter.
+  if (n.startsWith(ind) && p.longueurs.includes(n.length - ind.length)) return n;
+  // Longueur d'un numéro local du pays : on met l'indicatif.
+  if (p.longueurs.includes(n.length)) return ind + n;
+  // Plus long qu'un numéro local : on suppose qu'un indicatif y est déjà.
+  const maxLocal = Math.max(...p.longueurs);
+  return n.length > maxLocal ? n : ind + n;
 };
 
 // Lance un appel téléphonique via le composeur natif

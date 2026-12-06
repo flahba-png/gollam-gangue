@@ -40,6 +40,11 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   const [ajoutOuvert, setAjoutOuvert] = useState(false);
   const [nvNom, setNvNom] = useState("");
   const [nvPhone, setNvPhone] = useState("");
+  // Modification d'un client existant (nom + numéro)
+  const [editOuvert, setEditOuvert] = useState(false);
+  const [edNom, setEdNom] = useState("");
+  const [edPhone, setEdPhone] = useState("");
+  const [edEnCours, setEdEnCours] = useState(false);
   const finRef = useRef(null);
 
   const chargerClients = useCallback(async () => {
@@ -81,6 +86,82 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
     setNvNom(""); setNvPhone(""); setAjoutOuvert(false);
     chargerClients();
     onStatut && onStatut(`✅ Client « ${nom} » ajouté.`);
+  };
+
+  // Modifier le nom et/ou le numéro d'un client.
+  // Le nom sert d'identifiant partout dans l'app, et le numéro est recopié dans chaque
+  // fiche de crédit : c'est de là que part la relance WhatsApp. Si on ne corrige que la
+  // fiche client, la relance continue d'appeler l'ancien numéro. On reprend donc tout.
+  const modifierClient = async () => {
+    if (!clientSel || !boutiqueId) return;
+    const ancien = clientSel.nom;
+    const nom = edNom.trim();
+    const phone = edPhone.trim() || null;
+    if (!nom) { onStatut && onStatut("⚠️ Le nom ne peut pas être vide."); return; }
+    if (norm(nom) !== norm(ancien) && clients.some(x => norm(x.nom) === norm(nom))) {
+      onStatut && onStatut(`⚠️ Un client « ${nom} » existe déjà.`); return;
+    }
+    if (nom === ancien && (clientSel.phone || "") === (phone || "")) { setEditOuvert(false); return; }
+
+    setEdEnCours(true);
+    const rates = [];
+    const essayer = async (quoi, fn) => {
+      const { error } = await fn();
+      // Table absente ou réseau coupé : on n'en fait pas une erreur bloquante.
+      if (error && !estIndisponible(error)) rates.push(quoi);
+    };
+
+    // 1. La fiche client elle-même
+    const enr = clientsManuels.find(m => norm(m.nom) === norm(ancien));
+    if (enr && !estLocal(enr.id)) {
+      await essayer("fiche client", () => supabase.from("clients").update({ nom, phone }).eq("id", enr.id));
+    } else if (enr) {
+      const cle = `clients_${boutiqueId}`;
+      ecrireLocal(cle, lireLocal(cle).map(x => (x.id === enr.id ? { ...x, nom, phone } : x)));
+    } else {
+      // Client connu seulement par son historique : on lui crée une fiche.
+      await essayer("fiche client", () => supabase.from("clients").insert({ boutique_id: boutiqueId, nom, phone }));
+    }
+
+    // 2. Les crédits — la source du numéro utilisé par la relance.
+    await essayer("crédits", () => supabase.from("credits")
+      .update({ client: nom, client_phone: phone })
+      .eq("boutique_id", boutiqueId).ilike("client", ancien));
+
+    // 3. Factures, reçus et devis déjà émis
+    await essayer("documents", () => supabase.from("documents")
+      .update({ client: nom, client_phone: phone })
+      .eq("boutique_id", boutiqueId).ilike("client", ancien));
+
+    // 4. Notes internes (rattachées au nom)
+    if (norm(nom) !== norm(ancien)) {
+      await essayer("notes", () => supabase.from("notes_client")
+        .update({ client: nom })
+        .eq("boutique_id", boutiqueId).ilike("client", ancien));
+    }
+
+    // 5. L'historique garde le client dans un champ JSON : on reprend ligne par ligne.
+    // On part de l'historique déjà chargé, donc déjà limité à cette boutique.
+    const concernees = (historique || []).filter(h => norm(h.details_facture?.client) === norm(ancien));
+    for (const h of concernees) {
+      const d = h.details_facture || {};
+      const { error } = await supabase.from("historique")
+        .update({ details_facture: { ...d, client: nom, clientPhone: phone || null } })
+        .eq("id", h.id);
+      if (error && !estIndisponible(error)) { rates.push("historique"); break; }
+    }
+
+    // Retire aussi toute trace locale de l'ancien nom.
+    const cle = `clients_${boutiqueId}`;
+    ecrireLocal(cle, lireLocal(cle).map(x => (norm(x.nom) === norm(ancien) ? { ...x, nom, phone } : x)));
+
+    setEdEnCours(false);
+    setEditOuvert(false);
+    setClientSel(c => (c ? { ...c, nom, phone } : c));
+    await chargerClients();
+    onRefresh && onRefresh();
+    if (rates.length) onStatut && onStatut(`⚠️ Modifié, sauf : ${[...new Set(rates)].join(", ")}.`);
+    else onStatut && onStatut(`✅ Client mis à jour.`);
   };
 
   // Supprimer (client manuel sans historique) ou masquer (client avec ventes/crédits).
@@ -443,11 +524,36 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
           {clientSel.phone && clientSel.dette > 0 && (
             <button onClick={() => relancerWhatsApp({ nom: clientSel.nom, phone: clientSel.phone, reste: clientSel.dette }, boutique)} title="Relancer (WhatsApp)" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
           )}
+          <button onClick={() => { setEdNom(clientSel.nom); setEdPhone(clientSel.phone || ""); setEditOuvert(o => !o); }}
+            title="Modifier le nom ou le numéro"
+            style={{ background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="modifier" taille={16} /></button>
           <button onClick={() => supprimerClient(clientSel)}
             title={(clientSel.totalAchats || 0) > 0 || (clientSel.dette || 0) > 0 ? "Masquer de la liste (garde l'historique)" : "Supprimer le client"}
             style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
         </div>
       </div>
+
+      {/* Modification du client */}
+      {editOuvert && (
+        <div style={{ padding: "12px", background: C.surface2, borderBottom: `1px solid ${C.border}`, display: "flex", flexDirection: "column", gap: 8 }}>
+          <input value={edNom} onChange={e => setEdNom(e.target.value)} placeholder="Nom du client"
+            style={{ padding: "10px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 14 }} />
+          <input value={edPhone} onChange={e => setEdPhone(e.target.value)} placeholder="Numéro de téléphone" inputMode="tel"
+            style={{ padding: "10px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 14 }} />
+          <div style={{ fontSize: 11, color: C.muted, lineHeight: 1.45 }}>
+            Le numéro est aussi corrigé dans les crédits, les factures et l'historique — c'est lui que la relance WhatsApp utilise.
+            Pour un client d'un autre pays, écris le numéro avec l'indicatif : <strong>+223 76 12 34 56</strong>.
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={modifierClient} disabled={edEnCours}
+              style={{ flex: 1, padding: 10, background: C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: edEnCours ? "wait" : "pointer", opacity: edEnCours ? 0.6 : 1 }}>
+              {edEnCours ? "Enregistrement…" : "Enregistrer"}
+            </button>
+            <button onClick={() => setEditOuvert(false)} disabled={edEnCours}
+              style={{ padding: "10px 14px", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 13, cursor: "pointer" }}>Annuler</button>
+          </div>
+        </div>
+      )}
 
       {/* Alerte financière épinglée */}
       {clientSel.dette > 0 && (
