@@ -110,6 +110,16 @@ export default function App() {
   // réabonner à chaque changement d'onglet.
   const ongletRef = useRef(onglet);
   useEffect(() => { ongletRef.current = onglet; }, [onglet]);
+
+  // Le pays est posé sur la boutique (migration 48), pour que TOUT LE MONDE en
+  // hérite : le patron, ses vendeurs, et chaque nouvel appareil. C'est lui qui
+  // décide l'indicatif ajouté devant les numéros locaux (WhatsApp, SMS, appels).
+  // Si la colonne n'existe pas encore, boutiqueActive.pays est vide et on garde
+  // le réglage enregistré sur l'appareil : rien ne casse.
+  useEffect(() => {
+    const p = boutiqueActive?.pays;
+    if (p && p !== PAYS.code) appliquerPays(p);
+  }, [boutiqueActive?.pays]);
   const [menuPlus, setMenuPlus] = useState(false);
   const [statut, setStatut] = useState("");
   const [chargement, setChargement] = useState(false);
@@ -1262,7 +1272,16 @@ export default function App() {
           onRestaurer={(f) => { setCompteOuvert(false); restaurerSauvegarde(f); }}
           theme={theme} onTheme={changerTheme} langue={langue} onLangue={changerLangue}
           devise={DEVISE.code} onDevise={(code) => { appliquerDevise(code); window.location.reload(); }}
-          pays={PAYS.code} onPays={(code) => { appliquerPays(code); window.location.reload(); }}
+          pays={PAYS.code} onPays={async (code) => {
+            appliquerPays(code);
+            // On tente de l'écrire sur la boutique pour que l'équipe en hérite.
+            // Si la migration 48 n'est pas passée, l'écriture échoue sans bruit
+            // et le réglage local fait le travail sur cet appareil.
+            if (boutiqueActive?.id) {
+              try { await supabase.from("boutiques").update({ pays: code }).eq("id", boutiqueActive.id); } catch { /* colonne absente */ }
+            }
+            window.location.reload();
+          }}
           boutiques={boutiques} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale}
           proprietaireId={session.user.id} estPatron={estPatron}
           onSelectBoutique={(b) => { setBoutiqueActive(b); setVueGlobale(false); }}

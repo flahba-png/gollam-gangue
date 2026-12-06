@@ -19,9 +19,17 @@ export default function PremiereBoutique({ email, proprietaireId, onCreated, onL
     if (!nom.trim()) { setErreur("Donne un nom à ta boutique."); return; }
     setEnCours(true); setErreur("");
     appliquerPays(pays);
-    const { data, error } = await supabase.from("boutiques")
-      .insert({ proprietaire_id: proprietaireId, nom: nom.trim(), ville: ville.trim(), type: "boutique" })
+    const base = { proprietaire_id: proprietaireId, nom: nom.trim(), ville: ville.trim(), type: "boutique" };
+    // On pose le pays sur la boutique pour que les vendeurs en héritent.
+    let { data, error } = await supabase.from("boutiques")
+      .insert({ ...base, pays: pays })
       .select().single();
+    // Migration 48 pas encore passée : la colonne `pays` n'existe pas. On
+    // recrée la boutique sans elle — le pays reste enregistré sur l'appareil.
+    if (error) {
+      const r = await supabase.from("boutiques").insert(base).select().single();
+      if (!r.error) { data = r.data; error = null; }
+    }
     setEnCours(false);
     if (error) { setErreur(msgErreur(error, "La création")); return; }
     onCreated(data);
