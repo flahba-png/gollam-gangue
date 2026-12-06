@@ -3,13 +3,15 @@ import { C, fmt, appeler, envoyerWhatsApp , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
-import { prixMensuel } from "../plans";
+import { prixMensuel, PLAFOND_MENSUEL, LIMITES, PAYANTS } from "../plans";
 
 // Panneau admin de la plateforme : activer / prolonger les abonnements
 export default function Admin({ onStatut }) {
   const [abos, setAbos] = useState([]);
   const [recherche, setRecherche] = useState("");
   const [filtre, setFiltre] = useState("toutes"); // toutes | actives | expirees
+  // Le plan choisi pour chaque fiche, avant de cliquer "+N mois".
+  const [planChoisi, setPlanChoisi] = useState({});
 
   const charger = useCallback(async () => {
     const { data } = await supabase.from("abonnements").select("*").order("date_fin");
@@ -21,15 +23,34 @@ export default function Admin({ onStatut }) {
   // "actif" n'existe plus depuis la migration 45 : les plans valides sont
   // essai | gratuit | pro | entreprise | expire. Écrire "actif" ferait
   // échouer la contrainte et le bouton ne ferait plus rien.
+  // Le plan proposé par défaut : celui que la fiche porte déjà. On ne devine
+  // JAMAIS à partir d'autre chose — rétrograder un client qui paie 25 000 F
+  // vers Pro sans s'en apercevoir est l'erreur la plus coûteuse de cet écran.
+  const planPour = (a) =>
+    planChoisi[a.proprietaire_id] || (a.plan === "entreprise" ? "entreprise" : "pro");
+
+  // Ce que le plan coûte par mois, pour l'inscrire dans la fiche. Pro suit le
+  // nombre de boutiques figé au paiement ; Entreprise est au plafond.
+  // Pro est limité à 4 boutiques : au-delà, prixMensuel atteindrait le
+  // plafond et afficherait "Pro · 25 000 F", le prix exact d'Entreprise. Un
+  // client paierait le tarif du dessus sans en avoir les fonctions.
+  const prixPro = (a) =>
+    prixMensuel(Math.min(a.boutiques_facturees || 1, LIMITES.pro.boutiques));
+
+  const montantPour = (a, plan) =>
+    plan === "entreprise" ? PLAFOND_MENSUEL : prixPro(a);
+
   const prolonger = async (abo, mois) => {
+    const plan = planPour(abo);
+    const montant = montantPour(abo, plan);
     const base = new Date(abo.date_fin) > new Date() ? new Date(abo.date_fin) : new Date();
     base.setMonth(base.getMonth() + mois);
-    const plan = abo.plan === "entreprise" ? "entreprise" : "pro";
     const { error } = await supabase.from("abonnements")
-      .update({ plan, date_fin: base.toISOString() })
+      .update({ plan, montant, date_fin: base.toISOString() })
       .eq("proprietaire_id", abo.proprietaire_id);
     if (error) { onStatut(`❌ Échec : ${error.message}`); return; }
-    onStatut(`✅ ${abo.nom || abo.email} activé +${mois} mois.`);
+    onStatut(`✅ ${abo.nom || abo.email} — ${plan === "entreprise" ? "Entreprise" : "Pro"} `
+      + `à ${fmt(montant)}/mois, +${mois} mois.`);
     charger();
   };
 
@@ -97,7 +118,9 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
   // Chaque abonnement porte son propre montant : le prix dépend du nombre de
   // boutiques du client. Multiplier un effectif par un tarif unique donnerait
   // un chiffre faux dès le premier client multi-boutiques.
-  const ca = abos.filter(a => a.plan === "actif" && estActif(a))
+  // "actif" n'existait plus depuis la migration 45 : ce filtre ne trouvait
+  // plus personne et le revenu affichait 0 F sans rien signaler.
+  const ca = abos.filter(a => PAYANTS.includes(a.plan) && estActif(a))
     .reduce((t, a) => t + (parseInt(a.montant) || prixMensuel(1)), 0);
   const dateFr = (iso) => { try { return new Date(iso).toLocaleDateString("fr-FR"); } catch { return "—"; } };
 
@@ -158,6 +181,28 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
                   )}
                   <span style={{ background: s.c + "22", color: s.c, border: `1px solid ${s.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>{s.t}</span>
                 </div>
+              </div>
+              {/* Le plan AVANT la durée : sans ce choix, "+1 mois" mettait tout
+                  le monde en Pro, et un client qui venait de payer 25 000 F se
+                  retrouvait facturé 5 000 sans que personne ne le voie. */}
+              <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+                {[["pro", "Pro", prixPro(a)],
+                  ["entreprise", "Entreprise", PLAFOND_MENSUEL]].map(([cle, nom, prix]) => {
+                  const actif = planPour(a) === cle;
+                  return (
+                    <button key={cle}
+                      onClick={() => setPlanChoisi(p => ({ ...p, [a.proprietaire_id]: cle }))}
+                      style={{
+                        flex: 1, padding: "7px 0", borderRadius: 6, fontSize: 12, cursor: "pointer",
+                        fontWeight: actif ? "bold" : "normal",
+                        background: actif ? C.text + "12" : "transparent",
+                        color: actif ? C.text : C.muted,
+                        border: `1px solid ${actif ? C.text + "55" : C.border}`,
+                      }}>
+                      {nom} · {fmt(prix)}
+                    </button>
+                  );
+                })}
               </div>
               <div style={{ display: "flex", gap: 6 }}>
                 {[1, 3, 6, 12].map(m => (

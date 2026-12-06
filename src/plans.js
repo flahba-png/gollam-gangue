@@ -22,6 +22,9 @@
 
 export const PLANS = ["gratuit", "pro", "entreprise"];
 
+// Les plans qui rapportent de l'argent. Sert au revenu de l'écran Admin.
+export const PAYANTS = ["pro", "entreprise"];
+
 // Prix : 5 000 F par boutique, plafonné à 25 000 F.
 // Le plafond tue la peur du patron (« ça va gonfler sans fin ») et se dit en
 // une phrase : « 5 000 F par boutique, jamais plus de 25 000 F. »
