@@ -78,7 +78,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
     return (source || []).filter(o => !q || texteDe(o).includes(q)).slice(0, 25);
   }, [choixJoint, rechJoint, produits, credits, historique]);
 
-  const nomCanal = canal === "groupe" ? `💬 ${t("equipe")}` : `🔒 ${participants.find(p => p.id === canal)?.nom || ""} (Privé)`;
+  const nomCanal = canal === "groupe" ? t("equipe") : `${participants.find(p => p.id === canal)?.nom || ""} · Privé`;
 
   const envoyer = async (e) => {
     e.preventDefault();
@@ -125,7 +125,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
 
   const demarrerVocal = async () => {
     try { await demarrerEnregistrement(); setEnregistre(true); }
-    catch { onStatut && onStatut("🎤 Accès au micro refusé."); }
+    catch { onStatut && onStatut("Accès au micro refusé."); }
   };
   const arreterVocal = async (annuler) => {
     setEnregistre(false);
@@ -174,7 +174,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
     <div style={{ padding: "0 12px 12px", display: "flex", flexDirection: "column", height: "calc(100vh - 200px)" }}>
       {/* SÉLECTEUR DE CANAL */}
       <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8, marginBottom: 4 }}>
-        <button onClick={() => setCanal("groupe")} style={ongletStyle(canal === "groupe")}>👥 {t("equipe")}</button>
+        <button onClick={() => setCanal("groupe")} style={ongletStyle(canal === "groupe")}><Icone nom="equipe" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("equipe")}</button>
         {participants.map(p => (
           <button key={p.id} onClick={() => setCanal(p.id)} style={ongletStyle(canal === p.id)}><Icone nom="caisse" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{p.nom}</button>
         ))}
@@ -260,18 +260,20 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
                       <img src={m.media_url} alt="photo" style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 8, display: "block" }}
                         onError={(e) => { e.currentTarget.style.display = "none"; const n = e.currentTarget.nextSibling; if (n) n.style.display = "inline"; }} />
                     </a>
-                    <a href={m.media_url} target="_blank" rel="noopener" style={{ display: "none", color: C.blue, fontSize: 13 }}>📷 Ouvrir la photo</a>
+                    <a href={m.media_url} target="_blank" rel="noopener" style={{ display: "none", color: C.blue, fontSize: 13 }}>Ouvrir la photo</a>
                   </div>
                 ) : m.media_url && m.media_type === "audio" ? (
                   <div>
                     <audio controls preload="metadata" src={m.media_url} style={{ width: 210, height: 38, display: "block" }}
                       onError={(e) => { e.currentTarget.style.display = "none"; const n = e.currentTarget.nextSibling; if (n) n.style.display = "inline"; }} />
-                    <a href={m.media_url} target="_blank" rel="noopener" style={{ display: "none", color: C.blue, fontSize: 13 }}>🎤 Ouvrir la note vocale</a>
+                    <a href={m.media_url} target="_blank" rel="noopener" style={{ display: "none", color: C.blue, fontSize: 13 }}>Ouvrir la note vocale</a>
                   </div>
                 ) : m.media_url ? (
-                  <a href={m.media_url} target="_blank" rel="noopener" style={{ color: C.blue, fontSize: 13 }}>📎 Ouvrir le fichier</a>
-                ) : (
-                  <div style={{ color: C.text, fontSize: 13, wordBreak: "break-word" }}>{m.texte || "—"}</div>
+                  <a href={m.media_url} target="_blank" rel="noopener" style={{ color: C.blue, fontSize: 13 }}>Ouvrir le fichier</a>
+                ) : m.texte ? (
+                  <div style={{ color: C.text, fontSize: 13, wordBreak: "break-word" }}>{m.texte}</div>
+                ) : resume ? null : (
+                  <div style={{ color: C.muted, fontSize: 13 }}>—</div>
                 )}
                 {/* Les actions sont un bouton VISIBLE, pas un appui long : un
                     geste cache n'existe pas pour qui ne l'a jamais appris, et
@@ -319,11 +321,19 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
       <input ref={fileRef} type="file" accept="image/*" onChange={choisirPhoto} style={{ display: "none" }} />
 
       {enregistre ? (
-        <div style={{ display: "flex", gap: 8, alignItems: "center", background: C.surface2, borderRadius: 24, padding: "8px 12px" }}>
-          <span style={{ width: 10, height: 10, borderRadius: "50%", background: C.red, animation: "pulse 1s infinite" }} />
-          <span style={{ flex: 1, color: C.red, fontSize: 13, fontWeight: "bold" }}>🎤 Enregistrement… parle puis envoie</span>
-          <button onClick={() => arreterVocal(true)} title="Annuler" style={{ background: "transparent", border: "none", color: C.muted, fontSize: 18, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button>
-          <button onClick={() => arreterVocal(false)} title="Envoyer" style={{ width: 42, height: 42, background: C.green, color: C.bg, border: "none", borderRadius: "50%", fontSize: 16, cursor: "pointer" }}>➤</button>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", background: C.surface2, borderRadius: 24, padding: "6px 8px 6px 14px" }}>
+          <span style={{ width: 9, height: 9, borderRadius: "50%", background: C.red, animation: "pulse 1s infinite", flexShrink: 0 }} />
+          <span style={{ flex: 1, color: C.text, fontSize: 13 }}>Enregistrement…</span>
+          <button onClick={() => arreterVocal(true)} title="Annuler" aria-label="Annuler"
+            style={{ width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center",
+              background: "transparent", border: "none", borderRadius: 999, color: C.muted, cursor: "pointer" }}>
+            <Icone nom="supprimer" taille={17} />
+          </button>
+          <button onClick={() => arreterVocal(false)} title="Envoyer" aria-label="Envoyer la note vocale"
+            style={{ width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center",
+              background: C.green, color: "#FFFFFF", border: "none", borderRadius: 999, cursor: "pointer" }}>
+            <Icone nom="envoyer" taille={18} />
+          </button>
         </div>
       ) : (
         /* A quoi je suis en train de repondre. Sans ce rappel au-dessus du
@@ -396,17 +406,40 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
             </button>
           </div>
         )}
-        <form onSubmit={envoyer} style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <button type="button" onClick={() => fileRef.current?.click()} disabled={envoiMedia} title="Envoyer une photo"
-            style={{ width: 40, height: 40, flexShrink: 0, background: C.surface2, color: C.blue, border: `1px solid ${C.border}`, borderRadius: "50%", fontSize: 16, cursor: "pointer" }}><Icone nom="photo" taille={16} /></button>
-          <button type="button" onClick={() => setChoixJoint(c => c ? null : "produit")} title="Joindre un produit, un crédit ou une vente"
-            style={{ width: 40, height: 40, flexShrink: 0, background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: "50%", fontSize: 15, cursor: "pointer" }}>📎</button>
-          <button type="button" onClick={demarrerVocal} disabled={envoiMedia} title="Note vocale"
-            style={{ width: 40, height: 40, flexShrink: 0, background: C.surface2, color: C.green, border: `1px solid ${C.border}`, borderRadius: "50%", fontSize: 16, cursor: "pointer" }}>🎤</button>
+        <form onSubmit={envoyer} style={{ display: "flex", gap: 2, alignItems: "flex-end" }}>
+          {/* Les trois actions sont des ICONES NUES, sans cercle ni bordure :
+              trois pastilles grises cotes a cotes faisaient une rangee de
+              boutons qui pesait plus lourd que le champ lui-meme. Seul
+              l'envoi porte une forme pleine, parce que c'est la seule action
+              qui conclut. */}
+          {[["photo", "Envoyer une photo", () => fileRef.current?.click()],
+            ["trombone", "Joindre un produit, un crédit ou une vente", () => setChoixJoint(c => c ? null : "produit")],
+            ["micro", "Note vocale", demarrerVocal]].map(([nom, titre, action]) => (
+            <button key={nom} type="button" onClick={action} disabled={envoiMedia} title={titre} aria-label={titre}
+              style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
+                background: "transparent", border: "none", borderRadius: 999,
+                color: (nom === "trombone" && choixJoint) || (nom === "photo" && envoiMedia) ? C.text : C.muted,
+                cursor: envoiMedia ? "default" : "pointer", opacity: envoiMedia ? 0.5 : 1 }}>
+              <Icone nom={nom} taille={20} />
+            </button>
+          ))}
           <input value={texte} onChange={(e) => setTexte(e.target.value)}
-            placeholder={envoiMedia ? "Envoi du média…" : canal === "groupe" ? t("ecrire_message") : `🔒 Message privé…`}
-            style={{ flex: 1, minWidth: 0, padding: "11px 14px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 20, color: C.text, fontSize: 13, outline: "none" }} />
-          <button type="submit" style={{ width: 44, height: 44, flexShrink: 0, background: C.green, color: C.bg, border: "none", borderRadius: "50%", fontSize: 16, fontWeight: "bold", cursor: "pointer" }}>➤</button>
+            placeholder={envoiMedia ? "Envoi du média…" : canal === "groupe" ? t("ecrire_message") : "Message privé…"}
+            style={{ flex: 1, minWidth: 0, padding: "11px 16px", margin: "0 4px",
+              background: C.surface2, border: "none", borderRadius: 22,
+              color: C.text, fontSize: 14, outline: "none" }} />
+          {/* Le bouton d'envoi ne s'allume que lorsqu'il y a quelque chose a
+              envoyer : un rond vert permanent sur un champ vide invite a un
+              geste qui ne fait rien. */}
+          <button type="submit" aria-label="Envoyer" disabled={!texte.trim() && !joint}
+            style={{ width: 44, height: 44, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
+              background: (texte.trim() || joint) ? C.green : "transparent",
+              color: (texte.trim() || joint) ? "#FFFFFF" : C.muted,
+              border: "none", borderRadius: 999,
+              cursor: (texte.trim() || joint) ? "pointer" : "default",
+              transition: "background 0.15s ease" }}>
+            <Icone nom="envoyer" taille={19} />
+          </button>
         </form>
         </>
       )}

@@ -162,7 +162,7 @@ export const TRADUCTIONS = {
   stocks_dormants:    { fr: "Stocks dormants", en: "Dead stock", bm: "", ff: "" },
 
   // ---- Chat ----
-  ecrire_message:     { fr: "Écris un message à l'équipe...", en: "Write a message to the team...", bm: "", ff: "" },
+  ecrire_message:     { fr: "Message à l'équipe…", en: "Message the team…", bm: "", ff: "" },
   aucun_message:      { fr: "Aucun message. Écris le premier à ton équipe 👇", en: "No messages. Write the first one 👇", bm: "", ff: "" },
 
   // ---- Documents ----

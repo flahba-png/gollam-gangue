@@ -87,7 +87,7 @@ describe("qui a lu", () => {
 describe("etat de lecture sous mon message", () => {
   it("dit Envoye tant que personne n'a lu", () => {
     expect(etatLecture({ expediteur_id: MOI, lu_par: {} }, MOI, true))
-      .toEqual({ lu: false, texte: "Envoye" });
+      .toEqual({ lu: false, texte: "Envoyé" });
   });
 
   it("dit Lu en prive", () => {
@@ -192,5 +192,23 @@ describe("resume d'une piece jointe", () => {
   it("compare les identifiants sans se soucier du type", () => {
     // Supabase renvoie parfois un nombre, le jsonb une chaine.
     expect(resoudreJoint({ type: "produit", id: "7" }, DONNEES).nom).toBe("Sac de riz 25kg");
+  });
+});
+
+describe("citation d'un message qui ne porte qu'une fiche", () => {
+  it("nomme la fiche au lieu de rester vide", () => {
+    // Une fiche sans commentaire est un message complet : la citation doit
+    // dire a quoi on repond, sinon elle apparait comme une barre grise vide.
+    expect(apercuCitation({ texte: "", piece_jointe: { type: "produit", id: 7, libelle: "Sac de riz 25kg" } }))
+      .toBe("Sac de riz 25kg");
+  });
+
+  it("retombe sur le type quand le libelle manque", () => {
+    expect(apercuCitation({ piece_jointe: { type: "credit", id: 3 } })).toBe("Crédit");
+  });
+
+  it("laisse le texte gagner quand il y en a un", () => {
+    expect(apercuCitation({ texte: "Il en reste 12", piece_jointe: { type: "produit", id: 7, libelle: "Riz" } }))
+      .toBe("Il en reste 12");
   });
 });

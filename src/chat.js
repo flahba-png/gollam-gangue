@@ -19,6 +19,10 @@ export const apercuCitation = (m, limite = 70) => {
     const t = m.texte.trim();
     return t.length > limite ? t.slice(0, limite - 1) + "\u2026" : t;
   }
+  // Une fiche metier sans commentaire est un message complet : la citation
+  // doit la nommer, sinon elle apparait vide.
+  if (m.piece_jointe?.libelle) return m.piece_jointe.libelle;
+  if (m.piece_jointe?.type) return { produit: "Produit", credit: "Crédit", vente: "Vente" }[m.piece_jointe.type] || "";
   if (m.media_type === "image") return "Photo";
   if (m.media_type === "audio") return "Note vocale";
   if (m.media_url) return "Fichier";
@@ -54,7 +58,7 @@ export const aMarquerLus = (messages = [], userId) =>
 export const etatLecture = (m, userId, estGroupe) => {
   if (!m || m.expediteur_id !== userId || m.supprime) return null;
   const n = lecteursDe(m).length;
-  if (n === 0) return { lu: false, texte: "Envoye" };
+  if (n === 0) return { lu: false, texte: "Envoyé" };
   if (!estGroupe) return { lu: true, texte: "Lu" };
   return { lu: true, texte: n > 1 ? `Lu par ${n}` : "Lu par 1" };
 };

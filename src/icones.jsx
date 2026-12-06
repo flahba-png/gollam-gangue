@@ -7,12 +7,14 @@ import {
   Trash2, Pencil, Megaphone, Camera, Printer, Phone, ShoppingCart, MessageSquare,
   Store, Mail, KeyRound, EyeOff, RotateCcw, HelpCircle, Palette, Moon, Sun,
   Globe, Banknote, LogOut, ChevronRight, ShieldAlert, ShieldCheck, Delete,
+  Mic, SendHorizontal, Paperclip,
 } from "lucide-react";
 import { C } from "./theme";
 
 // Toutes les icônes de l'application, au même endroit.
 // Trait fin (strokeWidth 1.75) pour un rendu léger et moderne.
 const ICONES = {
+  micro: Mic, envoyer: SendHorizontal, trombone: Paperclip,
   dashboard: Home, saisie: Plus, stock: Package, credits: BookOpen, plus: MoreHorizontal,
   transferts: ArrowLeftRight, historique: History, fournisseurs: Truck,
   bons_commande: ClipboardList, dettes_fourn: Wallet, promotions: Tag,
