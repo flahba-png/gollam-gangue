@@ -9,7 +9,7 @@ export default function Messages({
   // Chat (équipe)
   boutiqueActive, userId, monNom, onStatut,
   // Suivi client
-  credits, historique, boutiqueId, boutique, estPatron, onImprimer, onNouvelleVente, onDevis, onRefresh,
+  credits, historique, produits, boutiqueId, boutique, estPatron, onImprimer, onNouvelleVente, onDevis, onRefresh,
 }) {
   const [vue, setVue] = useState("equipe"); // equipe | clients
 
@@ -26,7 +26,8 @@ export default function Messages({
       </div>
 
       {vue === "equipe" ? (
-        <Chat boutiqueActive={boutiqueActive} userId={userId} monNom={monNom} onStatut={onStatut} />
+        <Chat boutiqueActive={boutiqueActive} userId={userId} monNom={monNom} onStatut={onStatut}
+          produits={produits} historique={historique} credits={credits} />
       ) : (
         <SuiviClient credits={credits} historique={historique} boutiqueId={boutiqueId} boutique={boutique}
           boutiqueActive={boutiqueActive} estPatron={estPatron} monNom={monNom}

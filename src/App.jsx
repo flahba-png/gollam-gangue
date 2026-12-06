@@ -1443,7 +1443,7 @@ export default function App() {
           ) : (
             <Messages
               boutiqueActive={boutiqueActive} userId={session.user.id} monNom={monNom} onStatut={setStatut}
-              credits={credits} historique={historique} boutiqueId={boutiqueActive?.id} boutique={boutique}
+              credits={credits} historique={historique} produits={produits} boutiqueId={boutiqueActive?.id} boutique={boutique}
               estPatron={estPatron} onRefresh={chargerDonnees}
               onImprimer={h => imprimerFacture(h, boutique)}
               onNouvelleVente={() => { setOnglet("saisie"); setStatut("🛒 Enregistre la vente/crédit pour ce client."); }}

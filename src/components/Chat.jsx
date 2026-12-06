@@ -5,15 +5,22 @@ import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { demarrerEnregistrement, arreterEnregistrement } from "../recorder";
 import { msgErreur } from "../erreurs";
+import { apercuCitation, peutSupprimer, aMarquerLus, etatLecture, messageCite, TEXTE_SUPPRIME,
+         referenceDe, resumeJoint } from "../chat";
 
 // Chat d'équipe : canal groupe + discussions privées (DM), par boutique
-export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
+export default function Chat({ boutiqueActive, userId, monNom, onStatut, produits = [], historique = [], credits = [] }) {
   const [messages, setMessages] = useState([]);
   const [membres, setMembres] = useState([]);
   const [canal, setCanal] = useState("groupe"); // "groupe" ou un user_id (DM)
   const [texte, setTexte] = useState("");
   const [enregistre, setEnregistre] = useState(false);
   const [envoiMedia, setEnvoiMedia] = useState(false);
+  const [repondA, setRepondA] = useState(null);   // message cite en cours
+  const [menuMsg, setMenuMsg] = useState(null);   // id du message dont le menu est ouvert
+  const [joint, setJoint] = useState(null);       // piece jointe en cours de redaction
+  const [choixJoint, setChoixJoint] = useState(null); // "produit" | "vente" | "credit"
+  const [rechJoint, setRechJoint] = useState("");
   const finRef = useRef(null);
   const fileRef = useRef(null);
 
@@ -60,18 +67,34 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
 
   useEffect(() => { finRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messagesCanal]);
 
+  // Ce qu'on peut joindre, filtre par la recherche. Limite a 25 : au-dela
+  // on ne choisit plus, on fait defiler.
+  const listeJoignable = useMemo(() => {
+    if (!choixJoint) return [];
+    const source = choixJoint === "produit" ? produits : choixJoint === "credit" ? credits
+                 : historique.filter(h => h.type === "vente");
+    const q = rechJoint.trim().toLowerCase();
+    const texteDe = (o) => `${o.nom || ""} ${o.client || ""} ${o.nom_client || ""} ${o.details_facture?.client || ""}`.toLowerCase();
+    return (source || []).filter(o => !q || texteDe(o).includes(q)).slice(0, 25);
+  }, [choixJoint, rechJoint, produits, credits, historique]);
+
   const nomCanal = canal === "groupe" ? `💬 ${t("equipe")}` : `🔒 ${participants.find(p => p.id === canal)?.nom || ""} (Privé)`;
 
   const envoyer = async (e) => {
     e.preventDefault();
     const tx = texte.trim();
-    if (!tx || !boutiqueActive) return;
+    // Une piece jointe seule suffit : envoyer la fiche d'un produit sans
+    // commentaire est un message complet.
+    if ((!tx && !joint) || !boutiqueActive) return;
     setTexte("");
     const { error } = await supabase.from("messages").insert({
       boutique_id: boutiqueActive.id, expediteur_id: userId, expediteur_nom: monNom, texte: tx,
       destinataire_id: canal === "groupe" ? null : canal,
+      repond_a: repondA?.id || null,
+      piece_jointe: joint || null,
     });
     if (error) { onStatut && onStatut(msgErreur(error)); setTexte(tx); return; }
+    setRepondA(null); setJoint(null);
     charger();
   };
 
@@ -110,6 +133,36 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
     if (blob) uploadEtEnvoyer(blob, "audio", "wav");
   };
 
+  // Supprimer : on leve un drapeau, on n'efface pas la ligne. La base
+  // n'autorise que l'auteur, cette verification evite juste un echec visible.
+  const supprimerMessage = async (m) => {
+    if (!peutSupprimer(m, userId)) return;
+    setMenuMsg(null);
+    const { error } = await supabase.from("messages")
+      .update({ supprime: true, supprime_le: new Date().toISOString(), texte: "", media_url: null })
+      .eq("id", m.id);
+    if (error) { onStatut && onStatut(msgErreur(error, "La suppression")); return; }
+    setMessages(liste => liste.map(x => x.id === m.id ? { ...x, supprime: true, texte: "", media_url: null } : x));
+  };
+
+  // Marquer comme lu en ouvrant le fil. Passe par une fonction en base :
+  // une policy ouverte aux membres aurait laisse chacun modifier le message
+  // des autres. On ne marque que ce qui ne l'est pas deja.
+  useEffect(() => {
+    if (!userId || messagesCanal.length === 0) return;
+    const aLire = aMarquerLus(messagesCanal, userId);
+    if (aLire.length === 0) return;
+    let vivant = true;
+    (async () => {
+      for (const m of aLire) {
+        const { error } = await supabase.rpc("marquer_message_lu", { p_message_id: m.id });
+        if (error) return; // migration 46 pas encore passee : on se tait
+      }
+      if (vivant) charger();
+    })();
+    return () => { vivant = false; };
+  }, [messagesCanal, userId, charger]);
+
   const heureDe = (iso) => { try { return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
 
   const ongletStyle = (actif) => ({
@@ -143,6 +196,10 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
           // suivent avec la même heure et plus rien ne les distingue.
           const precedent = messagesCanal[i - 1];
           const nouveauJour = !precedent || !memeJour(precedent.created_at, m.created_at);
+          const cite = messageCite(m, messages);
+          const lecture = etatLecture(m, userId, canal === "groupe");
+          const menuOuvert = menuMsg === m.id;
+          const resume = m.supprime ? null : resumeJoint(m.piece_jointe, { produits, historique, credits });
           return (
             <React.Fragment key={m.id}>
             {nouveauJour && (
@@ -154,9 +211,50 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
               </div>
             )}
             <div style={{ display: "flex", justifyContent: moi ? "flex-end" : "flex-start", marginBottom: 8 }}>
-              <div style={{ maxWidth: "78%", background: moi ? C.green + "22" : C.surface2, border: `1px solid ${moi ? C.green + "44" : C.border}`, borderRadius: 12, padding: "7px 11px" }}>
+              <div style={{ position: "relative", maxWidth: "78%", background: moi ? C.green + "22" : C.surface2, border: `1px solid ${moi ? C.green + "44" : C.border}`, borderRadius: 12, padding: "7px 11px" }}>
                 {!moi && canal === "groupe" && <div style={{ color: C.blue, fontSize: 10, fontWeight: "bold", marginBottom: 2 }}>{m.expediteur_nom || "?"}</div>}
-                {m.media_url && m.media_type === "image" ? (
+
+                {/* La citation du message auquel on repond. Des qu'on est
+                    trois dans le groupe, sans elle on ne sait plus qui
+                    repond a quoi. */}
+                {cite && (
+                  <div style={{
+                    borderLeft: `3px solid ${C.blue}`, background: C.bg + "88", borderRadius: 6,
+                    padding: "4px 8px", marginBottom: 5, fontSize: 11, lineHeight: 1.35,
+                  }}>
+                    <div style={{ color: C.blue, fontWeight: 600, fontSize: 10 }}>
+                      {cite.expediteur_id === userId ? "Toi" : (cite.expediteur_nom || "?")}
+                    </div>
+                    <div style={{ color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {apercuCitation(cite)}
+                    </div>
+                  </div>
+                )}
+                {/* La fiche metier. Les valeurs sont relues MAINTENANT : le
+                    vendeur demande a 8h, le patron lit a midi, et entre les
+                    deux on a vendu. C'est le stock de midi qui compte. */}
+                {resume && (
+                  <div style={{
+                    display: "flex", gap: 8, alignItems: "center", marginBottom: 5,
+                    background: C.bg + "88", border: `1px solid ${resume.alerte ? C.red + "55" : C.border}`,
+                    borderRadius: 8, padding: "6px 9px",
+                  }}>
+                    <span style={{ color: resume.alerte ? C.red : C.muted, flexShrink: 0 }}>
+                      <Icone nom={resume.type === "produit" ? "stock" : resume.type === "credit" ? "credits" : "panier"} taille={16} />
+                    </span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontSize: 12, fontWeight: 600, color: C.text,
+                        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{resume.titre}</span>
+                      <span style={{ display: "block", fontSize: 10, color: resume.alerte ? C.red : C.muted }}>
+                        {resume.lignes.join(" · ")}
+                      </span>
+                    </span>
+                  </div>
+                )}
+
+                {m.supprime ? (
+                  <div style={{ color: C.muted, fontSize: 13, fontStyle: "italic" }}>{TEXTE_SUPPRIME}</div>
+                ) : m.media_url && m.media_type === "image" ? (
                   <div>
                     <a href={m.media_url} target="_blank" rel="noopener">
                       <img src={m.media_url} alt="photo" style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 8, display: "block" }}
@@ -175,7 +273,41 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
                 ) : (
                   <div style={{ color: C.text, fontSize: 13, wordBreak: "break-word" }}>{m.texte || "—"}</div>
                 )}
-                <div style={{ color: C.muted, fontSize: 9, textAlign: "right", marginTop: 2 }}>{heureDe(m.created_at)}</div>
+                {/* Les actions sont un bouton VISIBLE, pas un appui long : un
+                    geste cache n'existe pas pour qui ne l'a jamais appris, et
+                    les vendeurs decouvrent Gollam sans formation. */}
+                {!m.supprime && (
+                  <button onClick={() => setMenuMsg(menuOuvert ? null : m.id)}
+                    aria-label="Actions du message" data-puce
+                    style={{ position: "absolute", top: 2, right: 2, background: "transparent", border: "none",
+                      color: C.muted, cursor: "pointer", padding: "2px 4px", fontSize: 13, lineHeight: 1 }}>
+                    ⋮
+                  </button>
+                )}
+                {menuOuvert && (
+                  <div style={{ display: "flex", gap: 6, marginTop: 6, paddingTop: 6, borderTop: `1px solid ${C.border}` }}>
+                    <button onClick={() => { setRepondA(m); setMenuMsg(null); }}
+                      style={{ flex: 1, padding: "5px 0", background: "transparent", border: `1px solid ${C.border}`,
+                        borderRadius: 6, color: C.text, fontSize: 11, cursor: "pointer" }}>
+                      Répondre
+                    </button>
+                    {peutSupprimer(m, userId) && (
+                      <button onClick={() => supprimerMessage(m)}
+                        style={{ flex: 1, padding: "5px 0", background: "transparent", border: `1px solid ${C.border}`,
+                          borderRadius: 6, color: C.red, fontSize: 11, cursor: "pointer" }}>
+                        Supprimer
+                      </button>
+                    )}
+                  </div>
+                )}
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, marginTop: 2 }}>
+                  {lecture && (
+                    <span style={{ color: lecture.lu ? C.blue : C.muted, fontSize: 9, fontWeight: 600 }}>
+                      {lecture.lu ? "✓✓ " : "✓ "}{lecture.texte}
+                    </span>
+                  )}
+                  <span style={{ color: C.muted, fontSize: 9 }}>{heureDe(m.created_at)}</span>
+                </div>
               </div>
             </div>
             </React.Fragment>
@@ -194,9 +326,81 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
           <button onClick={() => arreterVocal(false)} title="Envoyer" style={{ width: 42, height: 42, background: C.green, color: C.bg, border: "none", borderRadius: "50%", fontSize: 16, cursor: "pointer" }}>➤</button>
         </div>
       ) : (
+        /* A quoi je suis en train de repondre. Sans ce rappel au-dessus du
+           champ, on tape sa reponse sans savoir ou elle va atterrir. */
+        <>
+        {choixJoint && (
+          <div style={{ ...styleCarte(), padding: 8, marginBottom: 6, maxHeight: 240, overflowY: "auto" }}>
+            <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+              {[["produit", "Produit"], ["credit", "Crédit"], ["vente", "Vente"]].map(([cle, nom]) => (
+                <button key={cle} type="button" onClick={() => { setChoixJoint(cle); setRechJoint(""); }}
+                  style={{ flex: 1, padding: "6px 0", borderRadius: 6, fontSize: 11, cursor: "pointer",
+                    fontWeight: choixJoint === cle ? "bold" : "normal",
+                    background: choixJoint === cle ? C.text + "12" : "transparent",
+                    color: choixJoint === cle ? C.text : C.muted,
+                    border: `1px solid ${choixJoint === cle ? C.text + "55" : C.border}` }}>
+                  {nom}
+                </button>
+              ))}
+              <button type="button" onClick={() => setChoixJoint(null)} aria-label="Fermer" data-puce
+                style={{ background: "transparent", border: "none", color: C.muted, fontSize: 16, cursor: "pointer", padding: "0 6px" }}>×</button>
+            </div>
+            <input value={rechJoint} onChange={(e) => setRechJoint(e.target.value)} placeholder="Chercher…"
+              style={{ width: "100%", boxSizing: "border-box", padding: "7px 10px", marginBottom: 6,
+                background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 12, outline: "none" }} />
+            {listeJoignable.length === 0 ? (
+              <div style={{ padding: "14px 8px", textAlign: "center", color: C.muted, fontSize: 12 }}>Rien à montrer ici.</div>
+            ) : listeJoignable.map(o => {
+              const ref = referenceDe(choixJoint, o);
+              return (
+                <button key={o.id} type="button"
+                  onClick={() => { setJoint(ref); setChoixJoint(null); setRechJoint(""); }}
+                  style={{ width: "100%", textAlign: "left", padding: "7px 8px", background: "transparent",
+                    border: "none", borderBottom: `1px solid ${C.border}`, color: C.text, fontSize: 12, cursor: "pointer" }}>
+                  {ref?.libelle || "—"}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {joint && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6,
+            background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, padding: "6px 9px" }}>
+            <span style={{ color: C.muted, flexShrink: 0 }}>
+              <Icone nom={joint.type === "produit" ? "stock" : joint.type === "credit" ? "credits" : "panier"} taille={15} />
+            </span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: C.text,
+              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{joint.libelle}</span>
+            <button type="button" onClick={() => setJoint(null)} aria-label="Retirer la pièce jointe"
+              style={{ background: "transparent", border: "none", color: C.muted, fontSize: 16, cursor: "pointer", padding: "0 4px" }}>×</button>
+          </div>
+        )}
+
+        {repondA && (
+          <div style={{
+            display: "flex", alignItems: "center", gap: 8, marginBottom: 6,
+            borderLeft: `3px solid ${C.blue}`, background: C.surface2, borderRadius: 6, padding: "5px 8px",
+          }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: C.blue, fontSize: 10, fontWeight: 600 }}>
+                Réponse à {repondA.expediteur_id === userId ? "toi" : (repondA.expediteur_nom || "?")}
+              </div>
+              <div style={{ color: C.muted, fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {apercuCitation(repondA)}
+              </div>
+            </div>
+            <button type="button" onClick={() => setRepondA(null)} aria-label="Annuler la réponse"
+              style={{ background: "transparent", border: "none", color: C.muted, fontSize: 16, cursor: "pointer", padding: "0 4px" }}>
+              ×
+            </button>
+          </div>
+        )}
         <form onSubmit={envoyer} style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <button type="button" onClick={() => fileRef.current?.click()} disabled={envoiMedia} title="Envoyer une photo"
             style={{ width: 40, height: 40, flexShrink: 0, background: C.surface2, color: C.blue, border: `1px solid ${C.border}`, borderRadius: "50%", fontSize: 16, cursor: "pointer" }}><Icone nom="photo" taille={16} /></button>
+          <button type="button" onClick={() => setChoixJoint(c => c ? null : "produit")} title="Joindre un produit, un crédit ou une vente"
+            style={{ width: 40, height: 40, flexShrink: 0, background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: "50%", fontSize: 15, cursor: "pointer" }}>📎</button>
           <button type="button" onClick={demarrerVocal} disabled={envoiMedia} title="Note vocale"
             style={{ width: 40, height: 40, flexShrink: 0, background: C.surface2, color: C.green, border: `1px solid ${C.border}`, borderRadius: "50%", fontSize: 16, cursor: "pointer" }}>🎤</button>
           <input value={texte} onChange={(e) => setTexte(e.target.value)}
@@ -204,6 +408,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut }) {
             style={{ flex: 1, minWidth: 0, padding: "11px 14px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 20, color: C.text, fontSize: 13, outline: "none" }} />
           <button type="submit" style={{ width: 44, height: 44, flexShrink: 0, background: C.green, color: C.bg, border: "none", borderRadius: "50%", fontSize: 16, fontWeight: "bold", cursor: "pointer" }}>➤</button>
         </form>
+        </>
       )}
     </div>
   );
