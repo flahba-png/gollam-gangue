@@ -144,7 +144,9 @@ export const ageEnJours = (rec) => {
 };
 
 // ==========================================
-// MODES DE PAIEMENT (Côte d'Ivoire)
+// MODES DE PAIEMENT
+// Wave, Orange Money, MTN et Moov existent dans toute l'Afrique de l'Ouest :
+// la liste sert aussi bien au Mali ou au Burkina qu'en Côte d'Ivoire.
 // ==========================================
 export const MODES_PAIEMENT = [
   { id: "especes", label: "Espèces", emoji: "💵", color: "#00A884" },

@@ -1,4 +1,4 @@
-import { fmt, today, modePaiement, envoyerWhatsApp } from "./theme";
+import { fmt, today, modePaiement, envoyerWhatsApp, PAYS } from "./theme";
 import { esc, escImage } from "./securite";
 
 // Libellé du paiement : « Espèces » ou, si mixte, « Espèces 1 000 + Wave 1 000 »
@@ -17,7 +17,9 @@ export const genererTexteRecu = (log, boutique) => {
 
   const lignes = [
     `*${(boutique?.nom || "GOLLAM").toUpperCase()}*`,
-    boutique?.ville ? `${boutique.ville} — Côte d'Ivoire` : "Côte d'Ivoire",
+    // Le pays vient du réglage de la boutique, plus de « Côte d'Ivoire » en dur :
+    // un reçu malien annonçait le mauvais pays à ses propres clients.
+    boutique?.ville ? `${boutique.ville} — ${PAYS.nom}` : PAYS.nom,
     `🧾 Reçu N° ${num}`,
     `📅 ${today()} à ${log.heure}`,
     `━━━━━━━━━━━━━━━`,
@@ -62,6 +64,9 @@ export const envoyerRecuWhatsApp = (log, boutique) => {
 };
 
 // Impression thermique (petite imprimante Bluetooth / navigateur)
+// Ni le métier ni le pays ne sont écrits en dur dans l'en-tête du reçu.
+// Avant, « Pièces Auto & Moto » s'imprimait sur le reçu de n'importe quelle
+// boutique — alimentation comprise — devant ses propres clients.
 export const imprimerFacture = (log, boutique) => {
   const info = log.details_facture || { client: "Client Comptoir", article: log.texte, total: log.montant, reste: 0, type: "Vente Directe" };
   const mode = modePaiement(log.mode_paiement);
@@ -86,7 +91,7 @@ export const imprimerFacture = (log, boutique) => {
       <button onclick="window.print()">🖨️ Imprimer</button>
     </div>
     <div class="h">${escImage(boutique?.logo) ? `<img src="${escImage(boutique.logo)}" alt="logo" style="max-width:120px;max-height:60px;object-fit:contain;margin:0 auto 6px;display:block" />` : `<div class="logo">${esc((boutique?.nom || "G").charAt(0).toUpperCase())}</div>`}<div class="t">${esc((boutique?.nom || "GOLLAM").toUpperCase())}</div>
-    <div class="i">Pièces Auto & Moto — ${esc(boutique?.ville || "Côte d'Ivoire")}</div>
+    <div class="i">${esc(boutique?.siege || boutique?.ville || "")}${(boutique?.siege || boutique?.ville) ? " — " : ""}${esc(PAYS.nom)}</div>
     <div class="i">${esc(today())} à ${esc(log.heure)}</div>
     <div class="i">Reçu N° ${esc((log.id ?? "").toString().slice(-6).toUpperCase())}</div></div>
     <div class="i"><b>CLIENT :</b> ${esc(info.client)}</div>

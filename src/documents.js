@@ -1,4 +1,4 @@
-import { fmt, today, envoyerWhatsApp, envoyerSMS } from "./theme";
+import { fmt, today, envoyerWhatsApp, envoyerSMS, PAYS } from "./theme";
 import { esc, escImage } from "./securite";
 
 // Libellés affichés. L'identifiant en base reste "facture" : le renommer
@@ -75,7 +75,7 @@ export const imprimerDocument = (doc, boutique) => {
     <div class="top">
       <div>${escImage(boutique?.logo) ? `<img src="${escImage(boutique.logo)}" alt="logo" style="max-width:140px;max-height:64px;object-fit:contain;float:left;margin-right:12px" />` : `<div class="logo">${esc((boutique?.nom || "G").charAt(0).toUpperCase())}</div>`}
         <div class="bn">${esc(boutique?.nom || "Ma Boutique")}${boutique?.statut_juridique ? ` <span style="font-size:12px;color:#666;font-weight:normal">(${esc(boutique.statut_juridique)})</span>` : ""}</div>
-        <div class="bv">${esc(boutique?.siege || boutique?.ville || "Côte d'Ivoire")}</div>
+        <div class="bv">${esc(boutique?.siege || boutique?.ville || PAYS.nom)}</div>
         ${boutique?.rccm || boutique?.ncc ? `<div class="bv">${boutique?.rccm ? `RCCM : ${esc(boutique.rccm)}` : ""}${boutique?.rccm && boutique?.ncc ? " · " : ""}${boutique?.ncc ? `NCC : ${esc(boutique.ncc)}` : ""}</div>` : ""}</div>
       <div class="doc"><div class="t">${esc(titre)}</div><div class="n">N° ${esc(doc.numero || "—")}<br>Date : ${esc(doc.date || today())}
         ${doc.type === "devis" && doc.validite ? `<br>Valable jusqu'au ${esc(doc.validite)}` : ""}</div></div>

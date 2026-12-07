@@ -77,7 +77,7 @@ export default function Auth() {
         {/* LOGO */}
         <div style={{ textAlign: "center", marginBottom: 32 }}>
           <img src={theme === "sombre" ? "/logo-gollam-dark.png" : "/logo-gollam.png"} alt="Gollam" style={{ height: 72, marginBottom: 8, objectFit: "contain" }} />
-          <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>Gestion commerciale · Côte d'Ivoire</div>
+          <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>Gestion commerciale multi-boutiques</div>
         </div>
 
         {/* FORMULAIRE */}
