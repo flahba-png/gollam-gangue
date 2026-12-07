@@ -47,6 +47,7 @@ import { Squelette, SqueletteKpi } from "./components/Etats";
 import Verrou from "./components/Verrou";
 import {
   verrouPose, verrouPossible, lireVerrou, retirerVerrou, poserVerrou,
+  listeComptes, retirerCompte, compteActif, oublierCompteActif,
   ouvrirVerrou, rafraichirVerrou, memoriserCode, oublierCode, codeMemorise,
   DELAI_REVERROUILLAGE_MS,
 } from "./verrou";
@@ -131,6 +132,19 @@ export default function App() {
   const [verrouille, setVerrouille] = useState(() => { try { return verrouPose(); } catch { return false; } });
   const [creationCode, setCreationCode] = useState(false);
   const [msgVerrou, setMsgVerrou] = useState("");
+  // Vrai quand on traverse l'écran de connexion POUR INSCRIRE quelqu'un de
+  // plus sur cet appareil : il faut alors passer outre le verrou sans rien
+  // effacer des autres personnes.
+  const [ajoutPersonne, setAjoutPersonne] = useState(false);
+  // On vient d'inscrire quelqu'un de plus sur l'appareil du comptoir : il est
+  // connecté, mais sans code il n'apparaîtra pas dans « Qui travaille ? ».
+  // On l'envoie donc choisir son code tout de suite.
+  useEffect(() => {
+    if (!ajoutPersonne || !session?.user?.email || creationCode) return;
+    const moi = session.user.email.toLowerCase();
+    const deja = listeComptes().some(c => (c.email || "").toLowerCase() === moi);
+    if (!deja) { setAjoutPersonne(false); setCreationCode(true); }
+  }, [ajoutPersonne, session, creationCode]);
   const [essaisVerrou, setEssaisVerrou] = useState(0);
   const [enLigne, setEnLigne] = useState(navigator.onLine);
   const [enAttente, setEnAttente] = useState(tailleOutbox());
@@ -380,7 +394,7 @@ export default function App() {
       // ouverture — et la boutique devrait retaper son mot de passe.
       if (event === "TOKEN_REFRESHED" && session?.refresh_token) {
         const code = codeMemorise();
-        if (code) rafraichirVerrou(code, session.refresh_token);
+        if (code) rafraichirVerrou(code, session.refresh_token, compteActif());
       }
     });
     return () => subscription.unsubscribe();
@@ -836,13 +850,18 @@ export default function App() {
   useEffect(() => { setEnAttenteFilet(tailleFilet(boutiqueActive?.id)); }, [boutiqueActive]);
 
   const deconnecter = async () => {
-    // Se déconnecter, c'est renoncer à l'appareil : le code chiffrait une
-    // session qui n'existe plus. Le laisser afficherait un écran de code qui
-    // ne peut plus rien ouvrir.
-    retirerVerrou();
+    // Se déconnecter retire SA PROPRE entrée de l'appareil, pas celle des
+    // autres : au comptoir, le départ d'un vendeur ne doit pas mettre toute
+    // l'équipe dehors.
+    const monEmail = session?.user?.email;
+    const restants = monEmail ? retirerCompte(monEmail) : (retirerVerrou(), 0);
     oublierCode();
-    setVerrouille(false);
-    await supabase.auth.signOut();
+    oublierCompteActif();
+    // S'il reste quelqu'un, on revient à la liste « Qui travaille ? ».
+    setVerrouille(restants > 0);
+    // Portée locale : révoquer globalement invaliderait les jetons chiffrés
+    // des autres appareils de la même personne pour rien.
+    await supabase.auth.signOut({ scope: "local" });
     setSession(null);
     setBoutiques([]);
     setBoutiqueActive(null);
@@ -851,21 +870,46 @@ export default function App() {
     setEstProprio(false);
   };
 
+  // Passer la main à quelqu'un d'autre, sans rien effacer. La session en cours
+  // est fermée localement ; le paquet chiffré de chacun, lui, reste en place.
+  const changerDePersonne = async () => {
+    oublierCode();
+    oublierCompteActif();
+    await supabase.auth.signOut({ scope: "local" });
+    setSession(null);
+    setBoutiques([]);
+    setBoutiqueActive(null);
+    setVueGlobale(false);
+    setAbonnement(null);
+    setEstProprio(false);
+    setCompteOuvert(false);
+    setVerrouille(true);
+  };
+
   // ---- VERROU : avant l'écran de connexion ET avant l'app ----
   // Un code posé sur cet appareil = la session n'existe qu'en mémoire. Tant
   // qu'on n'a pas ouvert le verrou, il n'y a rien à montrer.
-  if (verrouille) {
+  if (verrouille && !ajoutPersonne) {
+    const gens = listeComptes();
     return (
       <Verrou
         mode="ouvrir"
-        nom={lireVerrou()?.nom || ""}
+        comptes={gens}
+        nom={gens.length === 1 ? (gens[0].nom || "") : ""}
         message={msgVerrou}
         essais={essaisVerrou}
-        onValider={async (code) => {
-          const r = await ouvrirVerrou(code);
+        onAjouter={() => { setAjoutPersonne(true); setMsgVerrou(""); }}
+        onValider={async (code, emailChoisi) => {
+          const r = await ouvrirVerrou(code, emailChoisi);
           if (!r.ok) {
             setEssaisVerrou(r.essais || 0);
-            if (r.efface) { setVerrouille(false); setMsgVerrou(r.err); }
+            // Code effacé après trop d'essais : s'il reste du monde sur
+            // l'appareil, on retourne à la liste au lieu de tout fermer.
+            if (r.efface) {
+              const reste = listeComptes().length;
+              setVerrouille(reste > 0);
+              setMsgVerrou(r.err);
+            }
             return r;
           }
           // Le code a déchiffré le jeton : on rouvre la vraie session Supabase.
@@ -873,7 +917,7 @@ export default function App() {
           if (error || !data?.session) {
             // Jeton périmé (projet en pause, session révoquée…) : le code est
             // bon mais ne vaut plus rien. On repasse par email + mot de passe.
-            retirerVerrou();
+            if (emailChoisi) retirerCompte(emailChoisi); else retirerVerrou();
             setVerrouille(false);
             setMsgVerrou("Ta session a expiré. Reconnecte-toi une fois, ton code sera recréé.");
             return { ok: false, err: "Session expirée." };
@@ -881,7 +925,7 @@ export default function App() {
           memoriserCode(code);
           // Supabase a fourni un NOUVEAU jeton : sans ce rechiffrement, le
           // prochain déverrouillage échouerait.
-          await rafraichirVerrou(code, data.session.refresh_token);
+          await rafraichirVerrou(code, data.session.refresh_token, emailChoisi);
           setSession(data.session);
           setVerrouille(false);
           setMsgVerrou("");
@@ -889,7 +933,9 @@ export default function App() {
           return { ok: true };
         }}
         onOublie={() => {
-          retirerVerrou();
+          // « J'ai oublié mon code » ne concerne que celui qui le dit.
+          const vise = listeComptes().length === 1 ? listeComptes()[0].email : null;
+          if (vise) retirerCompte(vise); 
           setVerrouille(false);
           setMsgVerrou("");
         }}
@@ -915,7 +961,10 @@ export default function App() {
           // personne que son code marche, pendant qu'elle s'en souvient encore.
           memoriserCode(code);
           setCreationCode(false);
-          setStatut("Code créé. Il te sera demandé à chaque ouverture.");
+          setAjoutPersonne(false);
+          setStatut(listeComptes().length > 1
+            ? `Code créé. Tu apparais maintenant dans la liste de cet appareil (${listeComptes().length} personnes).`
+            : "Code créé. Il te sera demandé à chaque ouverture.");
           return { ok: true };
         }}
       />
@@ -1266,7 +1315,15 @@ export default function App() {
         <Compte email={session.user.email} onClose={() => setCompteOuvert(false)}
           codePose={verrouPose()}
           onCreerCode={verrouPossible() ? () => { setCompteOuvert(false); setCreationCode(true); } : null}
-          onRetirerCode={() => { retirerVerrou(); oublierCode(); setStatut("Code retiré. L'app s'ouvrira sans rien demander sur cet appareil."); }}
+          onRetirerCode={() => {
+            const reste = retirerCompte(session.user.email);
+            oublierCode(); oublierCompteActif();
+            setStatut(reste > 0
+              ? `Ton code est retiré de cet appareil. ${reste} autre${reste > 1 ? "s" : ""} personne${reste > 1 ? "s" : ""} y reste${reste > 1 ? "nt" : ""}.`
+              : "Code retiré. L'app s'ouvrira sans rien demander sur cet appareil.");
+          }}
+          comptesAppareil={listeComptes()}
+          onChangerPersonne={verrouPose() ? changerDePersonne : null}
           onLogout={() => { setCompteOuvert(false); deconnecter(); }} onStatut={setStatut}
           onExport={() => { setCompteOuvert(false); exporterDonnees(); }}
           onRestaurer={(f) => { setCompteOuvert(false); restaurerSauvegarde(f); }}

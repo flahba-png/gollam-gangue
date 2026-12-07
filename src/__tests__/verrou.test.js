@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   poserVerrou, ouvrirVerrou, rafraichirVerrou, lireVerrou, retirerVerrou,
   verrouPose, verrouPossible, codeValide,
+  listeComptes, retirerCompte, compteActif,
   LONGUEUR_CODE, ESSAIS_AVANT_BLOCAGE, ESSAIS_AVANT_EFFACEMENT,
 } from "../verrou";
 
@@ -135,5 +136,123 @@ describe("Verrou — retrait volontaire", () => {
     retirerVerrou();
     expect(verrouPose()).toBe(false);
     expect(localStorage.getItem("gollam_verrou")).toBe(null);
+  });
+});
+
+// ============================================================
+// PLUSIEURS PERSONNES SUR L'APPAREIL DU COMPTOIR
+// ============================================================
+// C'est la fonction que GESTA+ a et que Gollam n'avait pas : un seul appareil,
+// chacun son code. La propriété à défendre : le code d'un vendeur n'ouvre QUE
+// sa session.
+
+const JETON_PATRON = "ey-refresh-PATRON-xxx";
+const JETON_AWA = "ey-refresh-AWA-yyy";
+
+const poserPatron = () => poserVerrou({
+  code: "111111", refreshToken: JETON_PATRON, nom: "Patron", email: "patron@example.com",
+});
+const poserAwa = () => poserVerrou({
+  code: "222222", refreshToken: JETON_AWA, nom: "Awa", email: "awa@example.com",
+});
+
+describe("Verrou — appareil partagé", () => {
+  it("garde les deux personnes côte à côte", async () => {
+    await poserPatron();
+    await poserAwa();
+    const gens = listeComptes();
+    expect(gens.length).toBe(2);
+    expect(gens.map(g => g.nom).sort()).toEqual(["Awa", "Patron"]);
+  });
+
+  it("rend à chacun SA session", async () => {
+    await poserPatron();
+    await poserAwa();
+    const p = await ouvrirVerrou("111111", "patron@example.com");
+    const a = await ouvrirVerrou("222222", "awa@example.com");
+    expect(p.refreshToken).toBe(JETON_PATRON);
+    expect(a.refreshToken).toBe(JETON_AWA);
+    expect(p.nom).toBe("Patron");
+    expect(a.nom).toBe("Awa");
+  });
+
+  it("le code d'Awa n'ouvre PAS la session du patron", async () => {
+    await poserPatron();
+    await poserAwa();
+    const r = await ouvrirVerrou("222222", "patron@example.com");
+    expect(r.ok).toBe(false);
+    expect(r.refreshToken).toBe(undefined);
+  });
+
+  it("ne range jamais le jeton en clair, pour personne", async () => {
+    await poserPatron();
+    await poserAwa();
+    const brut = localStorage.getItem("gollam_verrou");
+    expect(brut).not.toContain(JETON_PATRON);
+    expect(brut).not.toContain(JETON_AWA);
+    // Les noms, eux, sont en clair : il faut afficher la liste avant tout code.
+    expect(brut).toContain("Awa");
+  });
+
+  it("les essais ratés d'Awa n'effacent pas la session du patron", async () => {
+    await poserPatron();
+    await poserAwa();
+    for (let i = 0; i < ESSAIS_AVANT_EFFACEMENT; i++) {
+      await ouvrirVerrou("000000", "awa@example.com");
+    }
+    expect(listeComptes().map(g => g.email)).toEqual(["patron@example.com"]);
+    const p = await ouvrirVerrou("111111", "patron@example.com");
+    expect(p.refreshToken).toBe(JETON_PATRON);
+  });
+
+  it("changer son code remplace la personne au lieu de la dupliquer", async () => {
+    await poserAwa();
+    await poserVerrou({ code: "333333", refreshToken: JETON_AWA, nom: "Awa", email: "awa@example.com" });
+    expect(listeComptes().length).toBe(1);
+    expect((await ouvrirVerrou("333333", "awa@example.com")).refreshToken).toBe(JETON_AWA);
+    expect((await ouvrirVerrou("222222", "awa@example.com")).ok).toBe(false);
+  });
+
+  it("retire une personne sans toucher aux autres", async () => {
+    await poserPatron();
+    await poserAwa();
+    expect(retirerCompte("awa@example.com")).toBe(1);
+    expect(listeComptes().map(g => g.nom)).toEqual(["Patron"]);
+    expect(verrouPose()).toBe(true);
+  });
+
+  it("ne refuse pas une adresse écrite avec des majuscules", async () => {
+    await poserAwa();
+    const r = await ouvrirVerrou("222222", "AWA@Example.COM");
+    expect(r.refreshToken).toBe(JETON_AWA);
+  });
+
+  it("refuse de deviner quand deux personnes sont là et qu'on ne dit pas qui", async () => {
+    await poserPatron();
+    await poserAwa();
+    const r = await ouvrirVerrou("111111");
+    expect(r.ok).toBe(false);
+  });
+
+  it("retient qui travaille, pour rechiffrer le bon paquet", async () => {
+    await poserPatron();
+    await poserAwa();
+    await ouvrirVerrou("111111", "patron@example.com");
+    expect(compteActif()).toBe("patron@example.com");
+    // La rotation du jeton ne doit toucher QUE le patron.
+    await rafraichirVerrou("111111", "ey-refresh-PATRON-NOUVEAU");
+    expect((await ouvrirVerrou("111111", "patron@example.com")).refreshToken).toBe("ey-refresh-PATRON-NOUVEAU");
+    expect((await ouvrirVerrou("222222", "awa@example.com")).refreshToken).toBe(JETON_AWA);
+  });
+
+  it("lit encore l'ancien format à une seule personne, sans reposer de code", async () => {
+    // Un appareil déjà en service avant cette fonction : format v1, un paquet
+    // à la racine. Personne ne doit avoir à retaper quoi que ce soit.
+    await poserAwa();
+    const coffre = JSON.parse(localStorage.getItem("gollam_verrou"));
+    localStorage.setItem("gollam_verrou", JSON.stringify(coffre.comptes[0])); // v1
+    expect(verrouPose()).toBe(true);
+    expect(listeComptes().map(g => g.nom)).toEqual(["Awa"]);
+    expect((await ouvrirVerrou("222222")).refreshToken).toBe(JETON_AWA);
   });
 });

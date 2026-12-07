@@ -13,7 +13,25 @@
 // clair est EFFACÉE du téléphone. Il ne reste que le paquet chiffré. Sans le
 // code, le contenu du téléphone ne sert à rien.
 
+// PLUSIEURS PERSONNES SUR UN SEUL APPAREIL
+// ------------------------------------------
+// L'appareil du comptoir est partagé. On garde donc NON PAS un paquet chiffré,
+// mais une LISTE : un paquet par personne, chacun chiffré avec son propre code.
+//
+// Conséquence, et c'est tout l'intérêt : le code d'un vendeur ne déchiffre que
+// la session de ce vendeur. Même avec l'appareil en main, il ne peut pas ouvrir
+// celle du patron — il n'y a pas de privilège à contourner, la clé n'ouvre
+// simplement pas l'autre serrure.
+//
+// Et comme chaque personne travaille dans SA session, le journal attribue
+// enfin les ventes à qui les a faites. Trois vendeurs sur un compte unique
+// rendaient le journal et la surveillance inutiles : tout était signé
+// « le patron ».
+
 const CLE = "gollam_verrou";
+
+// Email de la personne dont la session est ouverte sur cet appareil.
+let emailActif = null;
 
 // Dérivation volontairement lente : rend l'essai en masse des codes pénible.
 // 250 000 tours ≈ quelques centaines de ms sur un téléphone d'entrée de gamme —
@@ -44,17 +62,60 @@ const deriverCle = async (code, sel) =>
     ["encrypt", "decrypt"]
   );
 
-export const lireVerrou = () => {
-  try { return JSON.parse(localStorage.getItem(CLE)) || null; }
-  catch { return null; }
+const normEmail = (e) => String(e || "").trim().toLowerCase();
+
+// Lit le coffre, et migre au passage l'ancien format à un seul compte.
+// Personne ne doit reposer son code parce qu'on a changé de structure.
+const lireCoffre = () => {
+  let brut = null;
+  try { brut = JSON.parse(localStorage.getItem(CLE)); } catch { return { v: 2, comptes: [] }; }
+  if (!brut) return { v: 2, comptes: [] };
+  if (Array.isArray(brut.comptes)) return { v: 2, comptes: brut.comptes };
+  // Format v1 : un seul paquet, posé à la racine.
+  if (brut.paquet) return { v: 2, comptes: [brut] };
+  return { v: 2, comptes: [] };
 };
 
-const ecrireVerrou = (v) => localStorage.setItem(CLE, JSON.stringify(v));
+const ecrireCoffre = (coffre) => {
+  try {
+    if (!coffre.comptes.length) localStorage.removeItem(CLE);
+    else localStorage.setItem(CLE, JSON.stringify({ v: 2, comptes: coffre.comptes }));
+  } catch { /* mode privé */ }
+};
 
-export const verrouPose = () => !!lireVerrou();
+// Qui est sur cet appareil. Le nom et l'email sont en clair — il faut bien
+// afficher la liste avant que quiconque ait tapé son code. Ce ne sont pas des
+// secrets ; le secret, c'est le jeton, et lui est chiffré.
+export const listeComptes = () =>
+  lireCoffre().comptes.map(c => ({
+    nom: c.nom || "",
+    email: c.email || "",
+    poseLe: c.poseLe || 0,
+    essais: c.essais || 0,
+  }));
 
+const trouver = (comptes, email) => {
+  if (email) return comptes.find(c => normEmail(c.email) === normEmail(email)) || null;
+  // Sans précision : seulement s'il n'y a aucune ambiguïté.
+  return comptes.length === 1 ? comptes[0] : null;
+};
+
+// `email` facultatif : sans lui, renvoie le compte s'il n'y en a qu'un.
+export const lireVerrou = (email) => trouver(lireCoffre().comptes, email);
+
+export const verrouPose = () => lireCoffre().comptes.length > 0;
+
+// Enlève tout l'appareil. Utilisé par la déconnexion complète.
 export const retirerVerrou = () => {
   try { localStorage.removeItem(CLE); } catch { /* mode privé */ }
+};
+
+// Enlève une seule personne, et laisse les autres travailler.
+export const retirerCompte = (email) => {
+  const coffre = lireCoffre();
+  coffre.comptes = coffre.comptes.filter(c => normEmail(c.email) !== normEmail(email));
+  ecrireCoffre(coffre);
+  return coffre.comptes.length;
 };
 
 // Valide la forme du code avant tout calcul coûteux.
@@ -77,8 +138,7 @@ export const poserVerrou = async ({ code, refreshToken, nom, email }) => {
   const cle = await deriverCle(code, sel);
   const chiffre = await sousCrypto().encrypt({ name: "AES-GCM", iv }, cle, enc.encode(refreshToken));
 
-  ecrireVerrou({
-    v: 1,
+  const entree = {
     nom: nom || "",
     email: email || "",
     sel: versB64(sel),
@@ -86,8 +146,16 @@ export const poserVerrou = async ({ code, refreshToken, nom, email }) => {
     paquet: versB64(chiffre),
     essais: 0,
     poseLe: Date.now(),
-  });
-  return { ok: true };
+  };
+
+  const coffre = lireCoffre();
+  // Même email : on remplace. C'est ce qui se passe quand quelqu'un change son
+  // code, et à chaque rotation du jeton par Supabase.
+  const i = coffre.comptes.findIndex(c => normEmail(c.email) === normEmail(email));
+  if (i >= 0) coffre.comptes[i] = entree; else coffre.comptes.push(entree);
+  ecrireCoffre(coffre);
+  emailActif = normEmail(email);
+  return { ok: true, comptes: coffre.comptes.length };
 };
 
 // ------------------------------------------------------------
@@ -96,11 +164,21 @@ export const poserVerrou = async ({ code, refreshToken, nom, email }) => {
 // Renvoie le jeton de rafraîchissement si le code est bon.
 // Un mauvais code fait échouer le déchiffrement (AES-GCM vérifie l'intégrité) :
 // on ne compare jamais le code à une valeur stockée, il n'y a rien à comparer.
-export const ouvrirVerrou = async (code) => {
-  const v = lireVerrou();
+// `email` facultatif : sans lui, s'il n'y a qu'une personne sur l'appareil.
+// Les essais ratés sont comptés PAR PERSONNE : un vendeur qui se trompe dix
+// fois efface sa propre session, pas celle des autres.
+export const ouvrirVerrou = async (code, email) => {
+  const coffre = lireCoffre();
+  const v = trouver(coffre.comptes, email);
   if (!v) return { ok: false, err: "Aucun code enregistré sur cet appareil." };
-  if (v.essais >= ESSAIS_AVANT_EFFACEMENT) {
-    retirerVerrou();
+  const maj = (entree) => {
+    const i = coffre.comptes.indexOf(v);
+    if (entree === null) coffre.comptes.splice(i, 1); else coffre.comptes[i] = entree;
+    ecrireCoffre(coffre);
+  };
+
+  if ((v.essais || 0) >= ESSAIS_AVANT_EFFACEMENT) {
+    maj(null);
     return { ok: false, efface: true, err: "Trop d'essais. Reconnecte-toi avec ton email et ton mot de passe." };
   }
   if (!codeValide(code)) return { ok: false, err: `Le code doit faire ${LONGUEUR_CODE} chiffres.` };
@@ -110,17 +188,18 @@ export const ouvrirVerrou = async (code) => {
     const clair = await sousCrypto().decrypt(
       { name: "AES-GCM", iv: deB64(v.iv) }, cle, deB64(v.paquet)
     );
-    ecrireVerrou({ ...v, essais: 0 }); // code bon : on remet le compteur à zéro
-    return { ok: true, refreshToken: dec.decode(clair) };
+    maj({ ...v, essais: 0 }); // code bon : on remet le compteur à zéro
+    emailActif = normEmail(v.email);
+    return { ok: true, refreshToken: dec.decode(clair), nom: v.nom, email: v.email };
   } catch {
     const essais = (v.essais || 0) + 1;
     if (essais >= ESSAIS_AVANT_EFFACEMENT) {
-      // Le téléphone est probablement entre de mauvaises mains : on efface le
-      // paquet chiffré. Le propriétaire, lui, se reconnecte normalement.
-      retirerVerrou();
-      return { ok: false, efface: true, essais, err: "Trop d'essais. Le code a été effacé de cet appareil." };
+      // L'appareil est probablement entre de mauvaises mains : on efface le
+      // paquet de cette personne. Elle, se reconnecte normalement.
+      maj(null);
+      return { ok: false, efface: true, essais, err: "Trop d'essais. Ton code a été effacé de cet appareil." };
     }
-    ecrireVerrou({ ...v, essais });
+    maj({ ...v, essais });
     const reste = ESSAIS_AVANT_EFFACEMENT - essais;
     return {
       ok: false,
@@ -134,8 +213,8 @@ export const ouvrirVerrou = async (code) => {
 // Après chaque ouverture, Supabase fournit un NOUVEAU jeton de rafraîchissement
 // (l'ancien ne vaut plus rien). Sans ce rechiffrement, le deuxième
 // déverrouillage échouerait.
-export const rafraichirVerrou = async (code, nouveauRefreshToken) => {
-  const v = lireVerrou();
+export const rafraichirVerrou = async (code, nouveauRefreshToken, email) => {
+  const v = lireVerrou(email || emailActif || undefined);
   if (!v || !nouveauRefreshToken) return { ok: false };
   return poserVerrou({ code, refreshToken: nouveauRefreshToken, nom: v.nom, email: v.email });
 };
@@ -163,6 +242,11 @@ export const stockageMemoire = {
 // Le code reste en mémoire le temps de la session ouverte, et seulement là :
 // il sert à rechiffrer le jeton chaque fois que Supabase le fait tourner.
 let codeEnMemoire = null;
+// Qui travaille en ce moment. Sert à rechiffrer le bon paquet quand Supabase
+// fait tourner le jeton : sur un appareil partagé, se tromper de personne
+// écraserait la session de quelqu'un d'autre.
+export const compteActif = () => emailActif;
+export const oublierCompteActif = () => { emailActif = null; };
 export const memoriserCode = (code) => { codeEnMemoire = code; };
 export const oublierCode = () => { codeEnMemoire = null; };
 export const codeMemorise = () => codeEnMemoire;

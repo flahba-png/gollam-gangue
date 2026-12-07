@@ -15,12 +15,19 @@ const CHIFFRES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", null, "0", "effac
 export default function Verrou({
   mode = "ouvrir",        // "ouvrir" | "creer"
   nom = "",
-  onValider,              // (code) => Promise<{ ok, err }>
+  comptes = [],           // les gens inscrits sur cet appareil : [{nom, email}]
+  onValider,              // (code, email) => Promise<{ ok, err }>
   onOublie,               // mode "ouvrir" : repasser par email + mot de passe
+  onAjouter,              // mode "ouvrir" : inscrire quelqu'un de plus ici
   onAnnuler,              // mode "creer" : renoncer au code
   message = "",
   essais = 0,
 }) {
+  // Sur l'appareil du comptoir, plusieurs personnes ont chacune leur code.
+  // On demande donc QUI avant de demander le code — sinon on ne saurait pas
+  // quel paquet chiffré essayer d'ouvrir.
+  // Une seule personne : on garde l'ancien parcours, direct au clavier.
+  const [choisi, setChoisi] = useState(() => (comptes.length === 1 ? comptes[0] : null));
   const [code, setCode] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [etape, setEtape] = useState("saisie");   // saisie | confirmer
@@ -51,7 +58,7 @@ export default function Verrou({
     (async () => {
       setOccupe(true);
       setErreur("");
-      const r = await onValider(code);
+      const r = await onValider(code, choisi?.email);
       setOccupe(false);
       if (!r || r.ok === false) {
         setErreur((r && r.err) || "Code incorrect.");
@@ -80,13 +87,78 @@ export default function Verrou({
 
   const titre = mode === "creer"
     ? (etape === "confirmer" ? "Retape ton code" : "Choisis un code")
-    : (nom ? `Bonjour ${nom}` : "Code de déverrouillage");
+    : ((choisi?.nom || nom) ? `Bonjour ${choisi?.nom || nom}` : "Code de déverrouillage");
 
   const sousTitre = mode === "creer"
     ? (etape === "confirmer"
         ? "Une seconde fois, pour être sûr de ne pas l'oublier."
         : `${LONGUEUR_CODE} chiffres. Il remplacera ton mot de passe à chaque ouverture.`)
     : `Tape tes ${LONGUEUR_CODE} chiffres pour ouvrir Gollam.`;
+
+  // ---------- QUI TRAVAILLE ? ----------
+  if (mode === "ouvrir" && comptes.length > 1 && !choisi) {
+    return (
+      <div style={{
+        position: "fixed", inset: 0, zIndex: 900, background: C.bg,
+        display: "flex", flexDirection: "column", alignItems: "center",
+        padding: `calc(${ESP.xl}px + env(safe-area-inset-top)) ${ESP.lg}px ${ESP.lg}px`,
+        overflowY: "auto",
+      }}>
+        <div style={{ width: "100%", maxWidth: 340 }}>
+          <div style={{
+            width: 56, height: 56, borderRadius: R.pastille, background: DEGRADE,
+            display: "flex", alignItems: "center", justifyContent: "center", color: "#FFFFFF",
+            marginBottom: ESP.lg, marginLeft: "auto", marginRight: "auto",
+          }}>
+            <Icone nom="equipe" taille={26} />
+          </div>
+          <h1 style={{ fontSize: TAILLES.gros, fontWeight: 700, color: C.text, textAlign: "center" }}>Qui travaille ?</h1>
+          <p style={{ fontSize: TAILLES.petit, color: C.muted, textAlign: "center", marginTop: ESP.xs, lineHeight: 1.45 }}>
+            Touche ton nom, puis tape tes {LONGUEUR_CODE} chiffres.
+          </p>
+          {message && (
+            <p style={{ fontSize: TAILLES.petit, color: C.yellow, textAlign: "center", marginTop: ESP.sm, lineHeight: 1.45 }}>{message}</p>
+          )}
+
+          <div style={{ display: "flex", flexDirection: "column", gap: ESP.sm, marginTop: ESP.xl }}>
+            {comptes.map((c) => (
+              <button key={c.email} onClick={() => { setChoisi(c); setCode(""); setErreur(""); }}
+                style={{
+                  display: "flex", alignItems: "center", gap: ESP.md, width: "100%",
+                  padding: `${ESP.md}px`, background: C.surface, color: C.text,
+                  border: `1px solid ${C.border}`, borderRadius: R.carte,
+                  fontSize: TAILLES.texte, cursor: "pointer", textAlign: "left",
+                }}>
+                <span style={{
+                  width: 40, height: 40, borderRadius: R.pastille, flexShrink: 0,
+                  background: C.green + "22", color: C.green,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  fontSize: 16, fontWeight: 700,
+                }}>{(c.nom || c.email || "?").charAt(0).toUpperCase()}</span>
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <span style={{ display: "block", fontWeight: 600 }}>{c.nom || c.email}</span>
+                  <span style={{ display: "block", fontSize: TAILLES.petit, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.email}</span>
+                </span>
+                <span style={{ color: C.muted }}>›</span>
+              </button>
+            ))}
+          </div>
+
+          {onAjouter && (
+            <button onClick={onAjouter}
+              style={{
+                width: "100%", marginTop: ESP.lg, padding: `${ESP.md}px`,
+                background: "transparent", color: C.muted,
+                border: `1px dashed ${C.border}`, borderRadius: R.carte,
+                fontSize: TAILLES.petit, cursor: "pointer",
+              }}>
+              + Ajouter quelqu'un sur cet appareil
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{

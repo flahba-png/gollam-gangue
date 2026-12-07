@@ -38,7 +38,8 @@ const Libelle = ({ children }) => (
 export default function Compte({ email, onClose, onLogout, onStatut, onExport, onRestaurer, theme = "sombre", onTheme, langue = "fr", onLangue,
   devise = "XOF", onDevise,
   pays = "CI", onPays,
-  boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee , onCreerCode, onRetirerCode, codePose = false}) {
+  boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee , onCreerCode, onRetirerCode, codePose = false,
+  comptesAppareil = [], onChangerPersonne}) {
   const [notifs, setNotifs] = useState(autorisationNotifs());
   const [logoEnCours, setLogoEnCours] = useState(false);
   // Ordinateur : deux colonnes, comme le reste de l'app (même seuil que App.jsx)
@@ -244,19 +245,47 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
         </Bloc>
 
         {/* CODE DE DÉVERROUILLAGE — propre à cet appareil, pas au compte.
-            C'est ce qui protège si quelqu'un prend le téléphone. */}
+            C'est ce qui protège si quelqu'un prend le téléphone.
+            Sur un appareil de comptoir, plusieurs personnes ont chacune le
+            leur : la session de chacune est chiffrée avec son propre code. */}
         {onCreerCode && (
           <Bloc icone="verrou" titre="Code de déverrouillage"
-            apercu={codePose ? "Actif sur cet appareil" : "Aucun code — l'app s'ouvre sans rien demander"}>
+            apercu={codePose
+              ? (comptesAppareil.length > 1 ? `${comptesAppareil.length} personnes sur cet appareil` : "Actif sur cet appareil")
+              : "Aucun code — l'app s'ouvre sans rien demander"}>
             <div style={{ fontSize: TAILLES.petit, color: C.muted, lineHeight: 1.5, marginBottom: ESP.md }}>
               {codePose
                 ? "Ton code est demandé à chaque ouverture. Tant qu'il n'est pas tapé, les données de la boutique restent illisibles sur ce téléphone."
                 : "Six chiffres pour rouvrir l'app, au lieu de ton email et ton mot de passe. Sans code, quiconque prend ce téléphone entre directement dans la boutique."}
             </div>
+            {/* Qui d'autre travaille sur cet appareil. Le patron doit pouvoir
+                le vérifier d'un coup d'œil : un nom de trop, c'est un accès
+                de trop. */}
+            {comptesAppareil.length > 1 && (
+              <div style={{ background: C.surface2, borderRadius: R.petit, padding: ESP.md, marginBottom: ESP.md }}>
+                <div style={{ fontSize: TAILLES.petit, color: C.muted, marginBottom: ESP.sm }}>SUR CET APPAREIL</div>
+                {comptesAppareil.map(c => (
+                  <div key={c.email} style={{ display: "flex", alignItems: "center", gap: ESP.sm, fontSize: 13, color: C.text, padding: "3px 0" }}>
+                    <span style={{ width: 22, height: 22, borderRadius: R.pastille, background: C.green + "22", color: C.green, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
+                      {(c.nom || c.email || "?").charAt(0).toUpperCase()}
+                    </span>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.nom || c.email}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {onChangerPersonne && (
+              <button onClick={onChangerPersonne}
+                style={{ width: "100%", padding: 12, background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: ESP.sm }}>
+                <Icone nom="equipe" taille={16} />Passer la main à quelqu'un d'autre
+              </button>
+            )}
+
             {codePose ? (
               <button onClick={onRetirerCode}
                 style={{ width: "100%", padding: 12, background: C.red + "18", color: C.red, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-                <Icone nom="danger" taille={16} />Retirer le code de cet appareil
+                <Icone nom="danger" taille={16} />Retirer mon code de cet appareil
               </button>
             ) : (
               <button onClick={onCreerCode}
