@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 // Données entièrement inventées : aucun vrai client n'apparaît ici.
 const J = (n) => new Date(Date.now() + n * 86400000).toISOString();
@@ -42,10 +43,16 @@ describe("Admin — savoir qui se sert vraiment de Gollam", () => {
     render(<Admin onStatut={() => {}} />);
 
     await waitFor(() => expect(screen.getByText("Boutique Morte")).toBeTruthy());
+    // Visible dès l'annuaire, sans avoir à entrer dans la fiche.
     expect(screen.getByText("Jamais utilisé")).toBeTruthy();
     // Et celle qui travaille porte son activité, pas un badge d'alerte.
     expect(screen.getByText("Actif aujourd'hui")).toBeTruthy();
-    expect(screen.getByText(/14 opérations/)).toBeTruthy();
+
+    // En entrant dans la fiche, le détail chiffré est là.
+    await userEvent.click(screen.getByText("Boutique Vivante"));
+    await waitFor(() => expect(screen.getByText("UTILISATION")).toBeTruthy());
+    expect(screen.getByText("14")).toBeTruthy();   // opérations en tout
+    expect(screen.getByText("9")).toBeTruthy();    // cette semaine
   });
 
   it("n'invente AUCUN badge tant que la migration 49 n'est pas passée", async () => {
@@ -71,6 +78,11 @@ describe("Admin — savoir qui se sert vraiment de Gollam", () => {
     render(<Admin onStatut={() => {}} />);
 
     await waitFor(() => expect(screen.getByText("Boutique Morte")).toBeTruthy());
-    expect(screen.getAllByText("Gérer").length).toBe(2);
+    // On peut toujours entrer dans la fiche et la gérer.
+    await userEvent.click(screen.getByText("Boutique Morte"));
+    await waitFor(() => expect(screen.getByText("← Tous les clients")).toBeTruthy());
+    expect(screen.getByText("−1 mois")).toBeTruthy();
+    // L'écran dit qu'il ne sait pas, au lieu d'inventer un chiffre.
+    expect(screen.getByText(/migration 49/)).toBeTruthy();
   });
 });

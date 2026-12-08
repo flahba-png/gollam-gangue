@@ -40,11 +40,13 @@ const rendre = () => {
   return { onStatut };
 };
 
-// Les actions d'une fiche sont repliées derrière « Gérer » : on les ouvre
-// d'abord, exactement comme le fait l'utilisateur.
+// L'écran est un répertoire : la liste ne montre qu'une ligne par client, et
+// on entre dans sa fiche pour agir. On fait donc comme l'utilisateur — on
+// clique sur son nom.
 const ouvrirFiche = async () => {
   await waitFor(() => expect(screen.getByText("Boutique Essai")).toBeTruthy());
-  await userEvent.click(screen.getByText("Gérer"));
+  await userEvent.click(screen.getByText("Boutique Essai"));
+  await waitFor(() => expect(screen.getByText("← Tous les clients")).toBeTruthy());
 };
 
 describe("Admin — corriger un abonnement donné par erreur", () => {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { C, fmt, appeler, envoyerWhatsApp , styleCarte} from "../theme";
+import { C, fmt, appeler, envoyerWhatsApp, styleCarte, R } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
@@ -246,6 +246,188 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
     ? abos.filter(a => joursInactif(a) === Infinity).length
     : null;
 
+
+  // ===================================================================
+  // DEUX ÉCRANS, comme un répertoire de contacts.
+  // La liste ne montre qu'une ligne par client ; on entre dans la fiche
+  // pour voir son abonnement et agir dessus. Onze boutons par ligne,
+  // c'était illisible dès cinq clients — et on en vise trente.
+  // ===================================================================
+  const fiche = abos.find(a => a.proprietaire_id === ouvert);
+
+  // Initiales pour la pastille de la liste, comme dans un répertoire.
+  const initiales = (a) => (a.nom || a.email || "?")
+    .split(/[\s@._-]+/).filter(Boolean).slice(0, 2)
+    .map(m => m[0].toUpperCase()).join("");
+
+  // ---------- ÉCRAN 2 : la fiche d'un client ----------
+  if (fiche) {
+    const a = fiche;
+    const s2 = statut(a);
+    const j = joursRestants(a);
+    const act = badgeActivite(a);
+    const x = activite[a.proprietaire_id];
+    const ligne = { display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 };
+    const cle = { color: C.muted, flexShrink: 0 };
+    const val = { color: C.text, textAlign: "right", flex: 1, minWidth: 0, overflowWrap: "break-word" };
+
+    return (
+      <div style={{ padding: "0 12px 12px" }}>
+        <button onClick={() => setOuvert(null)} data-puce
+          style={{ background: "transparent", color: C.muted, border: "none", padding: "6px 0",
+            fontSize: 13, cursor: "pointer", marginBottom: 6 }}>
+          ← Tous les clients
+        </button>
+
+        {/* En-tête de la fiche */}
+        <div style={{ ...styleCarte(), padding: 16, marginBottom: 10, display: "flex", gap: 12, alignItems: "center" }}>
+          <div style={{ width: 48, height: 48, borderRadius: 999, flexShrink: 0, background: s2.c + "22",
+            color: s2.c, display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 16, fontWeight: 700 }}>{initiales(a)}</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ color: C.text, fontSize: 16, fontWeight: 700, overflowWrap: "break-word" }}>{a.nom || "—"}</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 5 }}>
+              <span style={{ background: s2.c + "22", color: s2.c, border: `1px solid ${s2.c}55`,
+                borderRadius: 999, padding: "2px 9px", fontSize: 10, fontWeight: 700 }}>{s2.t}</span>
+              {act && (
+                <span style={{ background: act.c + "1E", color: act.c, border: `1px solid ${act.c}44`,
+                  borderRadius: 999, padding: "2px 9px", fontSize: 10, fontWeight: 600 }}>{act.t}</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Appeler / relancer, en grand : c'est ce qu'on vient faire ici. */}
+        {a.telephone && (
+          <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+            <button onClick={() => appeler(a.telephone)}
+              style={{ flex: 1, padding: "11px 0", background: C.green + "18", color: C.green,
+                border: `1px solid ${C.green}44`, borderRadius: R.bouton, fontSize: 13, fontWeight: 700,
+                cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }}>
+              <Icone nom="appeler" taille={16} /> Appeler
+            </button>
+            <button onClick={() => relancer(a)}
+              style={{ flex: 1, padding: "11px 0", background: "#25D36618", color: "#25D366",
+                border: "1px solid #25D36644", borderRadius: R.bouton, fontSize: 13, fontWeight: 700,
+                cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }}>
+              <Icone nom="whatsapp" taille={16} /> Relancer
+            </button>
+          </div>
+        )}
+
+        {/* Toutes les données du client, lisibles d'un coup d'oeil. */}
+        <div style={{ ...styleCarte(), padding: 16, marginBottom: 10 }}>
+          <div style={{ color: C.muted, fontWeight: 700, fontSize: 11, marginBottom: 4 }}>COORDONNÉES</div>
+          <div style={ligne}><span style={cle}>Email</span><span style={val}>{a.email || "—"}</span></div>
+          <div style={ligne}><span style={cle}>Téléphone</span><span style={val}>{a.telephone || "—"}</span></div>
+          <div style={{ ...ligne, borderBottom: "none" }}><span style={cle}>Inscrit le</span>
+            <span style={val}>{a.created_at ? dateFr(a.created_at) : "—"}</span></div>
+        </div>
+
+        <div style={{ ...styleCarte(), padding: 16, marginBottom: 10 }}>
+          <div style={{ color: C.muted, fontWeight: 700, fontSize: 11, marginBottom: 4 }}>ABONNEMENT</div>
+          <div style={ligne}><span style={cle}>Formule</span>
+            <span style={val}>{a.plan === "essai" ? `Essai gratuit` : a.plan === "entreprise" ? "Entreprise"
+              : a.plan === "pro" ? "Pro" : a.plan === "gratuit" ? "Gratuit" : a.plan || "—"}</span></div>
+          <div style={ligne}><span style={cle}>Montant</span><span style={val}>{fmt(parseInt(a.montant) || 0)} / mois</span></div>
+          <div style={ligne}><span style={cle}>Boutiques facturées</span><span style={val}>{a.boutiques_facturees || 1}</span></div>
+          <div style={ligne}><span style={cle}>Échéance</span><span style={val}>{dateFr(a.date_fin)}</span></div>
+          <div style={{ ...ligne, borderBottom: "none" }}><span style={cle}>Reste</span>
+            <span style={{ ...val, color: couleurJours(a), fontWeight: 700 }}>
+              {estActif(a) ? `${j} jour${j > 1 ? "s" : ""}` : `expiré depuis ${-j} j`}</span></div>
+        </div>
+
+        {/* L'activité réelle : la question qui décide s'il faut aller le voir. */}
+        <div style={{ ...styleCarte(), padding: 16, marginBottom: 10 }}>
+          <div style={{ color: C.muted, fontWeight: 700, fontSize: 11, marginBottom: 4 }}>UTILISATION</div>
+          {!activiteOk ? (
+            <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic", paddingTop: 6 }}>
+              Inconnue — la migration 49 n'a pas encore été lancée.
+            </div>
+          ) : (
+            <>
+              <div style={ligne}><span style={cle}>Dernière opération</span>
+                <span style={{ ...val, color: act ? act.c : C.text, fontWeight: 700 }}>
+                  {x?.derniere_op ? dateFr(x.derniere_op) : "jamais"}</span></div>
+              <div style={ligne}><span style={cle}>Opérations en tout</span><span style={val}>{x?.ops_total || 0}</span></div>
+              <div style={{ ...ligne, borderBottom: "none" }}><span style={cle}>Cette semaine</span>
+                <span style={val}>{x?.ops_7j || 0}</span></div>
+            </>
+          )}
+        </div>
+
+        {/* ----- Les actions ----- */}
+        <div style={{ ...styleCarte(), padding: 16 }}>
+          <div style={{ color: C.muted, fontWeight: 700, fontSize: 11, marginBottom: 10 }}>MODIFIER L'ABONNEMENT</div>
+
+          {/* Le plan AVANT la durée : sans ce choix, "+1 mois" mettait tout
+              le monde en Pro, et un client qui venait de payer 25 000 F se
+              retrouvait facturé 5 000 sans que personne ne le voie. */}
+          <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+            {[["pro", "Pro", prixPro(a)],
+              ["entreprise", "Entreprise", PLAFOND_MENSUEL]].map(([k, nom, prix]) => {
+              const sel = planPour(a) === k;
+              return (
+                <button key={k} onClick={() => setPlanChoisi(pp => ({ ...pp, [a.proprietaire_id]: k }))}
+                  style={{ flex: 1, padding: "9px 0", borderRadius: 6, fontSize: 12, cursor: "pointer",
+                    fontWeight: sel ? "bold" : "normal",
+                    background: sel ? C.text + "12" : "transparent",
+                    color: sel ? C.text : C.muted,
+                    border: `1px solid ${sel ? C.text + "55" : C.border}` }}>
+                  {nom} · {fmt(prix)}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ display: "flex", gap: 6 }}>
+            <button onClick={() => prolonger(a, -1)} title="Retirer un mois (corriger une erreur)"
+              style={{ flex: 1, padding: "9px 0", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+              −1 mois
+            </button>
+            {[1, 3, 6, 12].map(m => (
+              <button key={m} onClick={() => prolonger(a, m)}
+                style={{ flex: 1, padding: "9px 0", background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+                +{m} mois
+              </button>
+            ))}
+          </div>
+
+          {/* Échéance à la main : pour corriger sans compter en mois. */}
+          <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center" }}>
+            <input type="date" aria-label="Échéance"
+              value={dateChoisie[a.proprietaire_id] ?? (a.date_fin ? String(a.date_fin).slice(0, 10) : "")}
+              onChange={e => setDateChoisie(d => ({ ...d, [a.proprietaire_id]: e.target.value }))}
+              style={{ flex: 1, padding: "8px", background: C.bg, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12 }} />
+            <button onClick={() => fixerEcheance(a)}
+              style={{ padding: "9px 14px", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+              Fixer
+            </button>
+          </div>
+
+          {/* Retirer est le geste courant et reste neutre ; supprimer est
+              rare, destructeur, et ne porte le rouge qu'au survol. */}
+          <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+            <button onClick={() => donnerEssai(a)}
+              title={`Essai gratuit de ${DUREE_ESSAI_JOURS} jours, toutes fonctions`}
+              style={{ flex: 1, padding: "9px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+              Essai {DUREE_ESSAI_JOURS} j
+            </button>
+            <button onClick={() => retirer(a)} data-puce
+              style={{ flex: 1, padding: "9px 0", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, cursor: "pointer" }}>
+              Retirer l'abonnement
+            </button>
+            <button onClick={() => supprimer(a)} data-puce title="Supprimer la fiche"
+              style={{ padding: "9px 11px", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center" }}>
+              <Icone nom="supprimer" taille={15} />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------- ÉCRAN 1 : l'annuaire ----------
   return (
     <div style={{ padding: "0 12px 12px" }}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
@@ -265,138 +447,50 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
         style={{ width: "100%", padding: "10px 14px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13, boxSizing: "border-box", marginBottom: 8 }} />
 
       {/* FILTRES RAPIDES */}
-      <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
+      <div style={{ display: "flex", gap: 5, marginBottom: 12 }}>
         {FILTRES.map(f => (
           <button key={f.id} onClick={() => setFiltre(f.id)}
-            style={{ flex: 1, padding: "7px 0", borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer",
+            style={{ flex: 1, padding: "7px 0", borderRadius: 8, fontSize: 11, fontWeight: "bold", cursor: "pointer",
               border: `1px solid ${filtre === f.id ? C.green : C.border}`, background: filtre === f.id ? C.green + "22" : "transparent", color: filtre === f.id ? C.green : C.muted }}>
             {f.l}
           </button>
         ))}
       </div>
 
-      <div style={{ ...styleCarte(), padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("abonnements").toUpperCase()} ({filtres.length})</div>
-        {filtres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun client.</div>}
+      <div style={{ ...styleCarte(), padding: "6px 14px 10px" }}>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, margin: "8px 0 4px" }}>
+          <Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+          {t("abonnements").toUpperCase()} ({filtres.length})
+        </div>
+        {filtres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic", padding: "8px 0" }}>Aucun client.</div>}
+
         {filtres.map(a => {
-          const s = statut(a);
+          const s2 = statut(a);
           const j = joursRestants(a);
           const act = badgeActivite(a);
-          const ops = activite[a.proprietaire_id]?.ops_total || 0;
-          const ops7 = activite[a.proprietaire_id]?.ops_7j || 0;
-          const deplie = ouvert === a.proprietaire_id;
           return (
-            <div key={a.proprietaire_id} style={{ padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{a.nom || "—"}</div>
-                  <div style={{ color: C.muted, fontSize: 10 }}>{a.email}</div>
-                  <div style={{ fontSize: 10, marginTop: 2 }}>
-                    {a.created_at && <span style={{ color: C.muted }}>Inscrit le {dateFr(a.created_at)} · </span>}
-                    <span style={{ color: C.muted }}>Échéance : {dateFr(a.date_fin)} · </span>
-                    <span style={{ color: couleurJours(a), fontWeight: "bold" }}>
-                      {estActif(a) ? `${j} jour${j > 1 ? "s" : ""} restant${j > 1 ? "s" : ""}` : `expiré depuis ${-j} j`}
-                    </span>
-                  </div>
-                  {/* Le badge d'activité : est-ce que l'app vit chez lui ? */}
-                  {act && (
-                    <div style={{ marginTop: 5 }}>
-                      <span style={{ background: act.c + "1E", color: act.c, border: `1px solid ${act.c}44`,
-                        borderRadius: 999, padding: "2px 9px", fontSize: 10, fontWeight: 600 }}>
-                        {act.t}
-                      </span>
-                      {ops > 0 && (
-                        <span style={{ color: C.muted, fontSize: 10, marginLeft: 7 }}>
-                          {ops} opération{ops > 1 ? "s" : ""} · {ops7} cette semaine
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  {a.telephone && (
-                    <>
-                      <button onClick={() => appeler(a.telephone)} title="Appeler" style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "4px 7px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="appeler" taille={16} /></button>
-                      <button onClick={() => relancer(a)} title="Relancer WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 7px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
-                    </>
-                  )}
-                  <span style={{ background: s.c + "22", color: s.c, border: `1px solid ${s.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>{s.t}</span>
-                  {/* Onze boutons par client rendaient la liste illisible dès
-                      cinq clients. On les range derrière « Gérer ». */}
-                  <button onClick={() => setOuvert(o => (o === a.proprietaire_id ? null : a.proprietaire_id))}
-                    aria-expanded={deplie} data-puce
-                    style={{ background: deplie ? C.surface2 : "transparent", color: C.text,
-                      border: `1px solid ${C.border}`, borderRadius: 6, padding: "4px 10px",
-                      fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
-                    {deplie ? "Fermer" : "Gérer"}
-                  </button>
-                </div>
-              </div>
-              {deplie && (<>
-              {/* Le plan AVANT la durée : sans ce choix, "+1 mois" mettait tout
-                  le monde en Pro, et un client qui venait de payer 25 000 F se
-                  retrouvait facturé 5 000 sans que personne ne le voie. */}
-              <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-                {[["pro", "Pro", prixPro(a)],
-                  ["entreprise", "Entreprise", PLAFOND_MENSUEL]].map(([cle, nom, prix]) => {
-                  const actif = planPour(a) === cle;
-                  return (
-                    <button key={cle}
-                      onClick={() => setPlanChoisi(p => ({ ...p, [a.proprietaire_id]: cle }))}
-                      style={{
-                        flex: 1, padding: "7px 0", borderRadius: 6, fontSize: 12, cursor: "pointer",
-                        fontWeight: actif ? "bold" : "normal",
-                        background: actif ? C.text + "12" : "transparent",
-                        color: actif ? C.text : C.muted,
-                        border: `1px solid ${actif ? C.text + "55" : C.border}`,
-                      }}>
-                      {nom} · {fmt(prix)}
-                    </button>
-                  );
-                })}
-              </div>
-              <div style={{ display: "flex", gap: 6 }}>
-                <button onClick={() => prolonger(a, -1)} title="Retirer un mois (corriger une erreur)"
-                  style={{ flex: 1, padding: "7px 0", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                  −1 mois
-                </button>
-                {[1, 3, 6, 12].map(m => (
-                  <button key={m} onClick={() => prolonger(a, m)}
-                    style={{ flex: 1, padding: "7px 0", background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                    +{m} mois
-                  </button>
-                ))}
-              </div>
-              {/* Échéance à la main : pour corriger sans compter en mois. */}
-              <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center" }}>
-                <input type="date" aria-label="Échéance"
-                  value={dateChoisie[a.proprietaire_id] ?? (a.date_fin ? String(a.date_fin).slice(0, 10) : "")}
-                  onChange={e => setDateChoisie(d => ({ ...d, [a.proprietaire_id]: e.target.value }))}
-                  style={{ flex: 1, padding: "6px 8px", background: C.bg, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12 }} />
-                <button onClick={() => fixerEcheance(a)}
-                  style={{ padding: "7px 12px", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                  Fixer
-                </button>
-              </div>
-              {/* Retirer est le geste courant et reste neutre ; supprimer est
-                  rare, destructeur, et ne porte le rouge qu'au survol. */}
-              <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                <button onClick={() => donnerEssai(a)}
-                  title={`Essai gratuit de ${DUREE_ESSAI_JOURS} jours, toutes fonctions`}
-                  style={{ flex: 1, padding: "7px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                  Essai {DUREE_ESSAI_JOURS} j
-                </button>
-                <button onClick={() => retirer(a)} data-puce
-                  style={{ flex: 1, padding: "7px 0", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, cursor: "pointer" }}>
-                  Retirer l'abonnement
-                </button>
-                <button onClick={() => supprimer(a)} data-puce title="Supprimer la fiche"
-                  style={{ padding: "7px 10px", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center" }}>
-                  <Icone nom="supprimer" taille={15} />
-                </button>
-              </div>
-              </>)}
-            </div>
+            <button key={a.proprietaire_id} onClick={() => setOuvert(a.proprietaire_id)}
+              style={{ width: "100%", display: "flex", alignItems: "center", gap: 11, textAlign: "left",
+                padding: "11px 0", background: "transparent", border: "none",
+                borderBottom: `1px solid ${C.border}`, cursor: "pointer" }}>
+              <span style={{ width: 38, height: 38, borderRadius: 999, flexShrink: 0, background: s2.c + "20",
+                color: s2.c, display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 13, fontWeight: 700 }}>{initiales(a)}</span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: "block", color: C.text, fontSize: 13, fontWeight: 600,
+                  whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.nom || a.email || "—"}</span>
+                <span style={{ display: "block", fontSize: 10, marginTop: 2,
+                  whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <span style={{ color: couleurJours(a), fontWeight: 600 }}>
+                    {estActif(a) ? `${j} j restants` : `expiré depuis ${-j} j`}
+                  </span>
+                  {act && <><span style={{ color: C.muted }}> · </span><span style={{ color: act.c }}>{act.t}</span></>}
+                </span>
+              </span>
+              <span style={{ color: C.muted, flexShrink: 0, display: "flex", alignItems: "center" }}>
+                <Icone nom="fleche" taille={17} />
+              </span>
+            </button>
           );
         })}
       </div>
