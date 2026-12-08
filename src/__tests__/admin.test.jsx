@@ -14,6 +14,10 @@ const FAUX = [
 const ecritures = [];
 vi.mock("../supabase", () => ({
   supabase: {
+    // L'écran demande l'activité (migration 49). Ici on répond "pas
+    // disponible" : les tests portent sur les abonnements, et l'écran doit
+    // rester entièrement utilisable quand la fonction n'existe pas encore.
+    rpc: async () => ({ data: null, error: { message: "fonction absente" } }),
     from: () => {
       const b = {};
       b.select = () => b;
@@ -36,16 +40,23 @@ const rendre = () => {
   return { onStatut };
 };
 
+// Les actions d'une fiche sont repliées derrière « Gérer » : on les ouvre
+// d'abord, exactement comme le fait l'utilisateur.
+const ouvrirFiche = async () => {
+  await waitFor(() => expect(screen.getByText("Boutique Essai")).toBeTruthy());
+  await userEvent.click(screen.getByText("Gérer"));
+};
+
 describe("Admin — corriger un abonnement donné par erreur", () => {
   it("affiche le bouton qui retire un mois", async () => {
     rendre();
-    await waitFor(() => expect(screen.getByText("Boutique Essai")).toBeTruthy());
+    await ouvrirFiche();
     expect(screen.getByText("−1 mois")).toBeTruthy();
   });
 
   it("recule bien l'échéance d'un mois au lieu de l'avancer", async () => {
     const { onStatut } = rendre();
-    await waitFor(() => expect(screen.getByText("Boutique Essai")).toBeTruthy());
+    await ouvrirFiche();
     await userEvent.click(screen.getByText("−1 mois"));
     await waitFor(() => expect(ecritures.length).toBeGreaterThan(0));
     const ecrit = ecritures.find(e => e.date_fin);
@@ -56,7 +67,7 @@ describe("Admin — corriger un abonnement donné par erreur", () => {
 
   it("fixe l'échéance à la date tapée à la main", async () => {
     const { onStatut } = rendre();
-    await waitFor(() => expect(screen.getByText("Boutique Essai")).toBeTruthy());
+    await ouvrirFiche();
     const champ = screen.getByLabelText("Échéance");
     await userEvent.clear(champ);
     await userEvent.type(champ, "2027-01-15");
@@ -72,7 +83,7 @@ describe("Admin — corriger un abonnement donné par erreur", () => {
 
   it("montre la date d'échéance déjà en place dans le champ", async () => {
     rendre();
-    await waitFor(() => expect(screen.getByText("Boutique Essai")).toBeTruthy());
+    await ouvrirFiche();
     expect(screen.getByLabelText("Échéance").value).toBe("2027-02-10");
   });
 });
@@ -81,7 +92,7 @@ describe("Admin — remettre un client en essai gratuit", () => {
   it("écrit le plan essai, un montant nul et une échéance dans 30 jours", async () => {
     const confirmer = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { onStatut } = rendre();
-    await waitFor(() => expect(screen.getByText("Boutique Essai")).toBeTruthy());
+    await ouvrirFiche();
     await userEvent.click(screen.getByText("Essai 30 j"));
     await waitFor(() => expect(ecritures.length).toBeGreaterThan(0));
     const ecrit = ecritures.find(e => e.plan === "essai");
@@ -98,7 +109,7 @@ describe("Admin — remettre un client en essai gratuit", () => {
   it("n'écrit rien si on annule la confirmation", async () => {
     const confirmer = vi.spyOn(window, "confirm").mockReturnValue(false);
     rendre();
-    await waitFor(() => expect(screen.getByText("Boutique Essai")).toBeTruthy());
+    await ouvrirFiche();
     await userEvent.click(screen.getByText("Essai 30 j"));
     expect(ecritures.find(e => e.plan === "essai")).toBe(undefined);
     confirmer.mockRestore();

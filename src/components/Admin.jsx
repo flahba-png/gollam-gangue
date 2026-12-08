@@ -14,13 +14,30 @@ export default function Admin({ onStatut }) {
   const [planChoisi, setPlanChoisi] = useState({});
   // Date d'échéance saisie à la main, par client.
   const [dateChoisie, setDateChoisie] = useState({});
+  // La fiche dont les actions sont dépliées. Une seule à la fois : avec onze
+  // boutons par client, tout afficher rendait la liste illisible dès 5 clients.
+  const [ouvert, setOuvert] = useState(null);
+  // Activité réelle par client (migration 49). Tant qu'elle n'est pas lancée,
+  // `activiteOk` reste faux et on n'affiche AUCUN badge : afficher
+  // "jamais utilisé" parce qu'on n'a pas l'information serait un mensonge.
+  const [activite, setActivite] = useState({});
+  const [activiteOk, setActiviteOk] = useState(false);
 
   const charger = useCallback(async () => {
     const { data } = await supabase.from("abonnements").select("*").order("date_fin");
     setAbos(data || []);
   }, []);
 
-  useEffect(() => { charger(); }, [charger]);
+  const chargerActivite = useCallback(async () => {
+    const { data, error } = await supabase.rpc("admin_activite");
+    if (error || !data) { setActiviteOk(false); return; }
+    const parId = {};
+    data.forEach(l => { parId[l.proprietaire_id] = l; });
+    setActivite(parId);
+    setActiviteOk(true);
+  }, []);
+
+  useEffect(() => { charger(); chargerActivite(); }, [charger, chargerActivite]);
 
   // "actif" n'existe plus depuis la migration 45 : les plans valides sont
   // essai | gratuit | pro | entreprise | expire. Écrire "actif" ferait
@@ -156,6 +173,30 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
     return { c: C.green, t: `Actif ${j}j` };
   };
 
+  // Depuis combien de jours ce commerçant n'a rien fait dans Gollam.
+  // null = on ne sait pas (migration 49 pas encore lancée).
+  const joursInactif = (a) => {
+    if (!activiteOk) return null;
+    const x = activite[a.proprietaire_id];
+    if (!x || !x.derniere_op) return Infinity;   // installé, jamais servi
+    return Math.floor((Date.now() - new Date(x.derniere_op)) / 86400000);
+  };
+
+  // Le badge qui dit en un mot si l'app vit chez ce commerçant.
+  // C'est l'information la plus importante de l'écran pendant la campagne :
+  // un abonnement actif chez quelqu'un qui n'ouvre jamais l'app est un client
+  // qu'on va perdre à l'échéance sans l'avoir vu venir.
+  const badgeActivite = (a) => {
+    const j = joursInactif(a);
+    if (j === null) return null;
+    if (j === Infinity) return { c: C.red, t: "Jamais utilisé" };
+    if (j <= 0) return { c: C.green, t: "Actif aujourd'hui" };
+    if (j === 1) return { c: C.green, t: "Actif hier" };
+    if (j <= 7) return { c: C.green, t: `Il y a ${j} j` };
+    if (j <= 21) return { c: C.yellow, t: `Inactif ${j} j` };
+    return { c: C.red, t: `Inactif ${j} j` };
+  };
+
   const couleurJours = (a) => {
     if (!estActif(a)) return C.red;
     const j = joursRestants(a);
@@ -166,7 +207,15 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
 
   const filtres = abos
     .filter(a => !recherche || (a.nom || "").toLowerCase().includes(recherche.toLowerCase()) || (a.email || "").toLowerCase().includes(recherche.toLowerCase()))
-    .filter(a => filtre === "toutes" || (filtre === "actives" ? estActif(a) : !estActif(a)));
+    .filter(a => {
+      if (filtre === "toutes")   return true;
+      if (filtre === "essais")   return a.plan === "essai" && estActif(a);
+      if (filtre === "urgents")  return estActif(a) && joursRestants(a) <= 7;
+      if (filtre === "inactifs") { const j = joursInactif(a); return j !== null && j > 7; }
+      return !estActif(a);
+    })
+    // Ce qui presse en premier : l'échéance la plus proche en haut de la liste.
+    .sort((x, y) => new Date(x.date_fin) - new Date(y.date_fin));
 
   // Chaque abonnement porte son propre montant : le prix dépend du nombre de
   // boutiques du client. Multiplier un effectif par un tarif unique donnerait
@@ -177,19 +226,39 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
     .reduce((t, a) => t + (parseInt(a.montant) || prixMensuel(1)), 0);
   const dateFr = (iso) => { try { return new Date(iso).toLocaleDateString("fr-FR"); } catch { return "—"; } };
 
-  const FILTRES = [{ id: "toutes", l: "Toutes" }, { id: "actives", l: "Actives" }, { id: "expirees", l: "Expirées" }];
+  const FILTRES = [
+    { id: "toutes",   l: "Toutes" },
+    { id: "essais",   l: "Essais" },
+    { id: "urgents",  l: "Urgents" },
+    { id: "inactifs", l: "Inactifs" },
+    { id: "expirees", l: "Expirées" },
+  ];
+
+  // Pendant la campagne terrain, les deux chiffres qui comptent ne sont pas le
+  // revenu : c'est combien de commerçants sont en train d'essayer Gollam, et
+  // combien vont expirer dans la semaine. Un essai qui expire sans qu'on soit
+  // passé voir le commerçant, c'est un client perdu sans l'avoir su.
+  const essais = abos.filter(a => a.plan === "essai" && estActif(a)).length;
+  const urgents = abos.filter(a => estActif(a) && joursRestants(a) <= 7).length;
+  // Installés qui n'ont jamais rien enregistré. Zéro information tant que la
+  // migration 49 n'est pas passée — d'où le tiret plutôt qu'un faux zéro.
+  const jamais = activiteOk
+    ? abos.filter(a => joursInactif(a) === Infinity).length
+    : null;
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
-        <div style={{ background: C.surface, padding: 14, borderRadius: 8, border: `1px solid ${C.border}` }}>
-          <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold" }}>{t("admin_clients").toUpperCase()}</div>
-          <div style={{ fontSize: 22, fontWeight: "bold", color: C.text, marginTop: 4 }}>{abos.length}</div>
-        </div>
-        <div style={{ background: C.surface, padding: 14, borderRadius: 8, border: `1px solid ${C.border}` }}>
-          <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold" }}>{t("revenu_mensuel").toUpperCase()}</div>
-          <div style={{ fontSize: 22, fontWeight: "bold", color: C.green, marginTop: 4 }}>{fmt(ca)}</div>
-        </div>
+        {[[t("admin_clients").toUpperCase(), abos.length, C.text],
+          [t("revenu_mensuel").toUpperCase(), fmt(ca), C.green],
+          ["ESSAIS EN COURS", essais, essais ? C.yellow : C.muted],
+          ["EXPIRE SOUS 7 J", urgents, urgents ? C.red : C.muted],
+          ["JAMAIS UTILISÉ", jamais === null ? "—" : jamais, jamais ? C.red : C.muted]].map(([titre, valeur, couleur]) => (
+          <div key={titre} style={{ background: C.surface, padding: 14, borderRadius: 8, border: `1px solid ${C.border}` }}>
+            <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold" }}>{titre}</div>
+            <div style={{ fontSize: 22, fontWeight: "bold", color: couleur, marginTop: 4 }}>{valeur}</div>
+          </div>
+        ))}
       </div>
 
       <input type="text" placeholder="🔍 Rechercher un client..." value={recherche} onChange={e => setRecherche(e.target.value)}
@@ -212,6 +281,10 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
         {filtres.map(a => {
           const s = statut(a);
           const j = joursRestants(a);
+          const act = badgeActivite(a);
+          const ops = activite[a.proprietaire_id]?.ops_total || 0;
+          const ops7 = activite[a.proprietaire_id]?.ops_7j || 0;
+          const deplie = ouvert === a.proprietaire_id;
           return (
             <div key={a.proprietaire_id} style={{ padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
@@ -219,11 +292,26 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
                   <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{a.nom || "—"}</div>
                   <div style={{ color: C.muted, fontSize: 10 }}>{a.email}</div>
                   <div style={{ fontSize: 10, marginTop: 2 }}>
+                    {a.created_at && <span style={{ color: C.muted }}>Inscrit le {dateFr(a.created_at)} · </span>}
                     <span style={{ color: C.muted }}>Échéance : {dateFr(a.date_fin)} · </span>
                     <span style={{ color: couleurJours(a), fontWeight: "bold" }}>
                       {estActif(a) ? `${j} jour${j > 1 ? "s" : ""} restant${j > 1 ? "s" : ""}` : `expiré depuis ${-j} j`}
                     </span>
                   </div>
+                  {/* Le badge d'activité : est-ce que l'app vit chez lui ? */}
+                  {act && (
+                    <div style={{ marginTop: 5 }}>
+                      <span style={{ background: act.c + "1E", color: act.c, border: `1px solid ${act.c}44`,
+                        borderRadius: 999, padding: "2px 9px", fontSize: 10, fontWeight: 600 }}>
+                        {act.t}
+                      </span>
+                      {ops > 0 && (
+                        <span style={{ color: C.muted, fontSize: 10, marginLeft: 7 }}>
+                          {ops} opération{ops > 1 ? "s" : ""} · {ops7} cette semaine
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   {a.telephone && (
@@ -233,8 +321,18 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
                     </>
                   )}
                   <span style={{ background: s.c + "22", color: s.c, border: `1px solid ${s.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>{s.t}</span>
+                  {/* Onze boutons par client rendaient la liste illisible dès
+                      cinq clients. On les range derrière « Gérer ». */}
+                  <button onClick={() => setOuvert(o => (o === a.proprietaire_id ? null : a.proprietaire_id))}
+                    aria-expanded={deplie} data-puce
+                    style={{ background: deplie ? C.surface2 : "transparent", color: C.text,
+                      border: `1px solid ${C.border}`, borderRadius: 6, padding: "4px 10px",
+                      fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
+                    {deplie ? "Fermer" : "Gérer"}
+                  </button>
                 </div>
               </div>
+              {deplie && (<>
               {/* Le plan AVANT la durée : sans ce choix, "+1 mois" mettait tout
                   le monde en Pro, et un client qui venait de payer 25 000 F se
                   retrouvait facturé 5 000 sans que personne ne le voie. */}
@@ -297,6 +395,7 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
                   <Icone nom="supprimer" taille={15} />
                 </button>
               </div>
+              </>)}
             </div>
           );
         })}

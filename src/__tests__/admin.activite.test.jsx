@@ -1,0 +1,76 @@
+import React from "react";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+
+// Données entièrement inventées : aucun vrai client n'apparaît ici.
+const J = (n) => new Date(Date.now() + n * 86400000).toISOString();
+
+const FAUX = [
+  { proprietaire_id: "p1", nom: "Boutique Vivante", email: "a@exemple.test",
+    plan: "essai", montant: 0, boutiques_facturees: 1, date_fin: J(20) },
+  { proprietaire_id: "p2", nom: "Boutique Morte", email: "b@exemple.test",
+    plan: "essai", montant: 0, boutiques_facturees: 1, date_fin: J(20) },
+];
+
+// L'activité que renverrait la migration 49 : la première boutique travaille,
+// la seconde a été installée et n'a jamais rien enregistré.
+const ACTIVITE = [
+  { proprietaire_id: "p1", derniere_op: J(0), ops_total: 14, ops_7j: 9 },
+  { proprietaire_id: "p2", derniere_op: null, ops_total: 0, ops_7j: 0 },
+];
+
+const faireMock = (reponseRpc) => ({
+  supabase: {
+    rpc: async () => reponseRpc,
+    from: () => {
+      const b = {};
+      b.select = () => b;
+      b.order = async () => ({ data: FAUX, error: null });
+      b.update = () => b;
+      b.eq = async () => ({ error: null });
+      b.delete = () => b;
+      return b;
+    },
+  },
+});
+
+describe("Admin — savoir qui se sert vraiment de Gollam", () => {
+  it("marque « Jamais utilisé » la boutique installée qui n'a rien enregistré", async () => {
+    vi.resetModules();
+    vi.doMock("../supabase", () => faireMock({ data: ACTIVITE, error: null }));
+    const { default: Admin } = await import("../components/Admin");
+    render(<Admin onStatut={() => {}} />);
+
+    await waitFor(() => expect(screen.getByText("Boutique Morte")).toBeTruthy());
+    expect(screen.getByText("Jamais utilisé")).toBeTruthy();
+    // Et celle qui travaille porte son activité, pas un badge d'alerte.
+    expect(screen.getByText("Actif aujourd'hui")).toBeTruthy();
+    expect(screen.getByText(/14 opérations/)).toBeTruthy();
+  });
+
+  it("n'invente AUCUN badge tant que la migration 49 n'est pas passée", async () => {
+    vi.resetModules();
+    vi.doMock("../supabase", () => faireMock({ data: null, error: { message: "absente" } }));
+    const { default: Admin } = await import("../components/Admin");
+    render(<Admin onStatut={() => {}} />);
+
+    await waitFor(() => expect(screen.getByText("Boutique Morte")).toBeTruthy());
+    // Sans information, afficher « Jamais utilisé » serait un mensonge : on
+    // ferait croire à l'utilisateur que ses commerçants n'ouvrent pas l'app.
+    expect(screen.queryByText("Jamais utilisé")).toBeNull();
+    expect(screen.queryByText("Actif aujourd'hui")).toBeNull();
+    // Le compteur affiche un tiret, pas un zéro trompeur.
+    expect(screen.getByText("JAMAIS UTILISÉ")).toBeTruthy();
+    expect(screen.getByText("—")).toBeTruthy();
+  });
+
+  it("garde l'écran utilisable quand l'activité n'est pas disponible", async () => {
+    vi.resetModules();
+    vi.doMock("../supabase", () => faireMock({ data: null, error: { message: "absente" } }));
+    const { default: Admin } = await import("../components/Admin");
+    render(<Admin onStatut={() => {}} />);
+
+    await waitFor(() => expect(screen.getByText("Boutique Morte")).toBeTruthy());
+    expect(screen.getAllByText("Gérer").length).toBe(2);
+  });
+});
