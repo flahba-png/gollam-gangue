@@ -91,7 +91,19 @@ html, body {
    plutôt qu'à pousser toute la mise en page. */
 html, body, #root {
   max-width: 100%;
-  overflow-x: hidden;
+  /* `clip` et non `hidden` : les deux coupent ce qui déborde, mais `hidden`
+     transforme l'élément en conteneur de défilement. Trois conteneurs
+     imbriqués (html, body, #root) se disputaient alors le geste du trackpad,
+     et surtout `position: sticky` ne fonctionne plus à l'intérieur d'un tel
+     conteneur — l'entête de l'app ne collait plus en haut, elle partait avec
+     la page. `clip` ne crée aucun conteneur : le défilement reste au document
+     et l'entête recolle. Vérifié dans le navigateur, règle par règle. */
+  overflow-x: clip;
+}
+/* Navigateurs trop anciens pour `clip` : on retombe sur `hidden`, qui vaut
+   mieux qu'une page qui déborde de l'écran. */
+@supports not (overflow: clip) {
+  html, body, #root { overflow-x: hidden; }
 }
 
 /* ===== Marges de sécurité haut et bas (barres système) =====
