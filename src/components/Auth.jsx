@@ -36,6 +36,12 @@ export default function Auth() {
         email,
         password,
         options: {
+          // Sans ceci, le lien de confirmation renvoie vers l'adresse inscrite
+          // dans « Site URL » chez Supabase — restée sur l'ancien hébergeur
+          // après la migration vers Cloudflare. Le commerçant cliquait et
+          // tombait dans le vide. On renvoie là d'où il vient, comme le fait
+          // déjà la réinitialisation de mot de passe juste au-dessus.
+          emailRedirectTo: window.location.origin,
           data: compte === "employe" ? { nom } : { nom_boutique: nomBoutique, ville }
         }
       });
