@@ -22,6 +22,9 @@ export default function Admin({ onStatut }) {
   // "jamais utilisé" parce qu'on n'a pas l'information serait un mensonge.
   const [activite, setActivite] = useState({});
   const [activiteOk, setActiviteOk] = useState(false);
+  // Pourquoi l'activité n'est pas disponible, en clair. Sans ça, « Inconnue »
+  // pouvait vouloir dire trois choses très différentes et on devinait.
+  const [activiteErreur, setActiviteErreur] = useState("");
 
   const charger = useCallback(async () => {
     const { data } = await supabase.from("abonnements").select("*").order("date_fin");
@@ -30,11 +33,30 @@ export default function Admin({ onStatut }) {
 
   const chargerActivite = useCallback(async () => {
     const { data, error } = await supabase.rpc("admin_activite");
-    if (error || !data) { setActiviteOk(false); return; }
+    if (error) {
+      // Le plus courant : la migration 49 n'a pas été lancée (PGRST202 =
+      // PostgREST ne connaît pas la fonction). Tout le reste, on l'affiche
+      // tel quel plutôt que de le cacher derrière un « Inconnue ».
+      setActiviteOk(false);
+      setActiviteErreur(error.code === "PGRST202"
+        ? "La fonction admin_activite n'existe pas encore : lance la migration 49 dans Supabase."
+        : `${error.message}${error.code ? ` (${error.code})` : ""}`);
+      return;
+    }
+    if (!data || data.length === 0) {
+      // La fonction répond mais ne renvoie rien. Elle est protégée par
+      // est_admin() : zéro ligne veut presque toujours dire que le compte
+      // connecté n'est pas celui déclaré comme admin dans la migration 43.
+      setActiviteOk(false);
+      setActiviteErreur("La fonction répond mais ne renvoie aucune ligne — "
+        + "le compte connecté n'est probablement pas celui déclaré admin (migration 43).");
+      return;
+    }
     const parId = {};
     data.forEach(l => { parId[l.proprietaire_id] = l; });
     setActivite(parId);
     setActiviteOk(true);
+    setActiviteErreur("");
   }, []);
 
   useEffect(() => { charger(); chargerActivite(); }, [charger, chargerActivite]);
@@ -341,8 +363,9 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
         <div style={{ ...styleCarte(), padding: 16, marginBottom: 10 }}>
           <div style={{ color: C.muted, fontWeight: 700, fontSize: 11, marginBottom: 4 }}>UTILISATION</div>
           {!activiteOk ? (
-            <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic", paddingTop: 6 }}>
-              Inconnue — la migration 49 n'a pas encore été lancée.
+            <div style={{ color: C.muted, fontSize: 12, paddingTop: 6, lineHeight: 1.5 }}>
+              <div style={{ fontStyle: "italic", marginBottom: 6 }}>Inconnue.</div>
+              <div style={{ color: C.yellow }}>{activiteErreur || "Raison non précisée."}</div>
             </div>
           ) : (
             <>

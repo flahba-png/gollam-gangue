@@ -83,6 +83,31 @@ describe("Admin — savoir qui se sert vraiment de Gollam", () => {
     await waitFor(() => expect(screen.getByText("← Tous les clients")).toBeTruthy());
     expect(screen.getByText("−1 mois")).toBeTruthy();
     // L'écran dit qu'il ne sait pas, au lieu d'inventer un chiffre.
-    expect(screen.getByText(/migration 49/)).toBeTruthy();
+    expect(screen.getByText("Inconnue.")).toBeTruthy();
+  });
+  it("dit précisément POURQUOI l'activité manque, au lieu d'un « Inconnue » muet", async () => {
+    vi.resetModules();
+    // PGRST202 : PostgREST ne connaît pas la fonction = migration pas lancée.
+    vi.doMock("../supabase", () => faireMock({ data: null, error: { code: "PGRST202", message: "Could not find the function" } }));
+    const { default: Admin } = await import("../components/Admin");
+    render(<Admin onStatut={() => {}} />);
+    await waitFor(() => expect(screen.getByText("Boutique Morte")).toBeTruthy());
+    await userEvent.click(screen.getByText("Boutique Morte"));
+    await waitFor(() => expect(screen.getByText("UTILISATION")).toBeTruthy());
+    expect(screen.getByText(/lance la migration 49/)).toBeTruthy();
+  });
+
+  it("distingue « fonction absente » de « compte pas admin »", async () => {
+    vi.resetModules();
+    // La fonction répond, mais est_admin() est faux : zéro ligne.
+    vi.doMock("../supabase", () => faireMock({ data: [], error: null }));
+    const { default: Admin } = await import("../components/Admin");
+    render(<Admin onStatut={() => {}} />);
+    await waitFor(() => expect(screen.getByText("Boutique Morte")).toBeTruthy());
+    // Surtout pas « Jamais utilisé » partout : ce serait un diagnostic faux.
+    expect(screen.queryByText("Jamais utilisé")).toBeNull();
+    await userEvent.click(screen.getByText("Boutique Morte"));
+    await waitFor(() => expect(screen.getByText("UTILISATION")).toBeTruthy());
+    expect(screen.getByText(/pas celui déclaré admin/)).toBeTruthy();
   });
 });
