@@ -241,7 +241,12 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
           <Pastille nom="historique" ton="vert" diametre={30} taille={16} />
           <span style={{ color: C.text, fontWeight: 600, fontSize: 13 }}>{t("dernieres_operations")}</span>
         </div>
-        <div style={{ maxHeight: 220, overflowY: "auto" }}>
+        {/* Pas de hauteur fixe avec son propre défilement. Une boîte de 220 px
+            qui défile toute seule au milieu de l'écran d'accueil attrape le
+            pouce : le commerçant croit faire défiler la page et ne bouge que
+            la boîte. La liste est déjà bornée à 30 lignes juste en dessous,
+            elle peut donc couler dans la page comme le reste. */}
+        <div>
           {histoJour.slice(0, 30).map(h => (
             <div key={h.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12, gap: 8 }}>
               <span style={{ flex: 1, minWidth: 0 }}>

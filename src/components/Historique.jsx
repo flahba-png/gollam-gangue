@@ -27,6 +27,11 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
   const [retourId, setRetourId] = useState(null);   // vente en cours de retour
   const [retourQtes, setRetourQtes] = useState({});  // qte à retourner par ligne
   const [supprId, setSupprId] = useState(null);      // mouvement en confirmation de suppression
+  // Combien de lignes on affiche. Avant, la liste entière vivait dans une
+  // boîte de 340 px qui défilait toute seule : au doigt, on ne faisait bouger
+  // que la boîte. On laisse maintenant la liste couler dans la page, mais par
+  // paquets — sinon six mois d'historique rendraient l'écran lourd.
+  const [limite, setLimite] = useState(50);
 
   const ouvrirRetour = (h) => {
     setRetourId(h.id);
@@ -102,8 +107,8 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
             ⬇️ Export CSV
           </button>
         </div>
-        <div style={{ maxHeight: 340, overflowY: "auto" }}>
-          {histoFiltre.map(h => {
+        <div>
+          {histoFiltre.slice(0, limite).map(h => {
             const peutRetour = h.type === "vente" && Array.isArray(h.details_facture?.lignes) && h.details_facture.lignes.length > 0;
             return (
             <div key={h.id} style={{ borderBottom: `1px solid ${C.border}` }}>
@@ -188,6 +193,14 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
               )}
             </div>
           );})}
+          {histoFiltre.length > limite && (
+            <button onClick={() => setLimite(l => l + 50)}
+              style={{ width: "100%", padding: "11px 0", marginTop: 10, background: "transparent",
+                color: C.muted, border: `1px solid ${C.border}`, borderRadius: 8,
+                fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+              Afficher 50 de plus ({histoFiltre.length - limite} restantes)
+            </button>
+          )}
           {histoFiltre.length === 0 && (
             historique.length === 0
               ? <EtatVide compact icone="historique" titre="Aucune opération enregistrée"
