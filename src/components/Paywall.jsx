@@ -60,7 +60,7 @@ export default function Paywall({
   );
 
   return (
-    <div style={{ background: C.bg, minHeight: "100vh", padding: "28px 16px 32px" }}>
+    <div style={{ background: C.bg, minHeight: "100dvh", padding: "28px 16px 32px" }}>
       <div style={{ width: "100%", maxWidth: 420, margin: "0 auto" }}>
 
         <div style={{ textAlign: "center", marginBottom: 22 }}>

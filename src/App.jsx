@@ -974,7 +974,7 @@ export default function App() {
   // Écran de définition d'un nouveau mot de passe (après clic sur le lien email)
   if (recovery) {
     return (
-      <div style={{ background: C.bg, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
+      <div style={{ background: C.bg, minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
         <div style={{ width: "100%", maxWidth: 380 }}>
           <div style={{ textAlign: "center", marginBottom: 20 }}>
             <div style={{ fontSize: 34, marginBottom: 8 }}>🔑</div>
@@ -1256,9 +1256,9 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell" style={{ background: C.bg, color: C.text, minHeight: "100vh", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", maxWidth: 480, margin: "0 auto" }}>
+    <div className="app-shell" style={{ background: C.bg, color: C.text, minHeight: "100dvh", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", maxWidth: 480, margin: "0 auto" }}>
 
-      <div className="app-header" style={{ background: DEGRADE, padding: "14px 16px 18px", paddingTop: "calc(14px + env(safe-area-inset-top))", borderRadius: "0 0 20px 20px", position: "sticky", top: 0, zIndex: 100, display: "flex", justifyContent: "space-between", alignItems: "center", boxShadow: OMBRE.header }}>
+      <div className="app-header" style={{ background: DEGRADE, padding: "14px 16px 18px", paddingTop: "calc(14px + var(--marge-haut))", borderRadius: "0 0 20px 20px", position: "sticky", top: 0, zIndex: 100, display: "flex", justifyContent: "space-between", alignItems: "center", boxShadow: OMBRE.header }}>
         <div>
           <div style={{ fontSize: 17, fontWeight: 700, color: "#FFFFFF", letterSpacing: -0.2 }}>Gollam</div>
           <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)" }}>Gestion Commerciale</div>
@@ -1428,7 +1428,7 @@ export default function App() {
         </div>
       )}
 
-      <div key={onglet} className="tab-content app-content" style={{ paddingTop: 12, paddingBottom: "calc(70px + env(safe-area-inset-bottom))" }}>
+      <div key={onglet} className="tab-content app-content" style={{ paddingTop: 12, paddingBottom: "calc(70px + var(--marge-bas))" }}>
        <Suspense fallback={<div style={{ padding: "0 12px" }}><Squelette lignes={3} /></div>}>
         {/* Tout premier chargement : on montre la forme des cartes à venir.
             Seulement sur les écrans alimentés par la base — la saisie, elle,
@@ -1583,7 +1583,7 @@ export default function App() {
       {menuPlus && (
         <>
           <div onClick={() => setMenuPlus(false)} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,0.5)" }} />
-          <div style={{ position: "fixed", bottom: "calc(60px + env(safe-area-inset-bottom))", left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, zIndex: 151, padding: "0 12px", boxSizing: "border-box" }}>
+          <div style={{ position: "fixed", bottom: "calc(60px + var(--marge-bas))", left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, zIndex: 151, padding: "0 12px", boxSizing: "border-box" }}>
             <div style={{ background: C.surface, border: "none", borderRadius: R.carte, padding: 10, boxShadow: OMBRE.douce, maxHeight: "68vh", overflowY: "auto" }}>
               {groupesPlus.map((g, i) => (
                 <div key={g.titre} style={{ marginTop: i === 0 ? 0 : 14 }}>
@@ -1621,7 +1621,7 @@ export default function App() {
           ouvert. Placé à gauche pour ne pas gêner le pouce sur « Plus ». */}
       {fabVente && (
         <button onClick={() => setOnglet("saisie")} aria-label="Enregistrer une vente"
-          style={{ position: "fixed", bottom: "calc(78px + env(safe-area-inset-bottom))", left: "50%", transform: "translateX(-50%)", zIndex: 151,
+          style={{ position: "fixed", bottom: "calc(78px + var(--marge-bas))", left: "50%", transform: "translateX(-50%)", zIndex: 151,
             display: "flex", alignItems: "center", gap: 7, padding: "11px 18px", borderRadius: 999,
             background: C.green, color: "#FFFFFF", border: "none", fontSize: 13, fontWeight: 600,
             boxShadow: "0 6px 20px rgba(0,0,0,0.28)", cursor: "pointer" }}>
@@ -1635,7 +1635,7 @@ export default function App() {
           a droite pour laisser le centre au bouton de vente. */}
       {fabChat && (
         <button onClick={() => setOnglet("chat")} aria-label={msgNonLus ? `Messages (${msgNonLus} non lus)` : "Messages"}
-          style={{ position: "fixed", bottom: "calc(78px + env(safe-area-inset-bottom))", right: 16, zIndex: 151,
+          style={{ position: "fixed", bottom: "calc(78px + var(--marge-bas))", right: 16, zIndex: 151,
             width: 52, height: 52, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center",
             background: C.surface, color: C.text, border: `1px solid ${C.border}`,
             boxShadow: "0 6px 20px rgba(0,0,0,0.28)", cursor: "pointer" }}>
@@ -1650,7 +1650,7 @@ export default function App() {
         </button>
       )}
 
-      <div className="app-nav" style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, background: C.surface, borderTop: `1px solid ${C.border}`, display: "flex", boxSizing: "border-box", paddingBottom: "env(safe-area-inset-bottom)", boxShadow: OMBRE.haut, zIndex: 152 }}>
+      <div className="app-nav" style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, background: C.surface, borderTop: `1px solid ${C.border}`, display: "flex", boxSizing: "border-box", paddingBottom: "var(--marge-bas)", boxShadow: OMBRE.haut, zIndex: 152 }}>
         {/* Sur ordinateur les onglets sont rangés par section (Ventes, Stock,
             Achats, Acteurs…) ; sur téléphone ils restent à plat dans la barre. */}
         {estBureau

@@ -506,7 +506,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   // ---------- VUE FIL ----------
   let dernierJour = "";
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 150px)" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 150px)" }}>
       {/* En-tête du fil */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderBottom: `1px solid ${C.border}`, background: C.surface }}>
         <button onClick={() => setClientSel(null)} style={{ background: "transparent", border: "none", color: C.text, fontSize: 20, cursor: "pointer" }}>‹</button>

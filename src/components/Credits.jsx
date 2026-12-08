@@ -110,9 +110,9 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 10 }}>
             {enRetard.slice(0, 4).map(c => (
-              <div key={c.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                <span style={{ color: C.text }}>{c.client} <span style={{ color: C.muted }}>· {ageEnJours(c)}j</span></span>
-                <span style={{ color: C.red, fontWeight: "bold" }}>{fmt(c.reste_a_payer)}</span>
+              <div key={c.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, gap: 8 }}>
+                <span style={{ color: C.text, flex: 1, minWidth: 0 }}>{c.client} <span style={{ color: C.muted }}>· {ageEnJours(c)}j</span></span>
+                <span style={{ color: C.red, fontWeight: "bold", flexShrink: 0, whiteSpace: "nowrap" }}>{fmt(c.reste_a_payer)}</span>
               </div>
             ))}
             {enRetard.length > 4 && <div style={{ fontSize: 11, color: C.muted, fontStyle: "italic" }}>… +{enRetard.length - 4} autres</div>}

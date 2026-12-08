@@ -36,7 +36,7 @@ export default class ErrorBoundary extends React.Component {
   render() {
     if (this.state.erreur) {
       return (
-        <div style={{ background: "#0C1016", color: "#EAF0F6", minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
+        <div style={{ background: "#0C1016", color: "#EAF0F6", minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
           <div style={{ maxWidth: 380, textAlign: "center" }}>
             <div style={{ fontSize: 40, marginBottom: 12 }}>😕</div>
             <div style={{ fontSize: 18, fontWeight: "bold", marginBottom: 8 }}>Un souci est survenu</div>

@@ -168,12 +168,12 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="inventaire" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("clotures_recentes").toUpperCase()}</div>
         {passees.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune clôture enregistrée.</div>}
         {passees.map(c => (
-          <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
-            <div>
+          <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12, gap: 8 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ color: C.text }}>{c.date} · {c.vendeur_nom}</div>
               <div style={{ color: C.muted, fontSize: 10 }}>Attendu {fmt(c.attendu_especes)} · Compté {fmt(c.compte_especes)}</div>
             </div>
-            <span style={{ background: (c.ecart === 0 ? C.green : C.red) + "22", color: c.ecart === 0 ? C.green : C.red, border: `1px solid ${(c.ecart === 0 ? C.green : C.red)}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
+            <span style={{ background: (c.ecart === 0 ? C.green : C.red) + "22", color: c.ecart === 0 ? C.green : C.red, border: `1px solid ${(c.ecart === 0 ? C.green : C.red)}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold", flexShrink: 0, whiteSpace: "nowrap" }}>
               {c.ecart > 0 ? "+" : ""}{fmt(c.ecart)}
             </span>
           </div>

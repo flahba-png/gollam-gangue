@@ -33,3 +33,5 @@ dist-ssr
 
 # Fiche de campagne imprimee en PDF a la demande
 Gollam-fiche-campagne.pdf
+
+vitest.out

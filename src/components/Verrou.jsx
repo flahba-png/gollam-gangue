@@ -101,7 +101,7 @@ export default function Verrou({
       <div style={{
         position: "fixed", inset: 0, zIndex: 900, background: C.bg,
         display: "flex", flexDirection: "column", alignItems: "center",
-        padding: `calc(${ESP.xl}px + env(safe-area-inset-top)) ${ESP.lg}px ${ESP.lg}px`,
+        padding: `calc(${ESP.xl}px + var(--marge-haut)) ${ESP.lg}px ${ESP.lg}px`,
         overflowY: "auto",
       }}>
         <div style={{ width: "100%", maxWidth: 340 }}>
@@ -164,7 +164,7 @@ export default function Verrou({
     <div style={{
       position: "fixed", inset: 0, zIndex: 900, background: C.bg,
       display: "flex", flexDirection: "column", alignItems: "center",
-      padding: `calc(${ESP.xl}px + env(safe-area-inset-top)) ${ESP.lg}px ${ESP.lg}px`,
+      padding: `calc(${ESP.xl}px + var(--marge-haut)) ${ESP.lg}px ${ESP.lg}px`,
       overflowY: "auto",
     }}>
       <div style={{ width: "100%", maxWidth: 340, display: "flex", flexDirection: "column", alignItems: "center" }}>

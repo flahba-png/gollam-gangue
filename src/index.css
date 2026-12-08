@@ -81,6 +81,44 @@ html, body {
   overscroll-behavior-y: contain;
 }
 
+/* ===== La page ne dépasse JAMAIS la largeur de l'écran =====
+   Un seul élément trop large (une longue référence produit, une carte, un
+   tableau) élargit toute la page sur Android. Le navigateur garde alors la
+   largeur de l'écran mais la page déborde : le bord droit et la barre du bas
+   se retrouvent hors de l'écran, et `user-scalable=no` empêche de les ramener
+   en pinçant. C'est exactement ce que montre la vidéo du 7 déc. 2026.
+   On verrouille donc la largeur, et on autorise un mot trop long à se couper
+   plutôt qu'à pousser toute la mise en page. */
+html, body, #root {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* ===== Marges de sécurité haut et bas (barres système) =====
+   L'app est dessinée bord à bord (viewport-fit=cover). Un bon téléphone
+   déclare la hauteur de sa barre de statut et de sa barre de navigation via
+   env(safe-area-inset-*), et on s'en sert. Mais beaucoup d'Android installés
+   en PWA renvoient 0 : l'entête passe alors SOUS l'heure et la batterie, et
+   la barre du bas SOUS les trois boutons. C'est ce que montre la vidéo du
+   7 déc. 2026 — coupé en haut, coupé en bas.
+   On pose donc un plancher, mais seulement en mode application installée :
+   dans un onglet de navigateur, les barres du navigateur occupent déjà la
+   place et ajouter du vide serait une régression. max() garde la vraie valeur
+   quand le téléphone la donne. */
+:root {
+  --marge-haut: env(safe-area-inset-top, 0px);
+  --marge-bas: env(safe-area-inset-bottom, 0px);
+}
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+  :root {
+    --marge-haut: max(env(safe-area-inset-top, 0px), 28px);
+    --marge-bas: max(env(safe-area-inset-bottom, 0px), 16px);
+  }
+}
+body {
+  overflow-wrap: break-word;
+}
+
 /* Réactivité tactile : supprime le délai de 300 ms et le zoom double-tap */
 button, a, select, label, input {
   touch-action: manipulation;
@@ -141,6 +179,10 @@ img { max-width: 100%; }
 body {
   background: var(--bg);
   min-height: 100vh;
+  /* 100vh ignore les barres rétractables du navigateur sur Android : la page
+     dépasse donc toujours le bas de l'écran. 100dvh suit la hauteur
+     réellement visible. */
+  min-height: 100dvh;
 }
 
 /* Les montants s'alignent en colonne, comme dans une app financière */
@@ -148,6 +190,7 @@ body { font-variant-numeric: tabular-nums; }
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* ===== Animations ===== */

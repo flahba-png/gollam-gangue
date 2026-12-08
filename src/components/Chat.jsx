@@ -171,7 +171,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
   });
 
   return (
-    <div style={{ padding: "0 12px 12px", display: "flex", flexDirection: "column", height: "calc(100vh - 200px)" }}>
+    <div style={{ padding: "0 12px 12px", display: "flex", flexDirection: "column", height: "calc(100dvh - 200px)" }}>
       {/* SÉLECTEUR DE CANAL */}
       <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8, marginBottom: 4 }}>
         <button onClick={() => setCanal("groupe")} style={ongletStyle(canal === "groupe")}><Icone nom="equipe" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("equipe")}</button>

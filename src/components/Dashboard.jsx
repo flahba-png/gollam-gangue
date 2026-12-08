@@ -243,8 +243,8 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         </div>
         <div style={{ maxHeight: 220, overflowY: "auto" }}>
           {histoJour.slice(0, 30).map(h => (
-            <div key={h.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
-              <span>
+            <div key={h.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12, gap: 8 }}>
+              <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ color: C.muted, marginRight: 6 }}>{h.heure}</span>
                 <span style={{ color: C.text }}>{h.texte}</span>
                 {(h.details_facture?.beneficiaire || h.vendeur_nom) && (
@@ -256,7 +256,7 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
                   </span>
                 )}
               </span>
-              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0, whiteSpace: "nowrap" }}>
                 {h.type === "transfert" ? (
                   <span style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 12, padding: "2px 8px", fontSize: 9, fontWeight: "bold" }}>
                     Mouvement

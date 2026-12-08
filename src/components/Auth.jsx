@@ -70,7 +70,7 @@ export default function Auth() {
 
   return (
     <div style={{
-      background: C.bg, minHeight: "100vh", display: "flex", alignItems: "center",
+      background: C.bg, minHeight: "100dvh", display: "flex", alignItems: "center",
       justifyContent: "center", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", padding: 20
     }}>
       <div style={{ width: "100%", maxWidth: 400 }}>
