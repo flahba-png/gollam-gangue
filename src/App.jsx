@@ -75,6 +75,12 @@ const COLS_PRODUIT = "id, boutique_id, nom, marque, categorie, prix_achat, prix_
 
 export default function App() {
   const [session, setSession] = useState(null);
+  // Supabase relit la session sur le disque de façon asynchrone. Tant qu'elle
+  // n'a pas répondu, `session` vaut null — et sans ce drapeau l'app affichait
+  // l'écran de connexion à CHAQUE ouverture, le temps de la lecture. Le
+  // commerçant croyait être déconnecté et se remettait à taper son mot de
+  // passe. On attend la réponse avant de décider quoi montrer.
+  const [sessionVerifiee, setSessionVerifiee] = useState(false);
   const [boutiques, setBoutiques] = useState([]);
   // Offre de fin d'essai deja ecartee, par date d'echeance : une nouvelle
   // expiration la remontre, un rechargement de page non.
@@ -385,9 +391,15 @@ export default function App() {
     // ouvrir l'app (comportement normal d'iOS/Safari).
     protegerStockageLocal();
 
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => setSession(session))
+      // Même si la lecture échoue, on doit décider : rester sur l'écran
+      // d'attente indéfiniment serait pire qu'un écran de connexion.
+      .catch(() => {})
+      .finally(() => setSessionVerifiee(true));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session);
+      setSessionVerifiee(true);
       if (event === "PASSWORD_RECOVERY") setRecovery(true);
       // Supabase fait tourner le jeton toutes les heures. Si on ne rechiffre
       // pas le nouveau, le code ne rouvrirait plus rien à la prochaine
@@ -940,6 +952,17 @@ export default function App() {
           setMsgVerrou("");
         }}
       />
+    );
+  }
+
+  // Tant qu'on ne sait pas si quelqu'un est connecté, on prolonge l'écran
+  // d'accueil de index.html — même dégradé, aucune rupture visible.
+  if (!sessionVerifiee) {
+    return (
+      <div style={{ position: "fixed", inset: 0, background: "linear-gradient(135deg,#0B5D3B 0%,#1E8A5A 100%)",
+        display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ color: "rgba(255,255,255,0.9)", fontSize: 22, fontWeight: 700, letterSpacing: -0.3 }}>Gollam</div>
+      </div>
     );
   }
 
