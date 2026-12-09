@@ -60,6 +60,41 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   const [siege, setSiege] = useState(boutiqueActive?.siege || "");
   const [infosPaiement, setInfosPaiement] = useState(boutiqueActive?.infos_paiement || "");
 
+  /* Le nom de l'entreprise n'était modifiable nulle part : une faute de
+     frappe à la création restait sur tous les reçus et factures, et le
+     patron devait vivre avec. Signalé le 9 déc. 2026.
+
+     Il a sa propre sauvegarde, séparée des mentions légales. Les mentions
+     s'appuient sur des colonnes ajoutées par une migration tardive : si
+     elle manque, leur enregistrement échoue. Le nom et la ville, eux,
+     existent depuis toujours — les mettre dans le même envoi aurait rendu
+     un simple renommage impossible sur une base pas à jour. */
+  const [nomEnt, setNomEnt] = useState(boutiqueActive?.nom || "");
+  const [villeEnt, setVilleEnt] = useState(boutiqueActive?.ville || "");
+  const [nomEnCours, setNomEnCours] = useState(false);
+
+  // Si on change de boutique, les champs doivent suivre, sinon on éditerait
+  // le nom de la boutique précédente sans s'en rendre compte.
+  React.useEffect(() => {
+    setNomEnt(boutiqueActive?.nom || "");
+    setVilleEnt(boutiqueActive?.ville || "");
+  }, [boutiqueActive?.id, boutiqueActive?.nom, boutiqueActive?.ville]);
+
+  const sauverNom = async () => {
+    if (!boutiqueActive) return;
+    const net = nomEnt.trim();
+    if (!net) { onStatut("⚠️ Le nom ne peut pas être vide."); return; }
+
+    const patch = { nom: net, ville: villeEnt.trim() || null };
+    setNomEnCours(true);
+    const { error } = await supabase.from("boutiques").update(patch).eq("id", boutiqueActive.id);
+    setNomEnCours(false);
+    if (error) { onStatut(`❌ Le nom n'a PAS été modifié (${error.message}). Rien n'a changé.`); return; }
+
+    onBoutiqueUpdated && onBoutiqueUpdated({ ...boutiqueActive, ...patch });
+    onStatut(`✅ Renommé en « ${net} ». Tes prochains reçus et factures porteront ce nom.`);
+  };
+
   const sauverMentions = async () => {
     if (!boutiqueActive) return;
     const patch = {
@@ -211,6 +246,26 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
                       style={{ padding: "8px 12px", background: C.red + "18", color: C.red, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Retirer</button>
                   )}
                 </div>
+            </div>
+
+            {/* NOM DE L'ENTREPRISE — c'est lui qui s'imprime en haut des
+                reçus et des factures, et qui s'affiche dans l'en-tête. */}
+            <div style={{ marginTop: ESP.md, paddingTop: ESP.md, borderTop: `1px solid ${C.border}` }}>
+                <div style={{ color: C.text, fontSize: 12, fontWeight: 600 }}>
+                  <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+                  Nom de {boutiqueActive.type === "entrepot" ? "l'entrepôt" : "l'entreprise"}
+                </div>
+                <div style={{ color: C.muted, fontSize: 11, marginTop: 2, marginBottom: 8 }}>
+                  Il s'imprime en haut de tes reçus et de tes factures.
+                </div>
+                <input value={nomEnt} onChange={e => setNomEnt(e.target.value)}
+                  aria-label="Nom de l'entreprise" placeholder="Ex : Quincaillerie du Plateau" style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
+                <input value={villeEnt} onChange={e => setVilleEnt(e.target.value)}
+                  aria-label="Ville" placeholder="Ville (ex : Bouaké)" style={{ ...{ width: "100%", boxSizing: "border-box", padding: "9px 12px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }, marginTop: 8 }} />
+                <button onClick={sauverNom} disabled={nomEnCours}
+                  style={{ marginTop: 8, width: "100%", minHeight: 44, background: C.green, color: "#FFFFFF", border: "none", borderRadius: R.petit, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+                  {nomEnCours ? "Enregistrement…" : "Enregistrer le nom"}
+                </button>
             </div>
 
             {/* MENTIONS LÉGALES FACTURES (RCCM + compte contribuable) */}
