@@ -16,8 +16,19 @@ const pourcentRembourse = (c) => {
 
 export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut, boutique }) {
   const infosDe = (c) => ({ nom: c.client, phone: c.client_phone, article: c.article, total: c.total, avance: c.avance, reste: c.reste_a_payer });
-  const relancer = (c) => relancerWhatsApp(infosDe(c), boutique);
-  const relancerSMS = (c) => relanceSMS(infosDe(c), boutique);
+  // Sans numéro enregistré, WhatsApp ouvre son carnet d'adresses et demande
+  // de choisir la personne à la main. Ce n'est pas une panne, mais il faut
+  // le dire : sinon le patron croit que l'app s'est trompée de client.
+  const relancer = (c) => {
+    if (!c.client_phone) {
+      onStatut(`ℹ️ ${c.client} n'a pas de numéro enregistré : WhatsApp va te demander de le choisir dans tes contacts. Ajoute son numéro pour éviter ça.`);
+    }
+    relancerWhatsApp(infosDe(c), boutique);
+  };
+  const relancerSMS = (c) => {
+    if (!c.client_phone) { onStatut(`⚠️ ${c.client} n'a pas de numéro : impossible d'envoyer un SMS.`); return; }
+    relanceSMS(infosDe(c), boutique);
+  };
 
   const [montantsRembours, setMontantsRembours] = useState({});
   // Date des versements saisis sur cet écran. Un versement est de l'argent qui
@@ -35,12 +46,47 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
   );
   const totalRetard = enRetard.reduce((s, c) => s + (c.reste_a_payer || 0), 0);
 
-  // Relance groupée : ouvre une fenêtre WhatsApp par client en retard (avec numéro)
-  const relancerTous = () => {
-    const avecTel = enRetard.filter(c => c.client_phone);
-    if (avecTel.length === 0) { onStatut("⚠️ Aucun client en retard n'a de numéro enregistré."); return; }
-    avecTel.forEach((c, i) => setTimeout(() => envoyerWhatsApp(c.client_phone, buildRelance(infosDe(c), boutique)), i * 600));
-    onStatut(`💬 ${avecTel.length} relance(s) WhatsApp ouverte(s).`);
+  // RELANCE GROUPÉE — une à la fois, et c'est volontaire.
+  //
+  // Avant, l'app ouvrait N fenêtres WhatsApp à 600 ms d'intervalle et
+  // annonçait « 8 relance(s) ouverte(s) ». C'était faux : dès la première,
+  // le téléphone quitte le navigateur pour WhatsApp, et les suivantes ne
+  // partent jamais. Le patron croyait avoir relancé huit clients alors
+  // qu'un seul avait reçu quelque chose.
+  //
+  // WhatsApp n'a aucun moyen d'ouvrir plusieurs discussions d'un coup. On
+  // ne fait donc pas semblant : on guide, un client après l'autre, et on
+  // retient qui est déjà fait pour pouvoir reprendre où on s'est arrêté.
+  const [fileRelance, setFileRelance] = useState(null); // { liste, position }
+
+  const sansNumero = useMemo(() => enRetard.filter(c => !c.client_phone), [enRetard]);
+  const avecNumero = useMemo(() => enRetard.filter(c => c.client_phone), [enRetard]);
+
+  const ouvrirFileRelance = () => {
+    if (avecNumero.length === 0) {
+      onStatut("⚠️ Aucun client en retard n'a de numéro enregistré. Ajoute leur numéro sur leur fiche.");
+      return;
+    }
+    setFileRelance({ liste: avecNumero, position: 0 });
+  };
+
+  const relancerCourant = () => {
+    const c = fileRelance?.liste[fileRelance.position];
+    if (!c) return;
+    envoyerWhatsApp(c.client_phone, buildRelance(infosDe(c), boutique));
+    avancerFile();
+  };
+
+  const avancerFile = () => {
+    setFileRelance(f => {
+      if (!f) return null;
+      const suivant = f.position + 1;
+      if (suivant >= f.liste.length) {
+        onStatut("✅ Tu as parcouru tous les clients en retard.");
+        return null;
+      }
+      return { ...f, position: suivant };
+    });
   };
 
   const encaisserCredit = async (creditId) => {
@@ -142,10 +188,50 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
             ))}
             {enRetard.length > 4 && <div style={{ fontSize: 11, color: C.muted, fontStyle: "italic" }}>… +{enRetard.length - 4} autres</div>}
           </div>
-          <button onClick={relancerTous}
-            style={{ width: "100%", padding: 9, background: "#25D366", color: "#fff", border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
-            💬 Relancer tous les retards par WhatsApp
-          </button>
+          {sansNumero.length > 0 && (
+            <div style={{ fontSize: 11, color: C.muted, marginBottom: 8 }}>
+              {sansNumero.length} client(s) sans numéro : {sansNumero.slice(0, 3).map(c => c.client).join(", ")}
+              {sansNumero.length > 3 ? "…" : ""} — ajoute leur numéro pour pouvoir les relancer.
+            </div>
+          )}
+
+          {!fileRelance ? (
+            <button onClick={ouvrirFileRelance}
+              style={{ width: "100%", minHeight: 44, background: "#25D366", color: "#fff", border: "none", borderRadius: R.bouton, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              💬 Relancer les retards un par un ({avecNumero.length})
+            </button>
+          ) : (
+            <div style={{ background: C.surface, borderRadius: R.carte, padding: 12, border: `1px solid ${C.border}` }}>
+              <div style={{ fontSize: 11, color: C.muted, marginBottom: 6 }}>
+                Client {fileRelance.position + 1} sur {fileRelance.liste.length}
+              </div>
+              <div style={{ fontWeight: 700, color: C.text, fontSize: TAILLES.moyen }}>
+                {fileRelance.liste[fileRelance.position].client}
+              </div>
+              <div style={{ fontSize: 11, color: C.muted, marginBottom: 10 }}>
+                doit {fmt(fileRelance.liste[fileRelance.position].reste_a_payer)} · {ageEnJours(fileRelance.liste[fileRelance.position])} jours
+              </div>
+              {/* WhatsApp ne sait ouvrir qu'une discussion à la fois : on le
+                  dit, au lieu de laisser croire que tout est parti. */}
+              <div style={{ fontSize: 11, color: C.muted, marginBottom: 10 }}>
+                WhatsApp va s'ouvrir avec le message prêt. Envoie-le, puis reviens ici pour le suivant.
+              </div>
+              <button onClick={relancerCourant}
+                style={{ width: "100%", minHeight: 46, background: "#25D366", color: "#fff", border: "none", borderRadius: R.bouton, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                💬 Ouvrir WhatsApp pour {fileRelance.liste[fileRelance.position].client}
+              </button>
+              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                <button onClick={avancerFile}
+                  style={{ flex: 1, minHeight: 44, background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: R.bouton, fontWeight: 600, fontSize: 12, cursor: "pointer" }}>
+                  Passer
+                </button>
+                <button onClick={() => setFileRelance(null)}
+                  style={{ flex: 1, minHeight: 44, background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: R.bouton, fontWeight: 600, fontSize: 12, cursor: "pointer" }}>
+                  Arrêter
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
