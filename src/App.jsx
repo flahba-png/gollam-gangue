@@ -5,6 +5,7 @@ import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
 import { permsDe } from "./permissions";
 import { useBloquerFond, DEFILEMENT_CONTENU } from "./defilement";
+import { useRetour, creerGardeQuitter } from "./retour";
 // Eager : écrans du démarrage / fréquents
 import Auth from "./components/Auth";
 import Dashboard from "./components/Dashboard";
@@ -142,6 +143,7 @@ export default function App() {
   const [menuPlus, setMenuPlus] = useState(false);
   // Le menu « Plus » recouvre l'écran : le fond ne doit plus bouger sous le doigt.
   useBloquerFond(menuPlus);
+
   const [statut, setStatut] = useState("");
   const [chargement, setChargement] = useState(false);
   // Tout premier chargement des données : on montre la forme des cartes à venir
@@ -182,6 +184,29 @@ export default function App() {
   const [voirMdp, setVoirMdp] = useState(false);
   const [compteOuvert, setCompteOuvert] = useState(false);
   const [rechercheOuverte, setRechercheOuverte] = useState(false);
+
+  /* Le geste « retour » (glisser depuis le bord, ou le bouton d'Android).
+     Avant, ce geste QUITTAIT l'app, même avec un panneau ouvert en pleine
+     vente. Les couches sont listées du dessous vers le dessus : le retour
+     ferme toujours celle du dessus. L'onglet compte comme la couche la plus
+     basse, pour qu'un retour depuis Stock ou Crédits ramène à l'accueil au
+     lieu de sortir — jamais plus d'un pas, un commerçant ne doit pas avoir
+     à faire dix retours. */
+  const gardeQuitter = useRef(null);
+  if (gardeQuitter.current === null) {
+    gardeQuitter.current = creerGardeQuitter(
+      () => setStatut("↩️ Appuie encore une fois pour quitter Gollam.")
+    );
+  }
+  useRetour(
+    [
+      { nom: "onglet", actif: onglet !== "dashboard", fermer: () => setOnglet("dashboard") },
+      { nom: "menuPlus", actif: menuPlus, fermer: () => setMenuPlus(false) },
+      { nom: "compte", actif: compteOuvert, fermer: () => setCompteOuvert(false) },
+      { nom: "recherche", actif: rechercheOuverte, fermer: () => setRechercheOuverte(false) },
+    ],
+    () => gardeQuitter.current()
+  );
   const [surveillanceOuverte, setSurveillanceOuverte] = useState(false);
   const [docPrefill, setDocPrefill] = useState(null);
   const [clientsManuels, setClientsManuels] = useState([]);
