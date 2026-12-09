@@ -15,6 +15,11 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
   const [role, setRole] = useState("vendeur");
   const [perms, setPerms] = useState(PERMS_VENDEUR);
   const [accesOuvert, setAccesOuvert] = useState(false);
+  // Édition d'un employé : son identifiant, et les champs en cours de saisie.
+  const [edition, setEdition] = useState(null);
+  const [edNom, setEdNom] = useState("");
+  const [edTel, setEdTel] = useState("");
+  const [edEmail, setEdEmail] = useState("");
   const [enCours, setEnCours] = useState(false);
 
   // Choisir un rôle applique un preset (Vendeur = sans finances, Gérant = tout)
@@ -48,6 +53,48 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
     if (error) { onStatut(msgErreur(error)); return; }
     setEmail(""); setNom(""); setTel(""); setRole("vendeur"); setPerms({ ...PERMS_VENDEUR }); setAccesOuvert(false);
     onStatut(`✅ ${nom.trim()} ajouté. Il doit créer un compte employé avec cet email pour accéder.`);
+    charger();
+  };
+
+  /* Modifier les coordonnées d'un employé. Il n'y avait aucun moyen de le
+     faire : un numéro qui change ou un nom mal écrit obligeait à retirer
+     l'employé puis à le recréer — donc à lui faire perdre son accès, son
+     rôle et ses permissions. Signalé par le patron le 9 déc. 2026.
+
+     L'EMAIL EST UN CAS À PART. C'est la clé qui relie l'employé à son compte :
+     tant qu'il ne s'est pas connecté, la fiche l'attend par son email, et une
+     faute de frappe l'empêche d'entrer — il faut donc pouvoir la corriger.
+     Une fois connecté (user_id rempli), le lien ne tient plus à l'email :
+     le changer n'ouvrirait aucun accès et ne ferait que semer le doute sur
+     qui est qui. On le montre alors, sans permettre d'y toucher. */
+  const ouvrirEdition = (m) => {
+    setEdition(m.id);
+    setEdNom(m.nom || "");
+    setEdTel(m.telephone || "");
+    setEdEmail(m.email || "");
+  };
+  const annulerEdition = () => setEdition(null);
+
+  const enregistrerEdition = async (m) => {
+    const nomNet = edNom.trim();
+    if (!nomNet) { onStatut("⚠️ Le nom ne peut pas être vide."); return; }
+
+    const champs = { nom: nomNet, telephone: edTel.trim() };
+    // Email modifiable seulement tant que l'employé ne s'est pas connecté.
+    if (!m.user_id) {
+      const mailNet = edEmail.trim().toLowerCase();
+      if (!mailNet) { onStatut("⚠️ L'email est nécessaire : c'est avec lui que l'employé crée son compte."); return; }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mailNet)) { onStatut("⚠️ Cet email ne semble pas valide."); return; }
+      champs.email = mailNet;
+    }
+
+    setEnCours(true);
+    const { error } = await supabase.from("membres").update(champs).eq("id", m.id);
+    setEnCours(false);
+    if (error) { onStatut(`❌ Les coordonnées de ${m.nom} n'ont PAS été modifiées (${error.message}). Rien n'a changé.`); return; }
+
+    setEdition(null);
+    onStatut(`✅ Coordonnées de ${nomNet} mises à jour.`);
     charger();
   };
 
@@ -133,31 +180,82 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="equipe" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />ÉQUIPE ({membres.length})</div>
         {membres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun employé sur cette boutique.</div>}
-        {membres.map(m => (
-          <div key={m.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", borderBottom: `1px solid ${C.border}` }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <div style={{ width: 32, height: 32, borderRadius: "50%", background: C.surface2, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold", color: C.green }}>
+        {membres.map(m => (edition === m.id ? (
+          /* FICHE EN COURS DE MODIFICATION — elle remplace la ligne, pour
+             qu'on voie bien qu'on est en train de changer CET employé-là. */
+          <div key={m.id} style={{ padding: "12px 0", borderBottom: `1px solid ${C.border}`, display: "grid", gap: 8 }}>
+            <div style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>Modifier les coordonnées</div>
+
+            <input value={edNom} onChange={e => setEdNom(e.target.value)}
+              placeholder="Nom de l'employé" aria-label="Nom de l'employé" style={inp} />
+
+            <input value={edTel} onChange={e => setEdTel(e.target.value)} type="tel" inputMode="tel"
+              placeholder="Téléphone" aria-label="Téléphone de l'employé" style={inp} />
+
+            {m.user_id ? (
+              <div>
+                <input value={m.email || ""} disabled aria-label="Email de l'employé (non modifiable)"
+                  style={{ ...inp, opacity: 0.6 }} />
+                <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
+                  {m.nom} s'est déjà connecté : son compte n'est plus rattaché par l'email, le changer ne servirait à rien.
+                </div>
+              </div>
+            ) : (
+              <div>
+                <input value={edEmail} onChange={e => setEdEmail(e.target.value)} type="email" inputMode="email"
+                  placeholder="Email" aria-label="Email de l'employé" style={inp} />
+                <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
+                  C'est avec cet email que {m.nom || "l'employé"} créera son compte. Corrige-le s'il n'arrive pas à entrer.
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={() => enregistrerEdition(m)} disabled={enCours}
+                style={{ flex: 1, minHeight: 44, background: C.green, color: "#fff", border: "none", borderRadius: 12, fontSize: 13, fontWeight: "bold", cursor: "pointer" }}>
+                {enCours ? "Enregistrement…" : "Enregistrer"}
+              </button>
+              <button onClick={annulerEdition} disabled={enCours}
+                style={{ flex: 1, minHeight: 44, background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 12, fontSize: 13, cursor: "pointer" }}>
+                Annuler
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Deux lignes, pas une. Avec le nom et quatre boutons côte à côte,
+             « AMINATA Diallo » tombait à « AMINATA Di… » et le téléphone à
+             « 05… » — mesuré en 375 px. Le nom prend donc toute la largeur,
+             les actions passent dessous, alignées à droite. */
+          <div key={m.id} style={{ padding: "9px 0", borderBottom: `1px solid ${C.border}` }}>
+            {/* Ce bloc doit pouvoir rétrécir : sans minWidth: 0 il garde la
+                largeur de son texte et pousse les boutons hors de l'écran.
+                C'est ce qui est arrivé en ajoutant le crayon — la corbeille
+                se retrouvait coupée au bord droit. */}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+              <div style={{ width: 32, height: 32, flexShrink: 0, borderRadius: "50%", background: C.surface2, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold", color: C.green }}>
                 {m.nom?.charAt(0).toUpperCase()}
               </div>
-              <div>
-                <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{m.nom}</div>
-                <div style={{ color: C.muted, fontSize: 11 }}>{m.telephone ? `📱 ${m.telephone} · ` : ""}{m.user_id ? "actif" : "en attente"}</div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ color: C.text, fontSize: 13, fontWeight: "bold", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.nom}</div>
+                <div style={{ color: C.muted, fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ color: m.role === "gerant" ? C.purple : C.blue, fontWeight: 600 }}>{m.role}</span>
+                  {m.telephone ? ` · 📱 ${m.telephone}` : ""} · {m.user_id ? "actif" : "en attente"}
+                </div>
               </div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, justifyContent: "flex-end", marginTop: 8 }}>
               {m.telephone && (
                 <>
                   <button onClick={() => appeler(m.telephone)} title="Appeler" style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="appeler" taille={16} /></button>
                   <button onClick={() => envoyerWhatsApp(m.telephone, `Bonjour ${m.nom}`)} title="WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
                 </>
               )}
-              <span style={{ background: (m.role === "gerant" ? C.purple : C.blue) + "22", color: m.role === "gerant" ? C.purple : C.blue, border: `1px solid ${(m.role === "gerant" ? C.purple : C.blue)}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
-                {m.role}
-              </span>
+                            <button aria-label={`Modifier les coordonnées de ${m.nom}`} title="Modifier les coordonnées" onClick={() => ouvrirEdition(m)}
+                style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="modifier" taille={16} /></button>
               <button aria-label="Retirer ce membre de la boutique" title="Retirer ce membre de la boutique" onClick={() => retirer(m)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
             </div>
           </div>
-        ))}
+        )))}
       </div>
 
       {/* CAISSE PAR VENDEUR */}
