@@ -30,19 +30,28 @@ export default function Inventaire({ produits, boutiqueActive, monNom, onRefresh
   const valider = async () => {
     if (ajustements.length === 0) { onStatut("⚠️ Aucun écart à enregistrer."); return; }
     setEnCours(true);
+    const rates = [];
     for (const a of ajustements) {
-      await supabase.from("produits").update({ stock: a.compte }).eq("id", a.p.id);
+      const { error: errStock } = await supabase.from("produits").update({ stock: a.compte }).eq("id", a.p.id);
+      if (errStock) { rates.push(`${a.p.nom} (stock non modifié)`); continue; }
       const motifLabel = MOTIFS.find(m => m.id === a.motif)?.label || a.motif;
-      await supabase.from("historique").insert({
+      const { error: errLog } = await supabase.from("historique").insert({
         boutique_id: boutiqueActive.id, heure: heure(), date_iso: todayISO(),
         texte: `📋 Inventaire ${a.p.nom} : ${a.p.stock || 0} → ${a.compte} (${a.ecart > 0 ? "+" : ""}${a.ecart}, ${motifLabel})`,
         type: "inventaire", montant: 0, benefice_etabli: 0, vendeur_nom: monNom,
         details_facture: { article: a.p.nom, ecart: a.ecart, motif: motifLabel, type: "Inventaire" },
       });
+      // Le stock est déjà corrigé ici : si la ligne d'historique rate, il faut
+      // le dire, sinon l'ajustement devient invisible dans le journal.
+      if (errLog) rates.push(`${a.p.nom} (stock corrigé mais non inscrit au journal)`);
     }
     setEnCours(false);
     setComptes({}); setMotifs({});
-    onStatut(`✅ Inventaire validé : ${ajustements.length} ajustement(s).`);
+    if (rates.length > 0) {
+      onStatut(`⚠️ Inventaire partiellement enregistré. À vérifier : ${rates.join(", ")}.`);
+    } else {
+      onStatut(`✅ Inventaire validé : ${ajustements.length} ajustement(s).`);
+    }
     onRefresh();
   };
 

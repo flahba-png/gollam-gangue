@@ -38,8 +38,16 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
     if (qte > (produitSel.stock || 0)) { onStatut(`⚠️ Stock insuffisant (${produitSel.stock} u).`); return; }
 
     setEnCours(true);
-    await supabase.from("produits").update({ stock: produitSel.stock - qte }).eq("id", produitSel.id);
-    await supabase.from("transferts").insert({
+    // Le stock sort de la boutique source AVANT que le transfert existe. Si
+    // l'un des deux rate sans qu'on le dise, la marchandise disparaît : sortie
+    // d'ici, jamais arrivée là-bas, et aucune ligne pour l'expliquer.
+    const { error: errSortie } = await supabase.from("produits").update({ stock: produitSel.stock - qte }).eq("id", produitSel.id);
+    if (errSortie) {
+      setEnCours(false);
+      onStatut(`❌ Le transfert n'a pas pu partir (${errSortie.message}). Rien n'a changé, recommence.`);
+      return;
+    }
+    const { error: errTransfert } = await supabase.from("transferts").insert({
       proprietaire_id: proprietaireId,
       source_id: active.id,
       dest_id: destId,
@@ -50,6 +58,15 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
       statut: "en_attente",
       date_envoi: today(),
     });
+    if (errTransfert) {
+      // On remet le stock comme on l'a trouvé : sans ça, les articles
+      // seraient sortis du stock sans aucun transfert pour le justifier.
+      await supabase.from("produits").update({ stock: produitSel.stock }).eq("id", produitSel.id);
+      setEnCours(false);
+      onStatut(`❌ Le transfert n'a pas pu être créé (${errTransfert.message}). Le stock a été remis comme avant.`);
+      onRefresh();
+      return;
+    }
     await logMouvement(active.id, `📤 Sortie ${qte}x ${produitSel.nom} → ${nomLieu(destId)}`, { sens: "sortie", produit_nom: produitSel.nom, qte });
     setEnCours(false);
     setProduitId(""); setDestId(""); setQuantite("1");
@@ -62,15 +79,25 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
     const { data: existant } = await supabase.from("produits")
       .select("*").eq("boutique_id", t.dest_id).ilike("nom", t.produit_nom).maybeSingle();
 
-    if (existant) {
-      await supabase.from("produits").update({ stock: (existant.stock || 0) + t.quantite }).eq("id", existant.id);
-    } else {
-      await supabase.from("produits").insert({
-        boutique_id: t.dest_id, nom: t.produit_nom,
-        prix_achat: t.prix_achat, prix_vente: t.prix_vente, stock: t.quantite,
-      });
+    const { error: errEntree } = existant
+      ? await supabase.from("produits").update({ stock: (existant.stock || 0) + t.quantite }).eq("id", existant.id)
+      : await supabase.from("produits").insert({
+          boutique_id: t.dest_id, nom: t.produit_nom,
+          prix_achat: t.prix_achat, prix_vente: t.prix_vente, stock: t.quantite,
+        });
+    if (errEntree) {
+      onStatut(`❌ Le stock n'a pas pu être ajouté (${errEntree.message}). Le transfert reste en attente, réessaie.`);
+      return;
     }
-    await supabase.from("transferts").update({ statut: "recu" }).eq("id", t.id);
+    // Si ce marquage rate, le transfert resterait « en attente » alors que le
+    // stock est déjà entré : le valider une deuxième fois doublerait le stock.
+    const { error: errStatut } = await supabase.from("transferts").update({ statut: "recu" }).eq("id", t.id);
+    if (errStatut) {
+      onStatut(`⚠️ Les ${t.quantite}x ${t.produit_nom} sont bien entrés en stock, MAIS le transfert est resté `
+        + `« en attente » (${errStatut.message}). NE LE VALIDE PAS une deuxième fois, le stock serait compté en double.`);
+      onRefresh();
+      return;
+    }
     await logMouvement(t.dest_id, `📥 Entrée ${t.quantite}x ${t.produit_nom} ← ${nomLieu(t.source_id)}`, { sens: "entree", produit_nom: t.produit_nom, qte: t.quantite });
     onStatut(`✅ ${t.quantite}x ${t.produit_nom} reçu et ajouté au stock.`);
     onRefresh();
@@ -81,15 +108,23 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
     if (!confirm(`Refuser le transfert de ${t.quantite}x ${t.produit_nom} ? Le stock sera rendu à l'expéditeur.`)) return;
     const { data: source } = await supabase.from("produits")
       .select("*").eq("boutique_id", t.source_id).ilike("nom", t.produit_nom).maybeSingle();
-    if (source) {
-      await supabase.from("produits").update({ stock: (source.stock || 0) + t.quantite }).eq("id", source.id);
-    } else {
-      await supabase.from("produits").insert({
-        boutique_id: t.source_id, nom: t.produit_nom,
-        prix_achat: t.prix_achat, prix_vente: t.prix_vente, stock: t.quantite,
-      });
+    const { error: errRetour } = source
+      ? await supabase.from("produits").update({ stock: (source.stock || 0) + t.quantite }).eq("id", source.id)
+      : await supabase.from("produits").insert({
+          boutique_id: t.source_id, nom: t.produit_nom,
+          prix_achat: t.prix_achat, prix_vente: t.prix_vente, stock: t.quantite,
+        });
+    if (errRetour) {
+      onStatut(`❌ Le stock n'a pas pu être rendu à l'expéditeur (${errRetour.message}). Le transfert reste en attente, réessaie.`);
+      return;
     }
-    await supabase.from("transferts").update({ statut: "annule" }).eq("id", t.id);
+    const { error: errAnnule } = await supabase.from("transferts").update({ statut: "annule" }).eq("id", t.id);
+    if (errAnnule) {
+      onStatut(`⚠️ Le stock est bien rendu à ${nomLieu(t.source_id)}, MAIS le transfert est resté `
+        + `« en attente » (${errAnnule.message}). NE LE REFUSE PAS une deuxième fois, le stock serait rendu en double.`);
+      onRefresh();
+      return;
+    }
     await logMouvement(t.source_id, `↩️ Retour ${t.quantite}x ${t.produit_nom} (refusé par ${nomLieu(t.dest_id)})`, { sens: "entree", produit_nom: t.produit_nom, qte: t.quantite });
     onStatut("↩️ Transfert refusé. Stock rendu à l'expéditeur.");
     onRefresh();

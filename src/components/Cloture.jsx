@@ -67,7 +67,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
   const cloturer = async () => {
     if (compte === "") { onStatut("⚠️ Saisis le montant compté en caisse."); return; }
     setEnCours(true);
-    await supabase.from("clotures").insert({
+    const { error: errCloture } = await supabase.from("clotures").insert({
       boutique_id: boutiqueActive.id,
       vendeur_nom: vendeurFiltre === "tous" ? "Tous" : vendeurFiltre,
       date: dateF,
@@ -79,6 +79,12 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
       totaux_modes: totaux,
     });
     setEnCours(false);
+    if (errCloture) {
+      // Sans ce contrôle, la caisse semblait clôturée alors que rien n'était
+      // enregistré : l'écart du jour disparaissait sans trace.
+      onStatut(`❌ La clôture n'a pas été enregistrée (${errCloture.message}). Rien n'a changé, recommence.`);
+      return;
+    }
     setFond(""); setCompte("");
     onStatut(!estPatron ? "✅ Caisse clôturée. Merci !" : ecart === 0 ? "✅ Caisse clôturée, aucun écart." : `⚠️ Caisse clôturée. Écart : ${fmt(ecart)}`);
     charger();
