@@ -702,13 +702,24 @@ export default function App() {
       refundCaisse = aDeduire;
     }
 
-    await supabase.from("historique").insert({
+    // Le stock est déjà réintégré et la dette déjà réduite au-dessus. Si
+    // l'avoir ne s'écrit pas, ces deux mouvements existent sans trace : le
+    // commerçant ne retrouverait ni le retour ni l'argent rendu. On le dit.
+    const { error: errAvoir } = await supabase.from("historique").insert({
       boutique_id: uid, heure: heure(), date_iso: todayISO(),
       texte: `↩️ Retour ${resume}${detteReduite > 0 ? " (dette réduite)" : ""}`, type: "retour",
       montant: refundCaisse, benefice_etabli: -marge,
       mode_paiement: venteLog.mode_paiement || "especes", vendeur_nom: monNom,
       details_facture: { client: clientOrig || "Client", article: resume, lignes: lignesRetour.filter(l => l.qte), total: refund, dette_reduite: detteReduite, type: "Retour / Avoir" },
     });
+    if (errAvoir) {
+      setStatut(`❌ Le retour n'a PAS été enregistré (${errAvoir.message}). `
+        + `Attention : le stock a déjà été réintégré`
+        + `${detteReduite > 0 ? ` et la dette du client réduite de ${fmt(detteReduite)}` : ""}. `
+        + `Vérifie avant de recommencer.`);
+      await chargerDonnees();
+      return;
+    }
     // Journal d'audit (action sensible : retour/avoir)
     try {
       await supabase.from("journal_audit").insert({
@@ -810,8 +821,16 @@ export default function App() {
     await loggerModif({ table: "historique", cibleId: h.id, action: "suppression", ancien: h });
 
     // 3. Supprime la ligne d'historique
-    await supabase.from("historique").delete().eq("id", h.id);
+    // Le stock a déjà été réajusté juste au-dessus. Si la suppression échoue
+    // sans qu'on le dise, le mouvement reste visible ET le stock a bougé :
+    // le commerçant recommencerait, et le stock bougerait une deuxième fois.
+    const { error: errSuppr } = await supabase.from("historique").delete().eq("id", h.id);
     await chargerDonnees();
+    if (errSuppr) {
+      setStatut(`❌ Le mouvement n'a PAS pu être supprimé (${errSuppr.message}). `
+        + `Attention : le stock a déjà été réajusté — ne recommence pas sans vérifier.`);
+      return;
+    }
     setStatut("🗑️ Mouvement supprimé (stock réajusté, trace conservée).");
   };
 
