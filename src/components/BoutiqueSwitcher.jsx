@@ -210,6 +210,7 @@ const itemStyle = {
 };
 
 const inputStyle = {
-  padding: "7px 10px", background: C.surface, border: `1px solid ${C.border}`,
-  borderRadius: 12, color: C.text, fontSize: 12, outline: "none",
+  width: "100%", minHeight: 44, boxSizing: "border-box",
+  padding: "10px 12px", background: C.surface, border: `1px solid ${C.border}`,
+  borderRadius: 12, color: C.text, fontSize: 13, outline: "none",
 };

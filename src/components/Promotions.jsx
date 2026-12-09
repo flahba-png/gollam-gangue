@@ -176,5 +176,5 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
   );
 }
 
-const inp = { padding: "8px 10px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
+const inp = { width: "100%", minHeight: 44, padding: "10px 12px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 13, boxSizing: "border-box" };
 const lbl = { display: "block", fontSize: 11, color: "var(--muted)", fontWeight: 500, marginBottom: 4 };

@@ -4,6 +4,7 @@ import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeA
 import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
 import { permsDe } from "./permissions";
+import { useBloquerFond, DEFILEMENT_CONTENU } from "./defilement";
 // Eager : écrans du démarrage / fréquents
 import Auth from "./components/Auth";
 import Dashboard from "./components/Dashboard";
@@ -142,6 +143,8 @@ export default function App() {
     if (p && p !== PAYS.code) appliquerPays(p);
   }, [boutiqueActive?.pays]);
   const [menuPlus, setMenuPlus] = useState(false);
+  // Le menu « Plus » recouvre l'écran : le fond ne doit plus bouger sous le doigt.
+  useBloquerFond(menuPlus);
   const [statut, setStatut] = useState("");
   const [chargement, setChargement] = useState(false);
   // Tout premier chargement des données : on montre la forme des cartes à venir
@@ -1653,7 +1656,7 @@ export default function App() {
         <>
           <div onClick={() => setMenuPlus(false)} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,0.5)" }} />
           <div style={{ position: "fixed", bottom: "calc(60px + var(--marge-bas))", left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, zIndex: 151, padding: "0 12px", boxSizing: "border-box" }}>
-            <div style={{ background: C.surface, border: "none", borderRadius: R.carte, padding: 10, boxShadow: OMBRE.douce, maxHeight: "68vh", overflowY: "auto" }}>
+            <div style={{ background: C.surface, border: "none", borderRadius: R.carte, padding: 10, boxShadow: OMBRE.douce, maxHeight: "68vh", ...DEFILEMENT_CONTENU }}>
               {groupesPlus.map((g, i) => (
                 <div key={g.titre} style={{ marginTop: i === 0 ? 0 : 14 }}>
                   {/* Titre inutile si la section ne contient qu'une entrée du même nom */}

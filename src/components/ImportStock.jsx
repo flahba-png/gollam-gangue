@@ -3,6 +3,7 @@ import * as XLSX from "xlsx";
 import { C, fmt , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
+import { useBloquerFond } from "../defilement";
 import { msgErreur } from "../erreurs";
 import { estIndisponible } from "../fallback";
 
@@ -31,6 +32,8 @@ const toNum = (v) => {
 };
 
 export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut, onClose }) {
+  // Tant que ce panneau est ouvert, la page du fond ne défile plus.
+  useBloquerFond(true);
   const [lignesBrutes, setLignesBrutes] = useState([]);   // tableaux de tableaux
   const [entetes, setEntetes] = useState([]);             // noms de colonnes
   const [mapping, setMapping] = useState({});             // champId -> index colonne
@@ -180,7 +183,7 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
   const aperçu = prepares.slice(0, 8);
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", padding: 16 }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", overscrollBehavior: "contain", padding: 16 }}>
       <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 18, width: "100%", maxWidth: 560, margin: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}><Icone nom="entrees" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Importer le stock (Excel / CSV)</div>

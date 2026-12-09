@@ -80,8 +80,14 @@ export default function ProduitSelect({
       {/* Champ : si un produit est sélectionné, on l'affiche en "pilule" */}
       {value && selne ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, ...champStyle }}>
-          <span style={{ flex: 1, color: C.text, fontSize: 13 }}>
-            {selne.nom} <span style={{ color: C.muted, fontSize: 11 }}>· stock {selne.stockTotal ?? selne.stock ?? 0}</span>
+          {/* `flex: 1` seul ne suffit pas : sans `minWidth: 0`, cette pilule
+              refuse de descendre sous la largeur du nom du produit. Un nom
+              long comme « CHAINE DE TRANSMISSION COMPLETE AVEC PIGNON »
+              élargissait toute la rangée et poussait le bouton d'à côté
+              hors de l'écran. */}
+          <span style={{ flex: 1, minWidth: 0, color: C.text, fontSize: 13, display: "flex", alignItems: "baseline", gap: 6 }}>
+            <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{selne.nom}</span>
+            <span style={{ color: C.muted, fontSize: 11, flexShrink: 0, whiteSpace: "nowrap" }}>· stock {selne.stockTotal ?? selne.stock ?? 0}</span>
           </span>
           <button type="button" onClick={effacer} title="Changer" aria-label="Changer de produit"
             style={{ background: "transparent", border: "none", color: C.muted, cursor: "pointer", fontSize: 15, padding: "8px 10px", margin: "-8px -6px -8px 0" }}><Icone nom="fermer" taille={16} /></button>
@@ -110,7 +116,7 @@ export default function ProduitSelect({
               <div key={g.nom} onMouseEnter={() => setSurbrillance(i)} onMouseDown={(e) => { e.preventDefault(); choisir(g); }}
                 style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 12px", cursor: "pointer",
                   background: i === surbrillance ? C.surface2 : "transparent", borderBottom: `1px solid ${C.border}` }}>
-                <div style={{ minWidth: 0 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ color: C.text, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.nom}</div>
                   {g.reference_oem && <div style={{ color: C.blue, fontSize: 11 }}>réf. {g.reference_oem}</div>}
                 </div>

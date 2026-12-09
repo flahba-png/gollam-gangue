@@ -143,11 +143,20 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
             placeholder="Article à commander…"
             onSelect={p => { setSelProduit(p); if (p) setPrix(String(p.prix_achat || "")); }}
             onNouveau={nom => setSelProduit({ id: "new_" + nom, nom, prix_achat: 0 })} />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 8, margin: "8px 0", alignItems: "end" }}>
-            <div><label style={lbl}>QTÉ</label><input type="number" min="1" value={qte} onChange={e => setQte(e.target.value)} style={inp} /></div>
-            <div><label style={lbl}>PRIX ACHAT</label><input type="number" value={prix} onChange={e => setPrix(e.target.value)} placeholder="0" style={inp} /></div>
-            <button onClick={ajouterLigne} style={{ padding: "9px 12px", background: C.green + "22", color: C.green, border: `1px solid ${C.green}55`, borderRadius: 8, fontWeight: "bold", cursor: "pointer", fontSize: 13 }}>+ </button>
+          {/* Deux champs et un bouton sur une seule rangée : une colonne
+              `1fr` ne descend pas sous la largeur de son contenu, donc le
+              bouton « + » était poussé hors de l'écran. `minmax(0, 1fr)`
+              autorise les champs à rétrécir, et le bouton passe en dessous,
+              avec son nom écrit au lieu d'un « + » muet. */}
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8, margin: "8px 0" }}>
+            <div><label style={lbl}>QTÉ</label><input type="number" min="1" inputMode="numeric" value={qte} onChange={e => setQte(e.target.value)} style={inp} /></div>
+            <div><label style={lbl}>PRIX ACHAT</label><input type="number" inputMode="numeric" value={prix} onChange={e => setPrix(e.target.value)} placeholder="0" style={inp} /></div>
           </div>
+          <button onClick={ajouterLigne}
+            style={{ width: "100%", minHeight: 44, marginBottom: 10, background: C.green + "22", color: C.green,
+              border: `1px solid ${C.green}55`, borderRadius: 8, fontWeight: 700, cursor: "pointer", fontSize: 13 }}>
+            + Ajouter l'article
+          </button>
           {lignes.map(l => (
             <div key={l.nom} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "5px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
               <span style={{ color: C.text }}>{l.qte}× {l.nom} <span style={{ color: C.muted }}>@ {fmt(l.prix)}</span></span>
@@ -213,5 +222,8 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
   );
 }
 
-const inp = { padding: "8px 10px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
+// `width: 100%` est indispensable : sans elle un champ garde sa largeur
+// naturelle (~167 px) dans une colonne plus étroite, et pousse tout ce qui
+// suit hors de l'écran — c'est ce qui faisait sortir le bouton « + ».
+const inp = { width: "100%", minHeight: 44, padding: "10px 12px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 13, boxSizing: "border-box" };
 const lbl = { display: "block", fontSize: 11, color: "var(--muted)", fontWeight: 500, marginBottom: 4 };

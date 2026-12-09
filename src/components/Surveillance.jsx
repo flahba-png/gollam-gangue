@@ -2,11 +2,14 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { C , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
+import { useBloquerFond } from "../defilement";
 import { msgErreur } from "../erreurs";
 
 // Surveillance vidéo : liste de caméras (par boutique) + lecteur HLS/M3U8.
 // hls.js est chargé dynamiquement (uniquement à l'ouverture) pour ne pas alourdir l'app.
 export default function Surveillance({ boutiqueActive, estPatron = false, onRefresh, onClose }) {
+  // Tant que ce panneau est ouvert, la page du fond ne défile plus.
+  useBloquerFond(true);
   const cameras = useMemo(() => Array.isArray(boutiqueActive?.cameras) ? boutiqueActive.cameras : [], [boutiqueActive]);
   const [active, setActive] = useState(0);
   const [gestion, setGestion] = useState(cameras.length === 0 && estPatron);
@@ -66,7 +69,7 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
   };
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 16, overflowY: "auto" }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 16, overflowY: "auto", overscrollBehavior: "contain" }}>
       <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 16, width: "100%", maxWidth: 540, marginTop: 24 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}>👁️ Surveillance — {boutiqueActive?.nom || ""}</div>

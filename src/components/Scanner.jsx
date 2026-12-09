@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { C } from "../theme";
+import { useBloquerFond } from "../defilement";
 
 // Modal de scan code-barres via la caméra arrière du téléphone.
 // La librairie html5-qrcode (~350 Ko) est chargée dynamiquement à l'ouverture
@@ -7,6 +8,8 @@ import { C } from "../theme";
 // Robuste : si la caméra est refusée/indisponible, on affiche un message
 // au lieu de planter (toutes les opérations html5-qrcode sont protégées).
 export default function Scanner({ onScan, onClose }) {
+  // Tant que ce panneau est ouvert, la page du fond ne défile plus.
+  useBloquerFond(true);
   const [erreur, setErreur] = useState("");
   const scannerRef = useRef(null);
   const scanneRef = useRef(false); // évite les doubles lectures

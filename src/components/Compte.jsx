@@ -3,6 +3,7 @@ import { C, DEVISES, PAYS_DISPO, R, TAILLES, OMBRE, ESP, styleCarte } from "../t
 import { autorisationNotifs, demanderNotifications } from "../notifications";
 import { Icone, Pastille } from "../icones";
 import { supabase } from "../supabase";
+import { useBloquerFond } from "../defilement";
 import { LANGUES_DISPO } from "../i18n";
 import BoutiqueSwitcher from "./BoutiqueSwitcher";
 import { msgErreur } from "../erreurs";
@@ -40,6 +41,8 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   pays = "CI", onPays,
   boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee , onCreerCode, onRetirerCode, codePose = false,
   comptesAppareil = [], onChangerPersonne}) {
+  // Tant que ce panneau est ouvert, la page du fond ne défile plus.
+  useBloquerFond(true);
   const [notifs, setNotifs] = useState(autorisationNotifs());
   const [logoEnCours, setLogoEnCours] = useState(false);
   // Ordinateur : deux colonnes, comme le reste de l'app (même seuil que App.jsx)
@@ -138,7 +141,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   };
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 400, background: C.bg, overflowY: "auto" }}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 400, background: C.bg, overflowY: "auto", overscrollBehavior: "contain" }}>
       {/* En-tête fixe : on peut fermer sans remonter en haut */}
       <div style={{ position: "sticky", top: 0, zIndex: 2, background: C.bg, padding: `${ESP.lg}px ${ESP.lg}px ${ESP.md}px` }}>
         <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center" }}>

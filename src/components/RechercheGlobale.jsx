@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { C, fmt , styleCarte} from "../theme";
+import { useBloquerFond } from "../defilement";
 import { Icone } from "../icones";
 
 // Recherche globale : produits, clients (crédits), mouvements/factures (historique).
@@ -7,6 +8,8 @@ import { Icone } from "../icones";
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 export default function RechercheGlobale({ produits, credits, historique, onNaviguer, onClose }) {
+  // Tant que ce panneau est ouvert, la page du fond ne défile plus.
+  useBloquerFond(true);
   const [q, setQ] = useState("");
   const inputRef = useRef(null);
 

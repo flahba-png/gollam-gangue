@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { C } from "../theme";
+import { useBloquerFond } from "../defilement";
 import { t } from "../i18n";
 
 const KEY = "gangue_onboarding_vu";
@@ -12,6 +13,8 @@ const ETAPES = [
 ];
 
 export default function Onboarding({ onFini }) {
+  // Tant que ce panneau est ouvert, la page du fond ne défile plus.
+  useBloquerFond(true);
   const [i, setI] = useState(0);
   const derniere = i === ETAPES.length - 1;
   const e = ETAPES[i];

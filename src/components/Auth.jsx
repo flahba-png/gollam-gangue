@@ -201,6 +201,9 @@ export default function Auth() {
 }
 
 const inputStyle = {
+  width: "100%",
+  minHeight: 44,
+  boxSizing: "border-box",
   padding: "10px 14px",
   background: "var(--surface2)",
   border: "1px solid var(--border)",
