@@ -22,7 +22,7 @@ export default function Onboarding({ onFini }) {
   const terminer = () => { localStorage.setItem(KEY, "1"); onFini(); };
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 600, background: C.bg, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 28, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 600, background: C.bg, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "calc(28px + var(--marge-haut)) 28px calc(28px + var(--marge-bas))", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
       <div style={{ maxWidth: 360, textAlign: "center" }}>
         <div style={{ fontSize: 60, marginBottom: 18 }}>{e.emoji}</div>
         <div style={{ fontSize: 22, fontWeight: "bold", color: C.text, marginBottom: 10 }}>{e.titre}</div>

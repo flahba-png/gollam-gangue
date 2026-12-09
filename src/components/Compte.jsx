@@ -143,7 +143,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 400, background: C.bg, overflowY: "auto", overscrollBehavior: "contain" }}>
       {/* En-tête fixe : on peut fermer sans remonter en haut */}
-      <div style={{ position: "sticky", top: 0, zIndex: 2, background: C.bg, padding: `${ESP.lg}px ${ESP.lg}px ${ESP.md}px` }}>
+      <div style={{ position: "sticky", top: 0, zIndex: 2, background: C.bg, padding: `calc(${ESP.lg}px + var(--marge-haut)) ${ESP.lg}px ${ESP.md}px` }}>
         <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: ESP.sm }}>
             <Icone nom="profil" taille={20} couleur={C.green} />

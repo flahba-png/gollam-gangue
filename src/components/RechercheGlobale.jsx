@@ -63,7 +63,7 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
   );
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 16 }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "calc(16px + var(--marge-haut)) 16px 16px" }}>
       <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 16, width: "100%", maxWidth: 480, marginTop: 24, maxHeight: "85vh", display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 14 }}>
           <input ref={inputRef} value={q} onChange={e => setQ(e.target.value)}

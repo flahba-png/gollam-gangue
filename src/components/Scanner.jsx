@@ -56,7 +56,7 @@ export default function Scanner({ onScan, onClose }) {
   }, [onScan]);
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.92)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 20 }}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.92)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "calc(20px + var(--marge-haut)) 20px calc(20px + var(--marge-bas))" }}>
       <div style={{ color: C.text, fontSize: 14, fontWeight: "bold", marginBottom: 14 }}>📷 Vise le code-barres</div>
 
       <div id="reader" style={{ width: "100%", maxWidth: 340, borderRadius: 12, overflow: "hidden", background: "#000", minHeight: 120 }} />

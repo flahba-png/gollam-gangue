@@ -183,7 +183,7 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
   const aperçu = prepares.slice(0, 8);
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", overscrollBehavior: "contain", padding: 16 }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", overscrollBehavior: "contain", padding: "calc(16px + var(--marge-haut)) 16px 16px" }}>
       <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 18, width: "100%", maxWidth: 560, margin: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}><Icone nom="entrees" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Importer le stock (Excel / CSV)</div>
