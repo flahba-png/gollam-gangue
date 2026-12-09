@@ -62,11 +62,6 @@ const pastilleHeader = {
   padding: "4px 10px", borderRadius: 999, fontSize: 11, fontWeight: 600, whiteSpace: "nowrap",
 };
 // Créances clients : toujours en rouge, c'est de l'argent qui n'est pas rentré
-const pastilleAlerte = {
-  display: "inline-flex", alignItems: "center", gap: 4,
-  background: "#FFFFFF", color: "#D93838",
-  padding: "4px 10px", borderRadius: 999, fontSize: 11, fontWeight: 700, whiteSpace: "nowrap",
-};
 const boutonHeader = {
   width: 34, height: 34, borderRadius: 999, flexShrink: 0,
   background: "rgba(255,255,255,0.18)", border: "none", color: "#FFFFFF",
@@ -1351,12 +1346,47 @@ export default function App() {
   return (
     <div className="app-shell" style={{ background: C.bg, color: C.text, minHeight: "100dvh", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", maxWidth: 480, margin: "0 auto" }}>
 
-      <div className="app-header" style={{ background: DEGRADE, padding: "14px 16px 18px", paddingTop: "calc(14px + var(--marge-haut))", borderRadius: "0 0 20px 20px", position: "sticky", top: 0, zIndex: 100, display: "flex", justifyContent: "space-between", alignItems: "center", boxShadow: OMBRE.header }}>
-        <div>
-          <div style={{ fontSize: 17, fontWeight: 700, color: "#FFFFFF", letterSpacing: -0.2 }}>Gollam</div>
-          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)" }}>Gestion Commerciale</div>
+      {/* Deux rangées : le nom du lieu a la première pour lui seul. Sur une
+          seule rangée, dès qu'une pastille apparaissait (essai, file
+          d'attente), « ENTREPOT PRINCIPAL ADJAME » tombait à « EN… ».
+          Le lieu où l'on travaille passe avant les chiffres. */}
+      <div className="app-header" style={{ background: DEGRADE, padding: "12px 16px 14px", paddingTop: "calc(12px + var(--marge-haut))", borderRadius: "0 0 20px 20px", position: "sticky", top: 0, zIndex: 100, display: "flex", flexDirection: "column", gap: 8, boxShadow: OMBRE.header }}>
+       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        {/* En-tête : le NOM DU LIEU d'abord, « Gollam » en dessous.
+            Avant, l'en-tête annonçait le nom de l'app — information inutile à
+            quelqu'un qui l'a déjà ouverte — et le lieu actif n'était écrit
+            NULLE PART sur les écrans : il fallait ouvrir Mon compte pour
+            savoir dans quelle boutique on travaillait. Avec deux boutiques et
+            un entrepôt, une vente pouvait être enregistrée au mauvais endroit
+            sans que personne ne s'en aperçoive. Le titre est cliquable : il
+            mène à l'endroit où l'on change de boutique. */}
+        <button onClick={() => setCompteOuvert(true)}
+          aria-label="Changer de boutique"
+          style={{ background: "transparent", border: "none", padding: 0, textAlign: "left", cursor: "pointer", minWidth: 0, flex: 1, marginRight: 8 }}>
+          <div style={{ fontSize: 17, fontWeight: 700, color: "#FFFFFF", letterSpacing: -0.2,
+            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {vueGlobale ? "🌍 Toutes les boutiques"
+              : `${boutiqueActive?.type === "entrepot" ? "🏬" : "🏪"} ${boutiqueActive?.nom || "Ma boutique"}`}
+          </div>
+          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)",
+            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {vueGlobale ? `${boutiques.length} lieu(x) · Gollam`
+              : [boutiqueActive?.ville, "Gollam"].filter(Boolean).join(" · ")}
+          </div>
+        </button>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
+          <button onClick={() => setRechercheOuverte(true)} title="Recherche globale" aria-label="Recherche globale" style={boutonHeader}>
+            <Icone nom="recherche" taille={17} />
+          </button>
+          <button onClick={() => setCompteOuvert(true)} title="Mon compte" aria-label="Mon compte" style={boutonHeader}>
+            <Icone nom="profil" taille={17} />
+          </button>
         </div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+       </div>
+
+       {/* 2e rangée : les chiffres et alertes. Masquée s'il n'y en a aucun,
+           pour ne pas voler de la hauteur d'écran pour du vide. */}
+       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           {enAttente > 0 && (
             <div style={pastilleHeader} title="Opérations en attente de synchronisation">
               <Icone nom="heure" taille={12} /> {enAttente}
@@ -1375,18 +1405,14 @@ export default function App() {
           {!estPatron && (
             <div style={pastilleHeader}>{monNom}</div>
           )}
+          {/* Le montant des créances était affiché ici, en rouge, sur tous les
+              écrans. Un nombre négatif sans étiquette : son explication tenait
+              dans une bulle d'aide, qui n'existe pas au doigt. Il doublonnait
+              l'accueil, qui le montre avec son nom et le nombre de clients, et
+              l'onglet Crédits, qui porte déjà sa pastille. Supprimé. */}
           {peutVoirBenefice && (
-            <>
-              <div style={pastilleAlerte} title="Créances clients (argent que tes clients te doivent)">-{fmt(kpi.dettes)}</div>
-              <div style={pastilleHeader}>{kpi.benefice >= 0 ? "+" : ""}{fmt(kpi.benefice)}</div>
-            </>
+            <div style={pastilleHeader}>{kpi.benefice >= 0 ? "+" : ""}{fmt(kpi.benefice)}</div>
           )}
-          <button onClick={() => setRechercheOuverte(true)} title="Recherche globale" aria-label="Recherche globale" style={boutonHeader}>
-            <Icone nom="recherche" taille={17} />
-          </button>
-          <button onClick={() => setCompteOuvert(true)} title="Mon compte" aria-label="Mon compte" style={boutonHeader}>
-            <Icone nom="profil" taille={17} />
-          </button>
         </div>
       </div>
 
