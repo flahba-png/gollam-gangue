@@ -211,7 +211,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
                   );
                 })}
                 <button onClick={() => validerReception(b)} style={{ width: "100%", marginTop: 8, padding: "8px 0", background: C.green, color: C.bg, border: "none", borderRadius: 6, fontWeight: "bold", fontSize: 12, cursor: "pointer" }}>
-                  Valider la réception (ajoute au stock)
+                  J'ai bien reçu (ajoute au stock)
                 </button>
               </div>
             )}

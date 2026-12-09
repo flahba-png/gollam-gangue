@@ -11,7 +11,7 @@ export const TRADUCTIONS = {
   transferts:   { fr: "Transferts",  en: "Transfers",  bm: "", ff: "" },
   historique:   { fr: "Historique",  en: "History",    bm: "", ff: "" },
   stock:        { fr: "Stock",       en: "Stock",      bm: "", ff: "" },
-  reassort:     { fr: "Réassort",    en: "Restock",    bm: "", ff: "" },
+  reassort:     { fr: "À racheter",    en: "Restock",    bm: "", ff: "" },
   credits:      { fr: "Crédits",     en: "Credit",     bm: "", ff: "" },
   clients:      { fr: "Clients",     en: "Customers",  bm: "", ff: "" },
   documents:    { fr: "Documents",   en: "Documents",  bm: "", ff: "" },
@@ -93,7 +93,7 @@ export const TRADUCTIONS = {
   rembourse:       { fr: "Remboursé",       en: "Repaid",        bm: "", ff: "" },
 
   // ---- Dashboard ----
-  chiffre_affaires: { fr: "Chiffre d'affaires", en: "Revenue",    bm: "", ff: "" },
+  chiffre_affaires: { fr: "Total des ventes", en: "Revenue",    bm: "", ff: "" },
   depenses:         { fr: "Dépenses",       en: "Expenses",      bm: "", ff: "" },
   benefice_net:     { fr: "Bénéfice net",   en: "Net profit",    bm: "", ff: "" },
   creances:         { fr: "Créances clients", en: "Receivables", bm: "", ff: "" },
@@ -106,9 +106,9 @@ export const TRADUCTIONS = {
   // ---- Caisse (clôture) ----
   encaissements_jour: { fr: "Encaissements du jour", en: "Today's takings", bm: "", ff: "" },
   comptage_especes:   { fr: "Comptage des espèces", en: "Cash count", bm: "", ff: "" },
-  fond_caisse:        { fr: "Fond de caisse (ouverture)", en: "Opening float", bm: "", ff: "" },
+  fond_caisse:        { fr: "Argent en caisse au début", en: "Opening float", bm: "", ff: "" },
   ventes_especes:     { fr: "+ Ventes espèces", en: "+ Cash sales", bm: "", ff: "" },
-  attendu_caisse:     { fr: "= Attendu en caisse", en: "= Expected in till", bm: "", ff: "" },
+  attendu_caisse:     { fr: "= Ce qui doit être en caisse", en: "= Expected in till", bm: "", ff: "" },
   compte_physique:    { fr: "Compté physiquement", en: "Counted physically", bm: "", ff: "" },
   ecart:              { fr: "Écart", en: "Difference", bm: "", ff: "" },
   cloturer_caisse:    { fr: "Clôturer la caisse", en: "Close the till", bm: "", ff: "" },
@@ -121,7 +121,7 @@ export const TRADUCTIONS = {
   appeler:            { fr: "Appeler", en: "Call", bm: "", ff: "" },
   doit:               { fr: "Doit", en: "Owes", bm: "", ff: "" },
   a_jour:             { fr: "À jour", en: "Up to date", bm: "", ff: "" },
-  plafond_credit:     { fr: "Plafond de crédit", en: "Credit limit", bm: "", ff: "" },
+  plafond_credit:     { fr: "Limite de crédit", en: "Credit limit", bm: "", ff: "" },
   historique_achat:   { fr: "Historique d'achat", en: "Purchase history", bm: "", ff: "" },
 
   // ---- Équipe ----
@@ -136,13 +136,13 @@ export const TRADUCTIONS = {
   a_receptionner:     { fr: "À réceptionner", en: "To receive", bm: "", ff: "" },
   envoyer_transfert:  { fr: "Envoyer un transfert", en: "Send a transfer", bm: "", ff: "" },
   destination:        { fr: "Destination", en: "Destination", bm: "", ff: "" },
-  valider_reception:  { fr: "Valider la réception", en: "Confirm receipt", bm: "", ff: "" },
+  valider_reception:  { fr: "J'ai bien reçu", en: "Confirm receipt", bm: "", ff: "" },
   refuser:            { fr: "Refuser", en: "Reject", bm: "", ff: "" },
   mes_envois:         { fr: "Mes envois récents", en: "My recent sends", bm: "", ff: "" },
 
   // ---- Réassort / fournisseurs ----
   commandes_cours:    { fr: "Commandes en cours", en: "Pending orders", bm: "", ff: "" },
-  reassort_suggere:   { fr: "Réassort suggéré", en: "Suggested restock", bm: "", ff: "" },
+  reassort_suggere:   { fr: "À racheter bientôt", en: "Suggested restock", bm: "", ff: "" },
   mes_fournisseurs:   { fr: "Mes fournisseurs", en: "My suppliers", bm: "", ff: "" },
   commander_whatsapp: { fr: "Commander via WhatsApp", en: "Order via WhatsApp", bm: "", ff: "" },
   marquer_recue:      { fr: "Marquer reçue", en: "Mark received", bm: "", ff: "" },
@@ -158,7 +158,7 @@ export const TRADUCTIONS = {
   taux_marge:         { fr: "Taux de marge", en: "Margin rate", bm: "", ff: "" },
   nb_ventes:          { fr: "Nb ventes", en: "Sales count", bm: "", ff: "" },
   panier_moyen:       { fr: "Panier moyen", en: "Average basket", bm: "", ff: "" },
-  palmares:           { fr: "Palmarès des ventes", en: "Sales ranking", bm: "", ff: "" },
+  palmares:           { fr: "Les plus vendus", en: "Sales ranking", bm: "", ff: "" },
   stocks_dormants:    { fr: "Stocks dormants", en: "Dead stock", bm: "", ff: "" },
 
   // ---- Chat ----

@@ -80,7 +80,7 @@ export const texteRapportMensuel = (historique, credits, boutique, moisISO) => {
   return [
     `📊 ${boutique?.nom || "Boutique"} — Rapport ${moisLabel(moisISO)}`,
     `———`,
-    `💰 Chiffre d'affaires : ${fmt(k.ca)}`,
+    `💰 Total des ventes : ${fmt(k.ca)}`,
     `📈 Bénéfice net : ${fmt(k.benefice)}`,
     `💸 Dépenses : ${fmt(k.depenses)}`,
     `📒 Créances en cours : ${fmt(k.creances)} (${k.nbDebiteurs} client(s))`,

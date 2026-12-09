@@ -160,7 +160,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
                   <div style={{ display: "flex", gap: 8 }}>
                     <button onClick={() => valider(t)}
                       style={{ flex: 1, padding: "7px 0", background: C.green, color: C.bg, border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
-                      ✅ Valider la réception
+                      ✅ J'ai bien reçu
                     </button>
                     <button onClick={() => refuser(t)}
                       style={{ padding: "7px 12px", background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>

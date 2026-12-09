@@ -62,7 +62,7 @@ describe("Transferts : la marchandise ne doit jamais disparaître en silence", (
       produit_nom: "PATIN CD110", quantite: 3, prix_achat: 500, prix_vente: 1000, date_envoi: "09/12/2026" };
     tableQuiEchoue = "transferts";
     const { onStatut } = rendre([T]);
-    await userEvent.click([...document.querySelectorAll("button")].find(b => /Valider la réception/.test(b.textContent)));
+    await userEvent.click([...document.querySelectorAll("button")].find(b => /J'ai bien reçu/.test(b.textContent)));
     await waitFor(() => expect(onStatut).toHaveBeenCalled());
     // Le stock est entré : si le statut ne change pas, valider une 2e fois
     // doublerait le stock. Il faut le dire au patron.
