@@ -20,7 +20,7 @@ const exporterCSV = (historique) => {
   URL.revokeObjectURL(url);
 };
 
-export default function Historique({ historique, produits, boutiqueId, onRefresh, onImprimer, onWhatsApp, onRetour, voirBenefice = true, peutRetourner = true, peutModifier = false, onSupprimer }) {
+export default function Historique({ historique, produits, boutiqueId, onRefresh, onImprimer, onWhatsApp, onRetour, voirBenefice = true, peutRetourner = true, peutModifier = false, onSupprimer, joursCharges = 0, toutCharge = false, onToutCharger }) {
   const [filtreDate, setFiltreDate] = useState("");
   const [filtreType, setFiltreType] = useState("tous");
   const [showReset, setShowReset] = useState(false);
@@ -200,6 +200,25 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
                 fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
               Afficher 50 de plus ({histoFiltre.length - limite} restantes)
             </button>
+          )}
+          {/* L'app ne charge pas tout l'historique à l'ouverture : au bout de
+              quelques mois ce serait plusieurs mégaoctets à chaque fois, sur
+              un téléphone en 3G. On le DIT, au lieu de laisser croire que les
+              anciennes opérations ont disparu. */}
+          {!toutCharge && joursCharges > 0 && histoFiltre.length > 0 && (
+            <div style={{ marginTop: 12, padding: "10px 12px", background: C.surface2,
+              borderRadius: 8, border: `1px solid ${C.border}` }}>
+              <div style={{ color: C.muted, fontSize: 11, marginBottom: 8, lineHeight: 1.5 }}>
+                Seules les opérations des {joursCharges} derniers jours sont chargées,
+                pour que l'app reste rapide. Les plus anciennes sont toujours en sécurité.
+              </div>
+              <button onClick={onToutCharger}
+                style={{ width: "100%", padding: "10px 0", background: "transparent",
+                  color: C.text, border: `1px solid ${C.border}`, borderRadius: 8,
+                  fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                Charger tout l'historique
+              </button>
+            </div>
           )}
           {histoFiltre.length === 0 && (
             historique.length === 0

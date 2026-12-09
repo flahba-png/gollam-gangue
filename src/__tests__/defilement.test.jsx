@@ -14,6 +14,34 @@ const OPS = Array.from({ length: 80 }, (_, i) => ({
   heure: "10:00", date_iso: "2026-12-08", details_facture: { lignes: [] },
 }));
 
+describe("Historique : profondeur chargée annoncée au commerçant", () => {
+  it("dit que seuls les N derniers jours sont chargés, et propose le reste", async () => {
+    const charger = vi.fn();
+    const { container } = render(
+      <Historique historique={OPS} produits={[]} boutiqueId="b1"
+        onRefresh={() => {}} onImprimer={() => {}} onWhatsApp={() => {}} onRetour={() => {}}
+        joursCharges={180} toutCharge={false} onToutCharger={charger} />
+    );
+    // Sans ce message, le commerçant croirait ses anciennes ventes perdues.
+    expect(container.textContent).toContain("180 derniers jours");
+    expect(container.textContent).toContain("toujours en sécurité");
+    const bouton = [...container.querySelectorAll("button")]
+      .find(b => b.textContent.includes("Charger tout l'historique"));
+    expect(bouton).toBeTruthy();
+    bouton.click();
+    expect(charger).toHaveBeenCalled();
+  });
+
+  it("ne propose plus rien une fois que tout est chargé", () => {
+    const { container } = render(
+      <Historique historique={OPS} produits={[]} boutiqueId="b1"
+        onRefresh={() => {}} onImprimer={() => {}} onWhatsApp={() => {}} onRetour={() => {}}
+        joursCharges={180} toutCharge={true} onToutCharger={() => {}} />
+    );
+    expect(container.textContent).not.toContain("Charger tout l'historique");
+  });
+});
+
 describe("Défilement : une seule zone qui défile, la page", () => {
   it("l'historique coule dans la page, sans boîte interne qui attrape le pouce", () => {
     const { container } = render(

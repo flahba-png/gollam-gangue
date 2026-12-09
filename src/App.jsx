@@ -71,10 +71,24 @@ const boutonHeader = {
 };
 
 // Colonnes du catalogue chargées partout, SAUF `photo` (voir chargerProduitsSansPhoto)
+// Profondeur d'historique chargée par défaut, en jours. 180 = 6 mois, la
+// période la plus longue que l'app calcule (statistiques sur 6 mois). Au-delà,
+// l'écran Historique propose de tout charger à la demande.
+const JOURS_HISTORIQUE = 180;
+
 const COLS_PRODUIT = "id, boutique_id, nom, marque, categorie, prix_achat, prix_vente, prix_demi_gros, prix_gros, seuil_demi_gros, seuil_gros, stock, seuil_alerte, fournisseur_id, code_barre, reference_oem, compatibilite, frais_unitaire, unites_par_carton, created_at";
 
 export default function App() {
   const [session, setSession] = useState(null);
+  // PROFONDEUR DE L'HISTORIQUE. L'app chargeait TOUT l'historique à chaque
+  // ouverture. Invisible la première semaine, fatal au bout de six mois :
+  // une boutique qui fait 50 opérations par jour accumule 9 000 lignes, et
+  // chacune porte sa facture complète en JSON. Plusieurs mégaoctets à chaque
+  // ouverture, sur un téléphone en 3G.
+  // 180 jours couvre tout ce que l'app calcule — les statistiques remontent
+  // à 6 mois (caMensuel(historique, 6)) et les exports comptables au mois en
+  // cours — donc aucun chiffre ne change. Au-delà, le commerçant demande.
+  const [toutHistorique, setToutHistorique] = useState(false);
   // Supabase relit la session sur le disque de façon asynchrone. Tant qu'elle
   // n'a pas répondu, `session` vaut null — et sans ce drapeau l'app affichait
   // l'écran de connexion à CHAQUE ouverture, le temps de la lecture. Le
@@ -537,7 +551,19 @@ export default function App() {
     try {
       const [{ data: prods }, { data: histo }, { data: creds }, { data: transf }] = await Promise.all([
         chargerProduitsSansPhoto(ids),
-        supabase.from("historique").select("*").in("boutique_id", ids).order("created_at", { ascending: false }),
+        (() => {
+          const q = supabase.from("historique").select("*").in("boutique_id", ids)
+            .order("created_at", { ascending: false });
+          if (toutHistorique) return q;
+          const depuis = new Date();
+          depuis.setDate(depuis.getDate() - JOURS_HISTORIQUE);
+          // On filtre sur created_at et non sur date_iso : created_at est posé
+          // par la base et toujours rempli, alors que date_iso est la date
+          // métier saisie par le commerçant (une vente de samedi notée lundi)
+          // et peut manquer sur d'anciennes lignes. Filtrer sur un champ qui
+          // peut être vide ferait disparaître ces opérations de l'écran.
+          return q.gte("created_at", depuis.toISOString());
+        })(),
         supabase.from("credits").select("*").in("boutique_id", ids),
         supabase.from("transferts").select("*").eq("proprietaire_id", session.user.id).order("created_at", { ascending: false }),
       ]);
@@ -577,7 +603,7 @@ export default function App() {
       // si la requête échoue.
       setPremierChargement(false);
     }
-  }, [session, boutiqueActive, vueGlobale, boutiques]);
+  }, [session, boutiqueActive, vueGlobale, boutiques, toutHistorique]);
 
   useEffect(() => { chargerDonnees(); }, [chargerDonnees]);
 
@@ -1503,7 +1529,8 @@ export default function App() {
             <Transferts produits={produits} boutiques={boutiques} active={boutiqueActive} proprietaireId={session.user.id} transferts={transferts} onRefresh={chargerDonnees} onStatut={setStatut} />
           )
         )}
-        {onglet === "historique" && <Historique historique={historique} produits={produits} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onImprimer={h => imprimerFacture(h, boutique)} onWhatsApp={h => envoyerRecuWhatsApp(h, boutique)} onRetour={effectuerRetour} voirBenefice={peutVoirBenefice} peutRetourner={perms.vente_modifier || estPatron} peutModifier={perms.vente_modifier || estPatron} onSupprimer={supprimerMouvement} />}
+        {onglet === "historique" && <Historique historique={historique} produits={produits} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onImprimer={h => imprimerFacture(h, boutique)} onWhatsApp={h => envoyerRecuWhatsApp(h, boutique)} onRetour={effectuerRetour} voirBenefice={peutVoirBenefice}
+          joursCharges={JOURS_HISTORIQUE} toutCharge={toutHistorique} onToutCharger={() => setToutHistorique(true)} peutRetourner={perms.vente_modifier || estPatron} peutModifier={perms.vente_modifier || estPatron} onSupprimer={supprimerMouvement} />}
         {onglet === "stock" && <Stock produits={produits} boutiqueId={boutiqueActive?.id} boutique={boutiqueActive} onRefresh={chargerDonnees} fournisseurs={fournisseurs} onTransfer={!vueGlobale && boutiques.length > 1 ? () => setOnglet("transferts") : null} voirPrixAchat={perms.prix_achat_voir} peutModifier={perms.stock_modifier || estPatron} onAudit={loggerModif} onStatut={setStatut} />}
         {onglet === "fournisseurs" && ouvert("fournisseurs") && estPatron && (
           vueGlobale ? (
