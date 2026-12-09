@@ -58,7 +58,7 @@ export const imprimerRapportMensuel = (historique, credits, boutique, moisISO) =
       <button onclick="window.print()">🖨️ Imprimer / PDF</button>
     </div>
     <h1>${esc(boutique?.nom || "Boutique")} — Rapport mensuel</h1>
-    <div class="sub">${label} · ${boutique?.ville || ""}${boutique?.rccm ? " · RCCM " + boutique.rccm : ""}</div>
+    <div class="sub">${esc(label)} · ${esc(boutique?.ville || "")}${boutique?.rccm ? " · RCCM " + esc(boutique.rccm) : ""}</div>
     <div class="kpis">
       <div class="kpi"><div class="l">Chiffre d'affaires</div><div class="v green">${fmt(k.ca)}</div></div>
       <div class="kpi"><div class="l">Bénéfice net</div><div class="v ${k.benefice >= 0 ? "green" : "red"}">${fmt(k.benefice)}</div></div>

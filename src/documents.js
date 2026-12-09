@@ -45,7 +45,7 @@ export const imprimerDocument = (doc, boutique) => {
       </table>
     </div>` : "";
 
-  w.document.write(`<html><head><title>${titre} ${doc.numero || ""}</title><style>
+  w.document.write(`<html><head><title>${esc(titre)} ${esc(doc.numero || "")}</title><style>
     body{font-family:Arial,sans-serif;color:#222;max-width:720px;margin:auto;padding:30px}
     .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1FD08A;padding-bottom:16px;margin-bottom:6px}
     .logo{width:54px;height:54px;border-radius:50%;border:2px solid #1FD08A;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:bold;color:#1FD08A;float:left;margin-right:12px}
@@ -69,7 +69,7 @@ export const imprimerDocument = (doc, boutique) => {
   </style></head><body>
     <div class="barre noprint">
       <button onclick="window.close()">← Retour</button>
-      <span style="font-weight:bold">${titre} ${doc.numero || ""}</span>
+      <span style="font-weight:bold">${esc(titre)} ${esc(doc.numero || "")}</span>
       <button onclick="window.print()">🖨️ Imprimer</button>
     </div>
     <div class="top">

@@ -391,7 +391,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
       .solde{margin-top:18px;font-size:18px;font-weight:bold;text-align:right;color:${clientSel.dette > 0 ? "#c00" : "#0a0"}}
     </style></head><body>
       <h1>${esc(boutique?.nom || "Boutique")}</h1>
-      <div class="sub">État de compte — ${clientSel.nom}${clientSel.phone ? " · " + clientSel.phone : ""} · ${new Date().toLocaleDateString("fr-FR")}</div>
+      <div class="sub">État de compte — ${esc(clientSel.nom)}${clientSel.phone ? " · " + esc(clientSel.phone) : ""} · ${new Date().toLocaleDateString("fr-FR")}</div>
       <table><tr><th>Date</th><th>Opération</th><th style="text-align:right">Type</th><th style="text-align:right">Montant</th></tr>${lignes || '<tr><td colspan="4">Aucune opération.</td></tr>'}</table>
       <div class="solde">RESTE À PAYER : ${fmt(clientSel.dette)}</div>
     </body></html>`);

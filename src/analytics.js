@@ -178,8 +178,8 @@ export const exporterAnalysePDF = (data, boutique) => {
     th{background:#f5f5f5;font-size:11px;text-transform:uppercase}
     .f{margin-top:30px;font-size:11px;color:#999;text-align:center;border-top:1px solid #ddd;padding-top:12px}
   </style></head><body>
-    <h1>${boutique?.nom || "Boutique"}</h1>
-    <div class="sub">Rapport financier · ${boutique?.ville || ""} · ${today()}</div>
+    <h1>${escHtml(boutique?.nom || "Boutique")}</h1>
+    <div class="sub">Rapport financier · ${escHtml(boutique?.ville || "")} · ${today()}</div>
     <div class="kpis">
       <div class="kpi"><div class="l">Chiffre d'affaires</div><div class="v" style="color:#00A884">${fmt(kpi.ca)}</div></div>
       <div class="kpi"><div class="l">Dépenses</div><div class="v" style="color:#c00">${fmt(kpi.depenses)}</div></div>

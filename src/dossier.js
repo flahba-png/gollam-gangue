@@ -133,7 +133,7 @@ export const imprimerDossierActivite = (historique, credits, produits, boutique,
     </div>
 
     <h1>${esc(boutique?.nom || "Boutique")}</h1>
-    <div class="sub">Dossier d'activité · ${debut} à ${fin} · ${boutique?.siege || boutique?.ville || ""}</div>
+    <div class="sub">Dossier d'activité · ${esc(debut)} à ${esc(fin)} · ${esc(boutique?.siege || boutique?.ville || "")}</div>
     <div class="ident">${ident || "Établi le " + new Date().toLocaleDateString("fr-FR")}</div>
 
     <h2>Synthèse sur 12 mois</h2>
