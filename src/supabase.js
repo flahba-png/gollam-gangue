@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { verrouPose, stockageMemoire } from "./verrou";
+import { fetchAvecDelai } from "./reseau";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -11,6 +12,11 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const avecVerrou = (() => { try { return verrouPose(); } catch { return false; } })();
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  // Un réseau faible ne rend jamais la main : sans délai maximum, une vente
+  // pouvait laisser le vendeur devant « Enregistrement… » pendant des
+  // minutes. On abandonne au bout de 15 s, et l'opération part en file
+  // d'attente au lieu d'être perdue.
+  global: { fetch: fetchAvecDelai() },
   auth: {
     ...(avecVerrou ? { storage: stockageMemoire } : {}),
     // Ces trois options sont déjà les valeurs par défaut de la librairie.

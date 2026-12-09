@@ -40,6 +40,8 @@ import { prixMensuel, planEffectif, planAutorise } from "./plans";
 import { notifier, dernierLu, marquerLu, apercuMessage } from "./notifications";
 import { imprimerFacture, envoyerRecuWhatsApp } from "./receipt";
 import { lireOutbox, ajouterOutbox, retirerOutbox, tailleOutbox } from "./outbox";
+import { nouvelIdOperation, nettoyerVieillesEtapes } from "./idempotence";
+import { estPanneReseau } from "./reseau";
 import { sauverCache, lireCache, ageCache } from "./cache";
 import { msgErreur } from "./erreurs";
 import { synchroniserFilets, tailleFilet } from "./fallback";
@@ -407,6 +409,9 @@ export default function App() {
     // Sans ça, la boutique retape son mot de passe après une semaine sans
     // ouvrir l'app (comportement normal d'iOS/Safari).
     protegerStockageLocal();
+    // Ménage des opérations en suspens de plus de 7 jours : elles ne seront
+    // plus rejouées, inutile de garder leur trace sur l'appareil.
+    nettoyerVieillesEtapes();
 
     supabase.auth.getSession()
       .then(({ data: { session } }) => setSession(session))
@@ -867,8 +872,12 @@ export default function App() {
   const enregistrerForm = async (donnees) => {
     if (!boutiqueActive) { setStatut("⚠️ Sélectionne une boutique d'abord."); return; }
 
+    // Le numéro est posé AVANT le premier essai : c'est lui qui permettra
+    // de rejouer l'opération sans jamais la compter deux fois.
+    const opId = nouvelIdOperation();
+
     if (!navigator.onLine) {
-      const n = ajouterOutbox({ id: `op_${Date.now()}`, boutiqueId: boutiqueActive.id, donnees });
+      const n = ajouterOutbox({ id: `op_${Date.now()}`, opId, boutiqueId: boutiqueActive.id, donnees });
       setEnAttente(n);
       if (donnees.action === "vente") bipVente();
       setStatut(`📡 Hors-ligne — opération mise en file (${n}). Synchronisation auto au retour du réseau.`);
@@ -877,8 +886,19 @@ export default function App() {
 
     setChargement(true);
     setStatut("⏳ Enregistrement...");
-    const { ok, err } = await ecrireOperation(donnees, boutiqueActive.id, monNom);
+    const { ok, err, reseau } = await ecrireOperation(donnees, boutiqueActive.id, monNom, opId);
     if (ok) { await chargerDonnees(); if (donnees.action === "vente") bipVente(); setStatut("✅ Enregistré"); }
+    else if (reseau || estPanneReseau(err)) {
+      // Réseau faible : le téléphone se croit en ligne, mais rien ne passe.
+      // Avant, l'opération était simplement perdue et le vendeur devait la
+      // ressaisir — s'il y pensait. Elle part maintenant dans la même file
+      // que le mode hors-ligne, avec son numéro : elle repartira seule, et
+      // ne pourra pas être comptée deux fois.
+      const n = ajouterOutbox({ id: `op_${Date.now()}`, opId, boutiqueId: boutiqueActive.id, donnees });
+      setEnAttente(n);
+      if (donnees.action === "vente") bipVente();
+      setStatut(`📡 Réseau trop faible — opération mise en file (${n}). Elle partira seule dès que ça passe.`);
+    }
     else { bipErreur(); setStatut(`❌ ${err}`); }
     setChargement(false);
   };
@@ -892,7 +912,9 @@ export default function App() {
     setStatut(`🔄 Synchronisation de ${items.length} opération(s)...`);
     let echecs = 0;
     for (const it of items) {
-      const { ok } = await ecrireOperation(it.donnees, it.boutiqueId, monNom);
+      // `it.opId` : le même numéro qu'au premier essai. S'il est déjà passé
+      // en base, ecrireOperation le voit et ne refait rien.
+      const { ok } = await ecrireOperation(it.donnees, it.boutiqueId, monNom, it.opId || null);
       if (ok) retirerOutbox(it.id);
       else echecs++;
     }

@@ -1,5 +1,7 @@
 import { supabase } from "./supabase";
 import { fmt, todayISO, heure, isoVersFr } from "./theme";
+import { noterEtape, etapeFaite, oublierOperation } from "./idempotence";
+import { estPanneReseau } from "./reseau";
 
 // Date métier d'une opération : celle que la boutique a saisie si elle est
 // valide et pas dans le futur, sinon aujourd'hui. On ne fait jamais confiance
@@ -59,12 +61,27 @@ export const rendreAuStock = async (id, qte, essais = 5) => {
 // Cœur d'écriture des opérations métier (vente, crédit, réception stock, dépense).
 // Extrait d'App.jsx : aucune dépendance à React, donc testable isolément.
 // Renvoie { ok: true } ou { ok: false, err: "message lisible" }.
-export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
+export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = null) => {
   const { action, nom, quantite, prixVente, prixAchat, montantDepense, isCredit, client, avance, modePaiement = "especes", clientPhone = "", paiements = null } = donnees;
   const uid = boutiqueId;
   // date_iso = jour auquel l'opération compte (modifiable à la saisie)
   // heure    = instant réel de la saisie, jamais retouché : c'est la trace
   const dateIso = dateMetier(donnees.dateOp);
+
+  // Réseau faible : une opération peut être rejouée alors qu'elle est DÉJÀ
+  // passée (la base l'a reçue, la réponse s'est perdue). Avant de refaire
+  // quoi que ce soit, on demande à la base si elle connaît ce numéro.
+  if (opId) {
+    const { data: deja, error: errDeja } = await supabase
+      .from("historique").select("id").eq("op_id", opId).limit(1);
+    // Une erreur ici (colonne absente, réseau coupé) ne doit pas bloquer :
+    // on continue, les autres garde-fous restent en place.
+    if (!errDeja && deja && deja.length > 0) {
+      oublierOperation(opId);
+      return { ok: true, deja: true };
+    }
+  }
+
   const log = { boutique_id: uid, heure: heure(), date_iso: dateIso, texte: "", type: action, montant: 0, benefice_etabli: 0, details_facture: null, mode_paiement: modePaiement, paiements: null, vendeur_nom: monNom };
   // Paiement mixte : on garde la répartition et on étiquette le mode
   if (paiements && typeof paiements === "object" && Object.keys(paiements).length) {
@@ -114,16 +131,22 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
     // 3. Écriture : décrément protégé contre les saisies simultanées.
     // Si une autre caisse a vendu entre-temps, on relit et on recommence ;
     // si un article échoue, on rend ce qui a déjà été retiré (rien à moitié fait).
-    const retires = [];
-    for (const r of resolues) {
-      const res = await retirerDuStock(r.produit.id, r.qte);
-      if (!res.ok) {
-        for (const f of retires) await rendreAuStock(f.id, f.qte);
-        return { ok: false, err: `${r.nom} : ${res.err}` };
+    // Si cette opération a déjà retiré le stock lors d'un essai précédent,
+    // on ne le retire pas une deuxième fois. Sans cette note, un rejeu après
+    // coupure viderait le stock deux fois pour une seule vente.
+    if (!etapeFaite(opId, "stock")) {
+      const retires = [];
+      for (const r of resolues) {
+        const res = await retirerDuStock(r.produit.id, r.qte);
+        if (!res.ok) {
+          for (const f of retires) await rendreAuStock(f.id, f.qte);
+          return { ok: false, err: `${r.nom} : ${res.err}` };
+        }
+        retires.push({ id: r.produit.id, qte: r.qte });
       }
-      retires.push({ id: r.produit.id, qte: r.qte });
+      noterEtape(opId, "stock");
+      await marquerMouvement(resolues.map(r => r.produit.id), dateIso);
     }
-    await marquerMouvement(resolues.map(r => r.produit.id), dateIso);
 
     if (isCredit) {
       log.texte = `📉 [CRÉDIT] ${resume} → ${client}`;
@@ -134,8 +157,11 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
       // sortie et plus personne ne sait que le client doit de l'argent.
       // On s'arrête avant d'enregistrer la vente : mieux vaut que le
       // commerçant recommence que de perdre une créance.
-      const { error: errCredit } = await supabase.from("credits").insert({ boutique_id: uid, client, client_phone: clientPhone, article: resume, total: totalVente, avance, reste_a_payer: reste, date: isoVersFr(dateIso), mode_paiement: modePaiement });
-      if (errCredit) return { ok: false, err: `La dette de ${client} n'a pas pu être enregistrée (${errCredit.message}). Recommence la vente.` };
+      if (!etapeFaite(opId, "credit")) {
+        const { error: errCredit } = await supabase.from("credits").insert({ boutique_id: uid, client, client_phone: clientPhone, article: resume, total: totalVente, avance, reste_a_payer: reste, date: isoVersFr(dateIso), mode_paiement: modePaiement });
+        if (errCredit) return { ok: false, err: `La dette de ${client} n'a pas pu être enregistrée (${errCredit.message}). Recommence la vente.` };
+        noterEtape(opId, "credit");
+      }
     } else {
       log.texte = nbArticles > 1 ? `🔴 Vente ${nbArticles} articles (${resume})` : `🔴 Vendu ${resume}`;
       log.montant = totalVente;
@@ -148,6 +174,11 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
     log.montant = montantDepense || 0;
     // Qui a réellement pris l'argent (peut différer de celui qui saisit)
     if (donnees.beneficiaire) log.details_facture = { beneficiaire: donnees.beneficiaire };
+
+  } else if (etapeFaite(opId, "stock")) {
+    // Rejeu : l'entrée de stock est déjà passée, on ne l'ajoute pas deux fois.
+    log.texte = `🟢 Reçu +${quantite}x ${nom}`;
+    log.montant = (prixVente || 0) * quantite;
 
   } else {
     const fId = donnees.fournisseurId || null;
@@ -166,6 +197,7 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
         .select("id");
       await marquerMouvement((cree || []).map(p => p.id), dateIso);
     }
+    noterEtape(opId, "stock");
     log.texte = `🟢 Reçu +${quantite}x ${nom}`;
     log.montant = (prixVente || 0) * quantite;
   }
@@ -177,7 +209,20 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
   // « enregistré », son stock baissait, et le soir sa caisse ne tombait pas
   // juste. Pire, une vente faite hors ligne était retirée de la file
   // d'attente alors qu'elle n'avait jamais été écrite : perdue pour de bon.
-  const { error: errLog } = await supabase.from("historique").insert(log);
-  if (errLog) return { ok: false, err: `L'opération n'a pas pu être enregistrée (${errLog.message}). Le stock a déjà été ajusté : vérifie avant de recommencer.` };
+  let { error: errLog } = await supabase.from("historique").insert(opId ? { ...log, op_id: opId } : log);
+  // Migration 51 pas encore passée : la colonne op_id n'existe pas. On
+  // enregistre quand même l'opération — mieux vaut un anti-doublon absent
+  // qu'une vente perdue.
+  if (errLog && opId && /op_id/.test(String(errLog.message))) {
+    ({ error: errLog } = await supabase.from("historique").insert(log));
+  }
+  // Doublon refusé par la base : l'opération était déjà enregistrée. C'est
+  // exactement ce que l'anti-doublon doit produire — donc une réussite.
+  if (errLog && (errLog.code === "23505" || /duplicate key|op_id/.test(String(errLog.message)))) {
+    oublierOperation(opId);
+    return { ok: true, deja: true };
+  }
+  if (errLog) return { ok: false, err: `L'opération n'a pas pu être enregistrée (${errLog.message}). Le stock a déjà été ajusté : vérifie avant de recommencer.`, reseau: estPanneReseau(errLog) };
+  oublierOperation(opId);
   return { ok: true };
 };
