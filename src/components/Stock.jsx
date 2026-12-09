@@ -110,6 +110,13 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [produits]);
 
+  // Avec 800 articles, tout afficher d'un coup bloquait l'écran plusieurs
+  // secondes sur un téléphone d'entrée de gamme. On affiche par paquets.
+  const PAR_PAGE = 60;
+  const [limite, setLimite] = useState(PAR_PAGE);
+
+  useEffect(() => { setLimite(PAR_PAGE); }, [recherche, categorie, marque, tri]);
+
   const produitsFiltres = useMemo(() => {
     const q = recherche.toLowerCase();
     const liste = produits.filter(p => {
@@ -342,7 +349,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
           )
         )}
 
-        {produitsFiltres.map(p => (
+        {produitsFiltres.slice(0, limite).map(p => (
           <div key={p.id} style={{ padding: "12px 0", borderBottom: `1px solid ${C.border}` }}>
             {editId === p.id ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -491,6 +498,15 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
             )}
           </div>
         ))}
+
+        {produitsFiltres.length > limite && (
+          <button onClick={() => setLimite(l => l + PAR_PAGE)}
+            style={{ width: "100%", marginTop: 12, padding: 12, minHeight: 44, background: "transparent",
+              color: C.muted, border: `1px dashed ${C.border}`, borderRadius: 12, fontSize: 13, cursor: "pointer" }}>
+            Afficher {Math.min(PAR_PAGE, produitsFiltres.length - limite)} de plus
+            ({produitsFiltres.length - limite} restants)
+          </button>
+        )}
       </div>
     </div>
   );

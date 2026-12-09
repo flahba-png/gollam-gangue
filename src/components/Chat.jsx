@@ -23,6 +23,11 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
   const [rechJoint, setRechJoint] = useState("");
   const finRef = useRef(null);
   const fileRef = useRef(null);
+  // Photos et notes vocales : on ne sert plus d'URL publique (n'importe qui
+  // pouvait lister le stockage et télécharger les médias de n'importe quelle
+  // boutique). On demande une URL signée, valable 1 h, pour les seuls médias
+  // des boutiques où l'on a le droit d'être.
+  const [urlsSignees, setUrlsSignees] = useState({});
 
   // Participants pour les DM : le patron + les employés actifs (sauf moi)
   const participants = useMemo(() => {
@@ -35,6 +40,37 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
     });
     return list;
   }, [membres, boutiqueActive, userId]);
+
+  // Retrouve le chemin dans le stockage à partir de l'URL enregistrée.
+  const cheminMedia = (valeur) => {
+    if (!valeur) return null;
+    const i = valeur.indexOf("/chat-media/");
+    // Anciens messages : une URL publique complète. Nouveaux : le chemin seul.
+    if (i !== -1) return decodeURIComponent(valeur.slice(i + "/chat-media/".length).split("?")[0]);
+    return /^https?:\/\//.test(valeur) ? null : valeur;
+  };
+
+  // URL à afficher : la signée dès qu'on l'a, sinon celle enregistrée (les
+  // anciens messages restent lisibles le temps que la signature arrive).
+  const urlMedia = (m) => {
+    const ch = cheminMedia(m.media_url);
+    return (ch && urlsSignees[ch]) || m.media_url;
+  };
+
+  useEffect(() => {
+    const manquants = [...new Set(messages
+      .map(m => cheminMedia(m.media_url))
+      .filter(ch => ch && !urlsSignees[ch]))];
+    if (manquants.length === 0) return;
+    let vivant = true;
+    supabase.storage.from("chat-media").createSignedUrls(manquants, 3600).then(({ data }) => {
+      if (!vivant || !data) return;
+      const ajout = {};
+      data.forEach((d, i) => { if (d?.signedUrl) ajout[manquants[i]] = d.signedUrl; });
+      if (Object.keys(ajout).length > 0) setUrlsSignees(prev => ({ ...prev, ...ajout }));
+    }).catch(() => {});
+    return () => { vivant = false; };
+  }, [messages, urlsSignees]);
 
   const charger = useCallback(async () => {
     if (!boutiqueActive) return;
@@ -106,10 +142,11 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
       const chemin = `${boutiqueActive.id}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
       const { error: upErr } = await supabase.storage.from("chat-media").upload(chemin, blob, { contentType: blob.type || undefined });
       if (upErr) throw upErr;
-      const { data: pub } = supabase.storage.from("chat-media").getPublicUrl(chemin);
+      // On enregistre le CHEMIN, pas une URL publique : le média ne sera
+      // servi que via une URL signée, aux membres de la boutique.
       const { error } = await supabase.from("messages").insert({
         boutique_id: boutiqueActive.id, expediteur_id: userId, expediteur_nom: monNom, texte: "",
-        media_url: pub.publicUrl, media_type: type,
+        media_url: chemin, media_type: type,
         destinataire_id: canal === "groupe" ? null : canal,
       });
       if (error) throw error;
@@ -256,20 +293,20 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
                   <div style={{ color: C.muted, fontSize: 13, fontStyle: "italic" }}>{TEXTE_SUPPRIME}</div>
                 ) : m.media_url && m.media_type === "image" ? (
                   <div>
-                    <a href={m.media_url} target="_blank" rel="noopener">
-                      <img src={m.media_url} alt="photo" style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 8, display: "block" }}
+                    <a href={urlMedia(m)} target="_blank" rel="noopener">
+                      <img src={urlMedia(m)} alt="photo" style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 8, display: "block" }}
                         onError={(e) => { e.currentTarget.style.display = "none"; const n = e.currentTarget.nextSibling; if (n) n.style.display = "inline"; }} />
                     </a>
-                    <a href={m.media_url} target="_blank" rel="noopener" style={{ display: "none", color: C.blue, fontSize: 13 }}>Ouvrir la photo</a>
+                    <a href={urlMedia(m)} target="_blank" rel="noopener" style={{ display: "none", color: C.blue, fontSize: 13 }}>Ouvrir la photo</a>
                   </div>
                 ) : m.media_url && m.media_type === "audio" ? (
                   <div>
-                    <audio controls preload="metadata" src={m.media_url} style={{ width: 210, height: 38, display: "block" }}
+                    <audio controls preload="metadata" src={urlMedia(m)} style={{ width: 210, height: 38, display: "block" }}
                       onError={(e) => { e.currentTarget.style.display = "none"; const n = e.currentTarget.nextSibling; if (n) n.style.display = "inline"; }} />
-                    <a href={m.media_url} target="_blank" rel="noopener" style={{ display: "none", color: C.blue, fontSize: 13 }}>Ouvrir la note vocale</a>
+                    <a href={urlMedia(m)} target="_blank" rel="noopener" style={{ display: "none", color: C.blue, fontSize: 13 }}>Ouvrir la note vocale</a>
                   </div>
                 ) : m.media_url ? (
-                  <a href={m.media_url} target="_blank" rel="noopener" style={{ color: C.blue, fontSize: 13 }}>Ouvrir le fichier</a>
+                  <a href={urlMedia(m)} target="_blank" rel="noopener" style={{ color: C.blue, fontSize: 13 }}>Ouvrir le fichier</a>
                 ) : m.texte ? (
                   <div style={{ color: C.text, fontSize: 13, wordBreak: "break-word" }}>{m.texte}</div>
                 ) : resume ? null : (

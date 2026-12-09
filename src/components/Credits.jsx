@@ -92,7 +92,7 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
       <div style={{ marginBottom: 10 }}>
         {!versAutreJour && !dateOuverte ? (
           <button type="button" data-puce onClick={() => setDateOuverte(true)}
-            style={{ display: "flex", alignItems: "center", gap: 5, marginLeft: "auto", background: "transparent", border: "none", padding: "2px 0", color: C.muted, fontSize: 11, cursor: "pointer" }}>
+            style={{ display: "flex", alignItems: "center", gap: 5, marginLeft: "auto", background: "transparent", border: "none", padding: "12px 4px", minHeight: 44, color: C.muted, fontSize: 11, cursor: "pointer" }}>
             <Icone nom="heure" taille={13} />Versements du jour<span style={{ color: C.blue, fontWeight: 600 }}>· changer</span>
           </button>
         ) : (

@@ -225,7 +225,10 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
             <Pastille nom="alerte" ton="rouge" diametre={30} taille={16} />
             <span style={{ color: C.red, fontWeight: 600, fontSize: 13 }}>{t("alertes_stock")} ({alertesStock.length})</span>
           </div>
-          {alertesStock.map(p => (
+          {/* Un commerçant avec des centaines d'articles en rupture n'a pas
+              besoin de la liste entière sur l'accueil : le compte est au-dessus,
+              la liste complète est dans l'écran Stock. */}
+          {alertesStock.slice(0, 10).map(p => (
             <div key={p.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13 }}>
               <span style={{ color: C.text }}>{p.nom}</span>
               <span style={{ background: C.red + "14", color: C.red, border: "none", borderRadius: 999, padding: "3px 10px", fontSize: 11, fontWeight: 600 }}>
@@ -233,6 +236,11 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
               </span>
             </div>
           ))}
+          {alertesStock.length > 10 && (
+            <div style={{ color: C.muted, fontSize: 12, paddingTop: 10, fontStyle: "italic" }}>
+              + {alertesStock.length - 10} autre(s) article(s) en rupture — liste complète dans Stock.
+            </div>
+          )}
         </div>
       )}
 
