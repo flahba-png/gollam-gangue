@@ -1,3 +1,4 @@
+import { DEVISE } from "./theme";
 // ============================================================
 // PLANS D'ABONNEMENT — source unique de vérité
 // ============================================================
@@ -31,6 +32,47 @@ export const PAYANTS = ["pro", "entreprise"];
 export const PRIX_PAR_BOUTIQUE = 5000;
 export const PLAFOND_MENSUEL = 25000;
 export const BOUTIQUES_AVANT_PLAFOND = PLAFOND_MENSUEL / PRIX_PAR_BOUTIQUE; // 5
+
+/* ===== Le prix dépend de la devise =====
+
+   Le prix était un seul nombre, 5000, et l'affichage collait simplement le
+   symbole du pays derrière. Or l'app propose 22 pays et 12 devises. Le même
+   « 5000 » donnait donc :
+     · 5 000 F CFA  ≈ 7,60 €   — le prix voulu
+     · 5 000 FG     < 1 €      — Gollam offert en Guinée
+     · 5 000 ₵      des centaines d'euros — inachetable au Ghana
+   Soulevé par le patron le 9 déc. 2026, en demandant ce que devenaient le
+   Mali et le Congo.
+
+   LES DEUX ZONES CFA S'EN SORTAIENT PAR CHANCE. Le XOF (BCEAO) et le XAF
+   (BEAC) ont exactement la même parité : 5 000 vaut la même chose dans les
+   deux. Ce sont pourtant deux monnaies distinctes, d'où les deux entrées.
+
+   UNE DEVISE ABSENTE N'A PAS DE PRIX, ET C'EST VOULU. Mettre une valeur par
+   défaut ramènerait le bug : on afficherait un prix faux. Tant qu'un montant
+   n'a pas été décidé pour un pays — et qu'il n'existe pas de moyen d'y
+   encaisser —, l'app invite à nous écrire plutôt que d'annoncer un tarif
+   qu'on ne peut ni tenir ni collecter. */
+export const PRIX_PAR_DEVISE = {
+  XOF: 5000, // BCEAO : Côte d'Ivoire, Mali, Sénégal, Burkina, Niger, Togo, Bénin, Guinée-Bissau
+  XAF: 5000, // BEAC : Cameroun, Congo, Gabon, Tchad, Centrafrique — même parité que le XOF
+};
+
+// Prix d'une boutique dans une devise. null = pas de tarif décidé pour ce pays.
+export const prixParBoutique = (devise) => {
+  const montant = PRIX_PAR_DEVISE[devise || DEVISE.code];
+  return typeof montant === "number" ? montant : null;
+};
+
+// Le plafond se déduit du prix unitaire : il reste « 5 boutiques » partout,
+// quelle que soit la monnaie. Deux tables se seraient contredites un jour.
+export const plafondMensuel = (devise) => {
+  const unite = prixParBoutique(devise);
+  return unite === null ? null : unite * BOUTIQUES_AVANT_PLAFOND;
+};
+
+// Y a-t-il un tarif pour ce pays ?
+export const tarifConnu = (devise) => prixParBoutique(devise) !== null;
 
 // 12 mois payés 10 : l'économie s'affiche en francs, jamais en pourcentage.
 // Un montant se ressent, un pourcentage se calcule.
@@ -132,20 +174,29 @@ export const planAutorise = (plan, fonction) => {
 export const limitesDuPlan = (plan) => LIMITES[plan] || LIMITES.gratuit;
 
 // Prix mensuel pour un nombre de boutiques, plafond compris.
-export const prixMensuel = (nbBoutiques) => {
+export const prixMensuel = (nbBoutiques, devise) => {
+  const unite = prixParBoutique(devise);
+  if (unite === null) return null;
   const n = Math.max(1, parseInt(nbBoutiques) || 1);
-  return Math.min(n * PRIX_PAR_BOUTIQUE, PLAFOND_MENSUEL);
+  return Math.min(n * unite, unite * BOUTIQUES_AVANT_PLAFOND);
 };
 
-export const prixAnnuel = (nbBoutiques) =>
-  prixMensuel(nbBoutiques) * (12 - MOIS_OFFERTS_ANNUEL);
+export const prixAnnuel = (nbBoutiques, devise) => {
+  const m = prixMensuel(nbBoutiques, devise);
+  return m === null ? null : m * (12 - MOIS_OFFERTS_ANNUEL);
+};
 
-export const economieAnnuelle = (nbBoutiques) =>
-  prixMensuel(nbBoutiques) * MOIS_OFFERTS_ANNUEL;
+export const economieAnnuelle = (nbBoutiques, devise) => {
+  const m = prixMensuel(nbBoutiques, devise);
+  return m === null ? null : m * MOIS_OFFERTS_ANNUEL;
+};
 
 // « 160 F par jour » porte beaucoup plus loin que « 5 000 F par mois » :
 // un commerçant raisonne sur sa recette du jour, pas sur un budget mensuel.
-export const prixParJour = (nbBoutiques) => Math.round(prixMensuel(nbBoutiques) / 30);
+export const prixParJour = (nbBoutiques, devise) => {
+  const m = prixMensuel(nbBoutiques, devise);
+  return m === null ? null : Math.round(m / 30);
+};
 
 // Date avant laquelle le plan gratuit ne montre plus rien.
 export const debutHistoriqueVisible = (plan, maintenant = new Date()) => {

@@ -76,7 +76,10 @@ export default function Admin({ onStatut }) {
   // plafond et afficherait "Pro · 25 000 F", le prix exact d'Entreprise. Un
   // client paierait le tarif du dessus sans en avoir les fonctions.
   const prixPro = (a) =>
-    prixMensuel(Math.min(a.boutiques_facturees || 1, LIMITES.pro.boutiques));
+    /* "XOF" explicitement : c'est TON back-office, et tu factures en francs
+       CFA. Sans ça, le jour où tu passes l'affichage de ton app en cedis
+       pour tester, tes montants d'abonnés deviendraient vides. */
+    prixMensuel(Math.min(a.boutiques_facturees || 1, LIMITES.pro.boutiques), "XOF");
 
   const montantPour = (a, plan) =>
     plan === "entreprise" ? PLAFOND_MENSUEL : prixPro(a);
@@ -225,7 +228,7 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
     return j <= 3 ? C.red : j <= 7 ? C.yellow : C.green;
   };
 
-  const relancer = (a) => envoyerWhatsApp(a.telephone, `Bonjour ${a.nom || ""} 👋\nVotre abonnement Gollam arrive à échéance. Pensez à renouveler (${fmt(parseInt(a.montant) || prixMensuel(1))}/mois) pour continuer sans interruption. 🙏`);
+  const relancer = (a) => envoyerWhatsApp(a.telephone, `Bonjour ${a.nom || ""} 👋\nVotre abonnement Gollam arrive à échéance. Pensez à renouveler (${fmt(parseInt(a.montant) || prixMensuel(1, "XOF"))}/mois) pour continuer sans interruption. 🙏`);
 
   const filtres = abos
     .filter(a => !recherche || (a.nom || "").toLowerCase().includes(recherche.toLowerCase()) || (a.email || "").toLowerCase().includes(recherche.toLowerCase()))
@@ -245,7 +248,7 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
   // "actif" n'existait plus depuis la migration 45 : ce filtre ne trouvait
   // plus personne et le revenu affichait 0 F sans rien signaler.
   const ca = abos.filter(a => PAYANTS.includes(a.plan) && estActif(a))
-    .reduce((t, a) => t + (parseInt(a.montant) || prixMensuel(1)), 0);
+    .reduce((t, a) => t + (parseInt(a.montant) || prixMensuel(1, "XOF")), 0);
   const dateFr = (iso) => { try { return new Date(iso).toLocaleDateString("fr-FR"); } catch { return "—"; } };
 
   const FILTRES = [

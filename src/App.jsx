@@ -346,7 +346,7 @@ export default function App() {
   // Demande d'abonnement par WhatsApp (depuis le bandeau de rappel)
   const demanderAbonnement = () => {
     envoyerWhatsApp(ADMIN_WHATSAPP,
-      `Bonjour 👋\nJe veux m'abonner à Gollam (${boutiques.length} boutique${boutiques.length > 1 ? "s" : ""} - ${fmt(prixMensuel(boutiques.length))}/mois).\nEmail : ${session?.user?.email || ""}`);
+      `Bonjour 👋\nJe veux m'abonner à Gollam (${boutiques.length} boutique${boutiques.length > 1 ? "s" : ""}${prixMensuel(boutiques.length) === null ? "" : ` - ${fmt(prixMensuel(boutiques.length))}/mois`}).\nEmail : ${session?.user?.email || ""}`);
   };
   const [kpi, setKpi] = useState({ ca: 0, depenses: 0, benefice: 0, dettes: 0, margeTotal: 0 });
 

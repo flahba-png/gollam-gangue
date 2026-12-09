@@ -3,7 +3,7 @@ import { C, fmt, envoyerWhatsApp, styleCarte } from "../theme";
 import { ADMIN_WHATSAPP, PAIEMENT_INFOS } from "../config";
 import {
   prixMensuel, prixAnnuel, economieAnnuelle, prixParJour,
-  PLAFOND_MENSUEL, PRIX_PAR_BOUTIQUE, HISTORIQUE_GRATUIT_JOURS,
+  plafondMensuel, prixParBoutique, tarifConnu, HISTORIQUE_GRATUIT_JOURS,
 } from "../plans";
 
 // Écran d'offre, affiché à la fin de l'essai.
@@ -22,10 +22,17 @@ export default function Paywall({
   boutiquesEmploye = [], onAllerBoutique, onContinuerGratuit,
   nbBoutiques = 1, consultation = false,
 }) {
+  /* Aucun prix n'est affiché dans une devise pour laquelle aucun tarif n'a
+     été décidé : l'app propose 22 pays, et annoncer « 5 000 » suivi du
+     symbole local donnait moins d'un euro en Guinée et des centaines au
+     Ghana. Mieux vaut inviter à nous écrire qu'annoncer un tarif qu'on ne
+     peut ni tenir ni encaisser dans ce pays. */
+  const prixEtabli = tarifConnu();
   const mensuel = prixMensuel(nbBoutiques);
   const annuel = prixAnnuel(nbBoutiques);
   const parJour = prixParJour(nbBoutiques);
-  const auPlafond = mensuel >= PLAFOND_MENSUEL;
+  const plafond = plafondMensuel();
+  const auPlafond = prixEtabli && mensuel >= plafond;
 
   const demander = (formule) => {
     const estAnnuel = formule === "an";
@@ -122,6 +129,26 @@ export default function Paywall({
           )}
         </div>
 
+        {!prixEtabli ? (
+          /* Pays sans tarif décidé. On ne devine pas un montant : afficher
+             « 5 000 » suivi du symbole local donnerait moins d'un euro en
+             Guinée et des centaines au Ghana. Et nous n'avons de toute façon
+             pas encore de moyen d'y encaisser. */
+          <div style={{ ...styleCarte(), padding: 20, marginBottom: 18, textAlign: "center" }}>
+            <div style={{ fontSize: 15, fontWeight: "bold", color: C.text, marginBottom: 6 }}>
+              Gollam arrive dans ton pays
+            </div>
+            <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.7, marginBottom: 16 }}>
+              Le tarif chez toi n'est pas encore fixé, et nous voulons te donner
+              un prix juste dans ta monnaie — pas un chiffre au hasard.
+              Écris-nous : on te répond avec le prix et la façon de payer.
+            </div>
+            <button onClick={() => demander("mois")}
+              style={{ width: "100%", padding: 13, background: C.green, color: "#fff", border: "none", borderRadius: 10, fontWeight: "bold", fontSize: 14, cursor: "pointer" }}>
+              Nous écrire sur WhatsApp
+            </button>
+          </div>
+        ) : (<>
         {/* ————— PRO — l'offre mise en avant ————— */}
         <div style={{ background: C.surface, borderRadius: 14, border: `1px solid ${C.green}66`, padding: 20, marginBottom: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
@@ -171,7 +198,7 @@ export default function Paywall({
         <div style={{ ...styleCarte(), padding: 18, marginBottom: 18 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 2 }}>
             <span style={{ fontSize: 14, fontWeight: "bold", color: C.text }}>Entreprise</span>
-            <span style={{ fontSize: 20, fontWeight: "bold", color: C.text }}>{fmt(PLAFOND_MENSUEL)}</span>
+            <span style={{ fontSize: 20, fontWeight: "bold", color: C.text }}>{fmt(plafond)}</span>
           </div>
           <div style={{ fontSize: 12, color: C.muted, marginBottom: 14 }}>
             par mois · boutiques illimitées
@@ -187,11 +214,16 @@ export default function Paywall({
             Parler à quelqu'un
           </button>
         </div>
+        </>)}
 
         {/* Le prix se compare à ce que coûte le désordre, pas à une dépense. */}
         <div style={{ fontSize: 12, color: C.muted, textAlign: "center", lineHeight: 1.7, marginBottom: 18, padding: "0 6px" }}>
           {auPlafond
-            ? `${fmt(PRIX_PAR_BOUTIQUE)} par boutique, et jamais plus de ${fmt(PLAFOND_MENSUEL)} par mois quel que soit leur nombre.`
+            ? `${fmt(prixParBoutique())} par boutique, et jamais plus de ${fmt(plafond)} par mois quel que soit leur nombre.`
+            /* Les montants de cette comparaison sont en francs CFA. Elle ne
+               s'affiche que lorsqu'un tarif existe, et les seuls tarifs posés
+               sont XOF et XAF, de parité identique — elle reste donc juste.
+               Toute nouvelle devise devra la reprendre. */
             : `Un vendeur qui prend 2 000 F par jour coûte 60 000 F par mois. Gollam coûte ${fmt(parJour)} par jour.`}
         </div>
 

@@ -1,7 +1,7 @@
 import React from "react";
-import { C, styleCarte } from "../theme";
+import { C, fmt, styleCarte } from "../theme";
 import { Icone } from "../icones";
-import { FONCTIONS, prixMensuel, prixParJour } from "../plans";
+import { FONCTIONS, prixMensuel, prixParJour, tarifConnu } from "../plans";
 
 // Ce qu'on affiche à la place d'un onglet que le plan n'ouvre pas.
 //
@@ -33,7 +33,8 @@ const NOM_PLAN = { pro: "Pro", entreprise: "Entreprise" };
 export default function SousCle({ fonction, nbBoutiques = 1, onVoirOffres }) {
   const requis = FONCTIONS[fonction] || "pro";
   const texte = TEXTES[fonction] || { titre: "Cette fonction", detail: "" };
-  const prix = requis === "pro" ? prixMensuel(nbBoutiques) : null;
+  // Sans tarif pour ce pays, on ne promet pas de prix du tout.
+  const prix = requis === "pro" && tarifConnu() ? prixMensuel(nbBoutiques) : null;
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
@@ -51,7 +52,7 @@ export default function SousCle({ fonction, nbBoutiques = 1, onVoirOffres }) {
 
         <div style={{ fontSize: 12, color: C.muted, marginBottom: 16 }}>
           Compris dans le plan <b style={{ color: C.text }}>{NOM_PLAN[requis]}</b>
-          {prix ? <> — <b style={{ color: C.text }}>{prixParJour(nbBoutiques)} F par jour</b></> : null}
+          {prix ? <> — <b style={{ color: C.text }}>{fmt(prixParJour(nbBoutiques))} par jour</b></> : null}
         </div>
 
         {onVoirOffres && (
