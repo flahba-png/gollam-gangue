@@ -2,7 +2,7 @@ import React from "react";
 import { C, fmt, envoyerWhatsApp, styleCarte } from "../theme";
 import { ADMIN_WHATSAPP, PAIEMENT_INFOS } from "../config";
 import {
-  prixMensuel, prixAnnuel, economieAnnuelle, prixParJour,
+  prixMensuel, prixAnnuel, economieAnnuelle,
   plafondMensuel, prixParBoutique, tarifConnu, HISTORIQUE_GRATUIT_JOURS,
 } from "../plans";
 
@@ -30,7 +30,6 @@ export default function Paywall({
   const prixEtabli = tarifConnu();
   const mensuel = prixMensuel(nbBoutiques);
   const annuel = prixAnnuel(nbBoutiques);
-  const parJour = prixParJour(nbBoutiques);
   const plafond = plafondMensuel();
   const auPlafond = prixEtabli && mensuel >= plafond;
 
@@ -162,11 +161,16 @@ export default function Paywall({
             <span style={{ fontSize: 34, fontWeight: "bold", color: C.text }}>{fmt(mensuel)}</span>
             <span style={{ color: C.muted, fontSize: 13 }}> / mois</span>
           </div>
-          {/* Un commerçant raisonne sur sa recette du jour, pas sur un budget
-              mensuel. Le montant quotidien ne déclenche aucun calcul. */}
+          {/* Il y avait ici « soit 167 F par jour ». Retiré à la demande du
+             patron le 9 déc. 2026, et il a raison : juste sous un grand
+             « 5 000 F », un second montant oblige à faire le calcul pour
+             réconcilier les deux, et découper un prix déjà petit revient à
+             s'en excuser. Pire, ça laisse croire qu'on peut payer au jour —
+             ce qui n'existe pas. La comparaison plus bas fait le travail
+             bien mieux : elle compare à une PERTE réelle, pas à une
+             fraction de soi-même. */}
           <div style={{ fontSize: 12, color: C.muted, marginBottom: 14 }}>
-            soit <b style={{ color: C.text }}>{fmt(parJour)} par jour</b>
-            {nbBoutiques > 1 && ` · ${nbBoutiques} boutiques`}
+            par mois{nbBoutiques > 1 && ` · ${nbBoutiques} boutiques`}
           </div>
 
           <Ligne ok><b>Tes bénéfices et tes marges</b></Ligne>
@@ -220,11 +224,15 @@ export default function Paywall({
         <div style={{ fontSize: 12, color: C.muted, textAlign: "center", lineHeight: 1.7, marginBottom: 18, padding: "0 6px" }}>
           {auPlafond
             ? `${fmt(prixParBoutique())} par boutique, et jamais plus de ${fmt(plafond)} par mois quel que soit leur nombre.`
-            /* Les montants de cette comparaison sont en francs CFA. Elle ne
-               s'affiche que lorsqu'un tarif existe, et les seuls tarifs posés
-               sont XOF et XAF, de parité identique — elle reste donc juste.
-               Toute nouvelle devise devra la reprendre. */
-            : `Un vendeur qui prend 2 000 F par jour coûte 60 000 F par mois. Gollam coûte ${fmt(parJour)} par jour.`}
+            /* Comparaison dite en MOIS des deux côtés. En la formulant au
+               jour (« 2 000 F contre 167 F »), on redécoupait le prix — ce
+               que le patron a justement fait retirer plus haut. En mois,
+               l'écart saute aux yeux : 60 000 contre 5 000, douze fois.
+               Les montants de gauche sont en francs CFA ; la phrase ne
+               s'affiche que si un tarif existe, et les seuls posés sont XOF
+               et XAF, de parité identique. Toute nouvelle devise devra la
+               reprendre. */
+            : `Un vendeur qui te prend 2 000 F par jour te coûte 60 000 F par mois. Gollam te coûte ${fmt(mensuel)}.`}
         </div>
 
         <div style={{ ...styleCarte(), padding: 16, marginBottom: 14 }}>

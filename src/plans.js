@@ -191,12 +191,12 @@ export const economieAnnuelle = (nbBoutiques, devise) => {
   return m === null ? null : m * MOIS_OFFERTS_ANNUEL;
 };
 
-// « 160 F par jour » porte beaucoup plus loin que « 5 000 F par mois » :
-// un commerçant raisonne sur sa recette du jour, pas sur un budget mensuel.
-export const prixParJour = (nbBoutiques, devise) => {
-  const m = prixMensuel(nbBoutiques, devise);
-  return m === null ? null : Math.round(m / 30);
-};
+/* prixParJour a été supprimé le 9 déc. 2026. Il servait à afficher « soit
+   167 F par jour » sous le prix. Le patron l'a fait retirer : sous un grand
+   « 5 000 F », un second montant oblige à réconcilier les deux, découper un
+   prix déjà petit revient à s'en excuser, et ça laisse croire à un paiement
+   au jour qui n'existe pas. La comparaison de l'écran se dit maintenant en
+   mois des deux côtés, où l'écart est bien plus parlant. */
 
 // Date avant laquelle le plan gratuit ne montre plus rien.
 export const debutHistoriqueVisible = (plan, maintenant = new Date()) => {

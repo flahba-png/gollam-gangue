@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { appliquerDevise, fmt } from "../theme";
 import Paywall from "../components/Paywall";
 import {
-  prixMensuel, prixAnnuel, prixParJour, economieAnnuelle,
+  prixMensuel, prixAnnuel, economieAnnuelle,
   prixParBoutique, plafondMensuel, tarifConnu, PRIX_PAR_DEVISE,
 } from "../plans";
 
@@ -34,7 +34,6 @@ describe("le prix suit la devise", () => {
       expect(prixParBoutique(devise), `${devise} ne doit pas hériter du prix CFA`).toBeNull();
       expect(prixMensuel(1, devise), `${devise}`).toBeNull();
       expect(prixAnnuel(1, devise), `${devise}`).toBeNull();
-      expect(prixParJour(1, devise), `${devise}`).toBeNull();
       expect(economieAnnuelle(1, devise), `${devise}`).toBeNull();
       expect(tarifConnu(devise), `${devise}`).toBe(false);
     }
@@ -95,5 +94,30 @@ describe("l'écran d'abonnement", () => {
     expect(fmt(5000)).toContain("FCFA");
     appliquerDevise("XOF");
     expect(fmt(5000)).toContain("F");
+  });
+});
+
+/* « Le petit message 167 francs par jour, je trouve que c'est pas
+   nécessaire » — le patron, 9 déc. 2026. Il a raison : sous un grand
+   « 5 000 F », un second montant oblige à réconcilier les deux, découper un
+   prix déjà petit revient à s'en excuser, et ça laisse croire à un paiement
+   au jour qui n'existe pas. */
+describe("le prix ne se découpe plus en montant quotidien", () => {
+  afterEach(() => appliquerDevise("XOF"));
+
+  it("aucun « par jour » sous le grand prix", () => {
+    appliquerDevise("XOF");
+    render(<Paywall abonnement={ABO} nomBoutique="Q" email="a@b.ci" nbBoutiques={1} />);
+    expect(screen.queryByText(/^soit/), "la ligne « soit 167 F par jour »").toBeNull();
+    expect(screen.queryByText(/167/), "le montant quotidien, nulle part").toBeNull();
+  });
+
+  it("la comparaison avec un vendeur malhonnête reste, elle", () => {
+    // Elle compare à une PERTE réelle, pas à une fraction du prix lui-même.
+    appliquerDevise("XOF");
+    render(<Paywall abonnement={ABO} nomBoutique="Q" email="a@b.ci" nbBoutiques={1} />);
+    // Dite en mois des deux côtés : 60 000 contre 5 000, l'écart saute aux yeux.
+    const t = screen.getByText(/60 ?000 F par mois/).textContent.replace(/ | /g, " ");
+    expect(t).toMatch(/Gollam te coûte 5 000 F\.$/);
   });
 });

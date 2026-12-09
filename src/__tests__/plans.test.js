@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   planEffectif, planAutorise, prixMensuel, prixAnnuel, economieAnnuelle,
-  prixParJour, limitesDuPlan, debutHistoriqueVisible, depasseLesLimites,
+  limitesDuPlan, debutHistoriqueVisible, depasseLesLimites,
   PRIX_PAR_BOUTIQUE, PLAFOND_MENSUEL,
 } from "../plans";
 
@@ -31,10 +31,6 @@ describe("prix à la boutique", () => {
     expect(prixAnnuel(3)).toBe(150000);
   });
 
-  it("donne un prix par jour parlant", () => {
-    expect(prixParJour(1)).toBe(167);
-    expect(prixParJour(5)).toBe(833);
-  });
 });
 
 describe("plan effectif", () => {

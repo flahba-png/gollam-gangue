@@ -1,7 +1,7 @@
 import React from "react";
 import { C, fmt, styleCarte } from "../theme";
 import { Icone } from "../icones";
-import { FONCTIONS, prixMensuel, prixParJour, tarifConnu } from "../plans";
+import { FONCTIONS, prixMensuel, tarifConnu } from "../plans";
 
 // Ce qu'on affiche à la place d'un onglet que le plan n'ouvre pas.
 //
@@ -52,7 +52,10 @@ export default function SousCle({ fonction, nbBoutiques = 1, onVoirOffres }) {
 
         <div style={{ fontSize: 12, color: C.muted, marginBottom: 16 }}>
           Compris dans le plan <b style={{ color: C.text }}>{NOM_PLAN[requis]}</b>
-          {prix ? <> — <b style={{ color: C.text }}>{fmt(prixParJour(nbBoutiques))} par jour</b></> : null}
+          {/* Le prix du mois, pas une fraction quotidienne : c'est ainsi
+             qu'il est facturé, et un montant au jour laisse croire à un
+             paiement au jour qui n'existe pas. */}
+          {prix ? <> — <b style={{ color: C.text }}>{fmt(prix)} par mois</b></> : null}
         </div>
 
         {onVoirOffres && (
