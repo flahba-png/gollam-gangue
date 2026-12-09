@@ -35,3 +35,6 @@ dist-ssr
 Gollam-fiche-campagne.pdf
 
 vitest.out
+
+# Fichiers temporaires de Wrangler (déploiement Cloudflare)
+.wrangler/
