@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRetour, creerGardeQuitter, DELAI_DOUBLE_RETOUR } from "../retour";
+import { useRetour } from "../retour";
 
 // Une mini-app : un onglet, deux panneaux empilables, un garde à la racine.
 function App({ surQuitter }) {
@@ -96,7 +96,7 @@ describe("le geste retour du téléphone", () => {
       "le panneau du dessous ne doit pas avoir ete emporte").toBeTruthy();
   });
 
-  it("ramène à l'accueil quand on est sur un autre onglet", async () => {
+  it("remonte la couche de navigation du bas", async () => {
     const quitter = vi.fn(() => false);
     render(<App surQuitter={quitter} />);
     await userEvent.click(screen.getByText("aller stock"));
@@ -105,29 +105,5 @@ describe("le geste retour du téléphone", () => {
     await geste();
     expect(screen.getByText("onglet:accueil")).toBeTruthy();
     expect(quitter).not.toHaveBeenCalled();
-  });
-});
-
-describe("le garde-fou avant de quitter", () => {
-  it("le premier retour prévient, le second laisse partir", () => {
-    const avertir = vi.fn();
-    let t = 1000;
-    const garde = creerGardeQuitter(avertir, () => t);
-
-    expect(garde(), "le premier retour retient").toBe(false);
-    expect(avertir).toHaveBeenCalledTimes(1);
-
-    t += 300;
-    expect(garde(), "un second geste rapide laisse partir").toBe(true);
-  });
-
-  it("au-delà du délai, il faut de nouveau deux gestes", () => {
-    const avertir = vi.fn();
-    let t = 1000;
-    const garde = creerGardeQuitter(avertir, () => t);
-    garde();
-    t += DELAI_DOUBLE_RETOUR + 1;
-    expect(garde(), "trop tard : on redemande confirmation").toBe(false);
-    expect(avertir).toHaveBeenCalledTimes(2);
   });
 });

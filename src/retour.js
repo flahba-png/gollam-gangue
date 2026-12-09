@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /* ===== Le geste « retour » du téléphone =====
 
@@ -22,8 +22,6 @@ import { useEffect, useRef } from "react";
    CROIX, on doit rendre l'entrée correspondante avec history.go(-n). Cet
    appel déclenche lui-même un popstate, qu'il ne faut pas confondre avec un
    vrai geste, sous peine de fermer deux panneaux d'un coup. */
-
-export const DELAI_DOUBLE_RETOUR = 2500;
 
 export function useRetour(couches, surRacine) {
   const couchesRef = useRef(couches);
@@ -80,15 +78,49 @@ export function useRetour(couches, surRacine) {
   }, []);
 }
 
-/* Le garde-fou de l'accueil : un premier retour prévient, un second quitte.
-   Renvoie true quand il faut laisser l'utilisateur partir pour de bon. */
-export function creerGardeQuitter(avertir, maintenant = () => Date.now()) {
-  let dernier = null;
-  return () => {
-    const t = maintenant();
-    if (dernier !== null && t - dernier < DELAI_DOUBLE_RETOUR) return true;
-    dernier = t;
-    avertir();
-    return false;
+/* ===== La mémoire des écrans visités =====
+
+   Le patron, le 9 déc. 2026 : « ça revient toujours sur l'écran d'accueil ».
+   C'était une faute de conception : le geste de retour faisait
+   setOnglet("dashboard") quel que soit l'écran d'où l'on venait.
+   Stock → Crédits → retour envoyait à l'accueil, alors que toutes les autres
+   applications ramènent à Stock.
+
+   On garde donc la pile des écrans traversés, et le retour en retire le
+   dernier. C'est un état, pas une ref : la couche « onglet » doit savoir
+   s'il reste quelque chose derrière pour décider si elle est active.
+
+   La pile est plafonnée : un vendeur qui navigue toute la journée ne doit
+   pas accumuler des centaines d'entrées en mémoire. */
+export const PILE_MAX = 20;
+
+export function usePileOnglets(onglet, setOnglet) {
+  const [pile, setPile] = useState([]);
+  const precedent = useRef(null);
+  const retourEnCours = useRef(false);
+
+  useEffect(() => {
+    if (precedent.current === null) { precedent.current = onglet; return; }
+    if (precedent.current === onglet) return;
+
+    // Un retour ne s'empile pas lui-même, sinon on ferait l'aller-retour
+    // entre deux écrans sans jamais pouvoir remonter plus haut.
+    if (retourEnCours.current) retourEnCours.current = false;
+    else {
+      const venuDe = precedent.current;
+      setPile(p => [...p, venuDe].slice(-PILE_MAX));
+    }
+    precedent.current = onglet;
+  }, [onglet]);
+
+  const retourOnglet = () => {
+    setPile(p => {
+      if (p.length === 0) return p;
+      retourEnCours.current = true;
+      setOnglet(p[p.length - 1]);
+      return p.slice(0, -1);
+    });
   };
+
+  return { pile, retourOnglet };
 }

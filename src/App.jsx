@@ -5,7 +5,7 @@ import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
 import { permsDe } from "./permissions";
 import { useBloquerFond, DEFILEMENT_CONTENU } from "./defilement";
-import { useRetour, creerGardeQuitter } from "./retour";
+import { useRetour, usePileOnglets } from "./retour";
 // Eager : écrans du démarrage / fréquents
 import Auth from "./components/Auth";
 import Dashboard from "./components/Dashboard";
@@ -140,6 +140,9 @@ export default function App() {
     const p = boutiqueActive?.pays;
     if (p && p !== PAYS.code) appliquerPays(p);
   }, [boutiqueActive?.pays]);
+  // La mémoire des écrans visités vit dans retour.js, avec le geste lui-même.
+  const { pile: pileOnglets, retourOnglet } = usePileOnglets(onglet, setOnglet);
+
   const [menuPlus, setMenuPlus] = useState(false);
   const [choixLieu, setChoixLieu] = useState(false);
   // Le menu « Plus » recouvre l'écran : le fond ne doit plus bouger sous le doigt.
@@ -193,21 +196,21 @@ export default function App() {
      basse, pour qu'un retour depuis Stock ou Crédits ramène à l'accueil au
      lieu de sortir — jamais plus d'un pas, un commerçant ne doit pas avoir
      à faire dix retours. */
-  const gardeQuitter = useRef(null);
-  if (gardeQuitter.current === null) {
-    gardeQuitter.current = creerGardeQuitter(
-      () => setStatut("↩️ Appuie encore une fois pour quitter Gollam.")
-    );
-  }
+  /* Depuis l'accueil, un seul geste quitte l'app. Il y avait avant un
+     garde-fou qui demandait un second geste en affichant « Appuie encore
+     une fois pour quitter ». Le patron l'a fait retirer le 9 déc. 2026 :
+     il le trouvait inutile, et son texte parlait d'appuyer alors qu'on
+     glisse. Conséquence assumée : un geste de trop depuis l'accueil sort
+     sans prévenir. */
   useRetour(
     [
-      { nom: "onglet", actif: onglet !== "dashboard", fermer: () => setOnglet("dashboard") },
+      { nom: "onglet", actif: pileOnglets.length > 0, fermer: retourOnglet },
       { nom: "menuPlus", actif: menuPlus, fermer: () => setMenuPlus(false) },
       { nom: "choixLieu", actif: choixLieu, fermer: () => setChoixLieu(false) },
       { nom: "compte", actif: compteOuvert, fermer: () => setCompteOuvert(false) },
       { nom: "recherche", actif: rechercheOuverte, fermer: () => setRechercheOuverte(false) },
     ],
-    () => gardeQuitter.current()
+    () => true
   );
   const [surveillanceOuverte, setSurveillanceOuverte] = useState(false);
   const [docPrefill, setDocPrefill] = useState(null);
