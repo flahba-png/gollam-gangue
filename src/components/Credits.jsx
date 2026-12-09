@@ -45,7 +45,11 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
 
     const nouveau = fiche.reste_a_payer - montant;
 
-    await supabase.from("historique").insert({
+    // L'argent entre en caisse AVANT qu'on touche à la dette : si cette
+    // écriture rate, rien n'a bougé et le commerçant peut simplement
+    // recommencer. Sans cette vérification, l'app annonçait « versement
+    // noté » même quand rien n'était enregistré.
+    const { error: errHisto } = await supabase.from("historique").insert({
       boutique_id: boutiqueId,
       heure: heure(),
       date_iso: dateMetier(dateVers), // un versement de samedi tapé lundi
@@ -55,14 +59,28 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
       benefice_etabli: 0,
       details_facture: { client: fiche.client, article: `Acompte : ${fiche.article}`, total: montant, reste: nouveau, type: nouveau === 0 ? "Solde de Compte" : "Remboursement Partiel" }
     });
-
-    if (nouveau === 0) {
-      await supabase.from("credits").delete().eq("id", creditId);
-      onStatut(`✅ Crédit de ${fiche.client} entièrement soldé !`);
-    } else {
-      await supabase.from("credits").update({ avance: fiche.avance + montant, reste_a_payer: nouveau }).eq("id", creditId);
-      onStatut(`✅ Versement noté. Reste : ${fmt(nouveau)}`);
+    if (errHisto) {
+      onStatut(`❌ Le versement n'a pas été enregistré (${errHisto.message}). Rien n'a changé, recommence.`);
+      return;
     }
+
+    const { error: errCredit } = nouveau === 0
+      ? await supabase.from("credits").delete().eq("id", creditId)
+      : await supabase.from("credits").update({ avance: fiche.avance + montant, reste_a_payer: nouveau }).eq("id", creditId);
+
+    if (errCredit) {
+      // Cas le plus dangereux de l'écran : le client a payé, l'argent est
+      // bien compté, mais sa dette n'a pas bougé. Sans ce message, le
+      // commerçant relancerait par WhatsApp un client qui a déjà payé.
+      onStatut(`⚠️ Les ${fmt(montant)} sont bien comptés, MAIS la dette de ${fiche.client} `
+        + `n'a pas pu être mise à jour (${errCredit.message}). Vérifie sa fiche avant de le relancer.`);
+      onRefresh();
+      return;
+    }
+
+    onStatut(nouveau === 0
+      ? `✅ Crédit de ${fiche.client} entièrement soldé !`
+      : `✅ Versement noté. Reste : ${fmt(nouveau)}`);
 
     setMontantsRembours(prev => ({ ...prev, [creditId]: "" }));
     onRefresh();
