@@ -135,6 +135,38 @@ body {
 button, a, select, label, input {
   touch-action: manipulation;
 }
+
+/* ===== Le zoom automatique d'iOS sur les champs de saisie =====
+   Safari sur iPhone ZOOME la page de lui-même dès qu'on touche un champ dont
+   le texte fait moins de 16 px — et il ne dézoome pas tout seul. La page reste
+   agrandie : l'entête collante sort de l'écran, et la barre du bas, qui est
+   accrochée au bas de la PAGE et non de l'écran visible, se retrouve au
+   MILIEU de l'écran. C'est exactement la photo du patron du 9 déc. 2026,
+   prise sur l'écran Crédits après avoir touché « Somme reçue ».
+
+   Nos champs étaient à 13 ou 14 px. On les monte à 16 px, mais seulement sur
+   les écrans tactiles : sur ordinateur, où le problème n'existe pas, les
+   formulaires gardent leurs proportions.
+
+   !important est indispensable ici : ces tailles sont posées en style en
+   ligne depuis React, et une règle de feuille de style ordinaire perdrait.
+   Les champs deviennent aussi plus lisibles pour un commerçant au marché. */
+@media (hover: none) and (pointer: coarse) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Un champ de saisie refuse par défaut de devenir plus étroit que son contenu
+   (environ vingt caractères). Dans une grille en « 1fr 1fr », c'est la colonne
+   ENTIÈRE qui refuse alors de rétrécir, et la grille déborde de l'écran : le
+   bouton « + » des bons de commande sortait de l'écran pour cette raison.
+   Vingt-quatre grilles de l'app sont dans ce cas, et grossir les champs à
+   16 px ci-dessus aggraverait le problème. min-width: 0 lève ce plancher :
+   le champ accepte de rétrécir, donc la colonne aussi. */
+input, select, textarea {
+  min-width: 0;
+}
 /* Un appui long sur un bouton ne doit pas sélectionner son texte */
 button {
   -webkit-user-select: none;
