@@ -20,7 +20,7 @@ const exporterCSV = (historique) => {
   URL.revokeObjectURL(url);
 };
 
-export default function Historique({ historique, produits, boutiqueId, onRefresh, onImprimer, onWhatsApp, onRetour, voirBenefice = true, peutRetourner = true, peutModifier = false, onSupprimer, joursCharges = 0, toutCharge = false, onToutCharger }) {
+export default function Historique({ historique, produits, boutiqueId, onRefresh, onImprimer, onWhatsApp, onRetour, voirBenefice = true, peutRetourner = true, peutModifier = false, onSupprimer, joursCharges = 0, toutCharge = false, onToutCharger, onStatut }) {
   const [filtreDate, setFiltreDate] = useState("");
   const [filtreType, setFiltreType] = useState("tous");
   const [showReset, setShowReset] = useState(false);
@@ -54,7 +54,11 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
   });
 
   const resetDonnees = async () => {
-    await supabase.from("historique").delete().eq("boutique_id", boutiqueId);
+    // Effacement définitif de tout l'historique : le silence serait pire ici
+    // qu'ailleurs, le patron croirait ses données parties alors qu'elles sont
+    // encore là — ou l'inverse.
+    const { error } = await supabase.from("historique").delete().eq("boutique_id", boutiqueId);
+    if (error) { onStatut && onStatut(`❌ L'historique n'a PAS été effacé (${error.message}). Tes données sont toujours là.`); return; }
     setShowReset(false);
     onRefresh();
   };
@@ -144,8 +148,8 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
                   )}
                   {h.type === "vente" && (
                     <>
-                      <button onClick={() => onWhatsApp(h)} style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
-                      <button onClick={() => onImprimer(h)} style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="imprimer" taille={16} /></button>
+                      <button aria-label="Envoyer le reçu par WhatsApp" title="Envoyer le reçu par WhatsApp" onClick={() => onWhatsApp(h)} style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
+                      <button aria-label="Imprimer le reçu" title="Imprimer le reçu" onClick={() => onImprimer(h)} style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="imprimer" taille={16} /></button>
                       {peutRetour && peutRetourner && onRetour && (
                         <button onClick={() => retourId === h.id ? setRetourId(null) : ouvrirRetour(h)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}>↩️</button>
                       )}

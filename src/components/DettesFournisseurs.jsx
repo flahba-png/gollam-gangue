@@ -71,7 +71,8 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
 
   const supprimer = async (d) => {
     if (!confirm(`Supprimer la dette envers ${d.fournisseur_nom} ?`)) return;
-    await supabase.from("dettes_fournisseurs").delete().eq("id", d.id);
+    const { error } = await supabase.from("dettes_fournisseurs").delete().eq("id", d.id);
+    if (error) { onStatut(`❌ La dette envers ${d.fournisseur_nom} n'a pas pu être supprimée (${error.message}). Elle est toujours là.`); return; }
     charger();
   };
 

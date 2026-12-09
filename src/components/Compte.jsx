@@ -101,7 +101,8 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
 
   const retirerLogo = async () => {
     if (!boutiqueActive) return;
-    await supabase.from("boutiques").update({ logo: null }).eq("id", boutiqueActive.id);
+    const { error } = await supabase.from("boutiques").update({ logo: null }).eq("id", boutiqueActive.id);
+    if (error) { onStatut(`❌ Le logo n'a pas été retiré (${error.message}). Il est toujours sur tes documents.`); return; }
     onBoutiqueUpdated && onBoutiqueUpdated({ ...boutiqueActive, logo: null });
     onStatut("Logo retiré.");
   };
@@ -127,11 +128,25 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
     const { data: { session } } = await supabase.auth.getSession();
     const uid = session?.user?.id;
     if (uid) {
-      // Supprime toutes les données (les boutiques cascadent vers produits/ventes/etc.)
-      await supabase.from("boutiques").delete().eq("proprietaire_id", uid);
-      await supabase.from("abonnements").delete().eq("proprietaire_id", uid);
-      await supabase.from("membres").delete().eq("proprietaire_id", uid);
-      await supabase.from("membres").delete().eq("user_id", uid);
+      /* Suppression définitive du compte. Le silence serait très grave ici :
+         l'utilisateur partirait convaincu que tout est effacé alors que ses
+         boutiques, son abonnement ou ses membres seraient encore en base. On
+         vérifie chaque table et on nomme celles qui ont résisté. */
+      const restantes = [];
+      for (const [table, req] of [
+        ["boutiques", () => supabase.from("boutiques").delete().eq("proprietaire_id", uid)],
+        ["abonnements", () => supabase.from("abonnements").delete().eq("proprietaire_id", uid)],
+        ["membres", () => supabase.from("membres").delete().eq("proprietaire_id", uid)],
+        ["accès d'équipe", () => supabase.from("membres").delete().eq("user_id", uid)],
+      ]) {
+        const { error } = await req();
+        if (error) restantes.push(table);
+      }
+      if (restantes.length > 0) {
+        setEnCours(false);
+        onStatut(`⚠️ Suppression INCOMPLÈTE : ${restantes.join(", ")} n'ont pas pu être effacés. Tes données ne sont pas toutes parties — réessaie ou préviens le support avant de quitter.`);
+        return;
+      }
     }
     await supabase.auth.signOut();
     // L'identifiant de connexion reste actif (suppression réservée à l'admin) :

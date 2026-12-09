@@ -202,7 +202,8 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   const supprimerProduit = async (id) => {
     if (!confirm("Supprimer ce produit du catalogue ?")) return;
     const ancien = produits.find(p => p.id === id) || null;
-    await supabase.from("produits").delete().eq("id", id);
+    const { error } = await supabase.from("produits").delete().eq("id", id);
+    if (error) { onStatut && onStatut(`❌ Le produit n'a pas pu être supprimé (${error.message}). Il est toujours au catalogue.`); return; }
     if (onAudit) await onAudit({ table: "produits", cibleId: id, action: "suppression", ancien });
     onRefresh();
   };

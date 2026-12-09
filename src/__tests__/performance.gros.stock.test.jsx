@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { render, cleanup } from "@testing-library/react";
 
 vi.mock("../supabase", () => ({
   supabase: {
@@ -22,30 +22,49 @@ const PROD = Array.from({ length: 800 }, (_, i) => ({ id: "p"+i, nom: "ARTICLE "
 const HIST = Array.from({ length: 5000 }, (_, i) => ({ id: i, type: "vente", texte: "Vente "+i, montant: 1000,
   heure: "10:00", date_iso: "2026-12-0"+(1+i%9), vendeur_nom: "Patron", boutique_id: "b1", created_at: "2026-12-09T10:00:00Z" }));
 
-// Seuil large : on ne mesure pas la vitesse exacte de la machine, on attrape
-// une régression de structure (une liste de 800 lignes rendue d'un coup).
-// L'écran Stock mettait 16 s ici avant d'être paginé.
-const SEUIL = 6000;
+/* On ne mesure NI une durée, NI un rapport de durées. Ce fichier a essayé les
+   deux, et les deux étaient faux :
 
-const duree = (el) => { const t0 = performance.now(); render(el); return performance.now() - t0; };
+   - un seuil absolu de 6 secondes : il tombait dans la suite complète et
+     passait toujours seul. Il mesurait l'ordinateur du jour, pas le code.
+   - un rapport entre deux durées : mesuré à 0,97x, puis à 4,0x quelques
+     minutes plus tard sur le même code. On divise par une mesure très
+     courte, et le bruit est multiplié d'autant.
+
+   On compte donc ce qui est VRAIMENT en jeu : le nombre de lignes posées dans
+   la page. Pagination veut dire que ce nombre ne grandit pas avec le
+   catalogue. C'est déterministe — aucun bruit, aucune machine, aucun hasard.
+
+   Mesuré le 9 déc. 2026 : avec la pagination, 800 articles ne posent que 60
+   lignes ; sans elle, les 800. L'écran mettait alors 16 secondes à s'ouvrir. */
+
+const lignesPosees = (motif) => (document.body.textContent.match(motif) || []).length;
 
 describe("Un gros stock ne doit pas bloquer l'écran", () => {
-  it("affiche le Stock sans rendre les 800 lignes d'un coup", () => {
-    const ms = duree(<Stock produits={PROD} boutiqueActive={B} estPatron perms={{}} historique={HIST} onStatut={()=>{}} onRefresh={()=>{}} />);
-    expect(ms).toBeLessThan(SEUIL);
-    // Seule la 1re page est dans le document.
-    expect(document.body.textContent).toMatch(/de plus/);
+  it("affiche 800 articles sans poser 800 lignes dans la page", () => {
+    render(<Stock produits={PROD} boutiqueActive={B} estPatron perms={{}} historique={HIST} onStatut={()=>{}} onRefresh={()=>{}} />);
+    const posees = lignesPosees(/ARTICLE \d+/g);
+
+    expect(posees, `${posees} lignes posées pour 800 articles : la liste n'est plus paginée`)
+      .toBeLessThan(200);
+    expect(posees, "la première page doit quand même s'afficher").toBeGreaterThan(0);
+    expect(document.body.textContent, "et le reste doit rester accessible").toMatch(/de plus/);
   });
 
   it("n'affiche pas des centaines d'alertes de rupture sur l'accueil", () => {
-    const ms = duree(<Dashboard kpi={{ ca: 1, benefice: 1, dettes: 1, ventes: 1 }} produits={PROD}
+    render(<Dashboard kpi={{ ca: 1, benefice: 1, dettes: 1, ventes: 1 }} produits={PROD}
       historique={HIST} credits={[]} boutique={B} boutiqueActive={B} onStatut={()=>{}} onRefresh={()=>{}} perms={{}} estPatron />);
-    expect(ms).toBeLessThan(SEUIL);
+    const alertes = lignesPosees(/ARTICLE \d+/g);
+
+    expect(alertes, `${alertes} articles en rupture listés d'un coup sur l'accueil`).toBeLessThan(60);
     expect(document.body.textContent).toMatch(/en rupture/);
   });
 
   it("affiche l'historique de 5000 opérations sans tout rendre", () => {
-    const ms = duree(<Historique historique={HIST} boutiqueActive={B} estPatron perms={{}} onStatut={()=>{}} onRefresh={()=>{}} joursCharges={180} />);
-    expect(ms).toBeLessThan(SEUIL);
+    render(<Historique historique={HIST} boutiqueActive={B} estPatron perms={{}} onStatut={()=>{}} onRefresh={()=>{}} joursCharges={180} />);
+    const operations = lignesPosees(/Vente \d+/g);
+
+    expect(operations, `${operations} opérations posées sur 5000 : l'historique n'est plus limité`)
+      .toBeLessThan(500);
   });
 });

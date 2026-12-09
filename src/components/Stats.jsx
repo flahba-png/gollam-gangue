@@ -32,7 +32,7 @@ const BarChart = ({ data, label }) => {
   );
 };
 
-export default function Stats({ kpi, historique, produits, credits = [], dettesFournisseurs = 0, boutique, boutiqueActive, vueGlobale, onRefresh }) {
+export default function Stats({ kpi, historique, produits, credits = [], dettesFournisseurs = 0, boutique, boutiqueActive, vueGlobale, onRefresh, onStatut }) {
   const [tauxEdit, setTauxEdit] = useState(String(boutiqueActive?.taux_tva ?? 0));
   const taux = parseFloat(boutiqueActive?.taux_tva) || 0;
 
@@ -46,7 +46,10 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
 
   const enregistrerTaux = async () => {
     if (!boutiqueActive) return;
-    await supabase.from("boutiques").update({ taux_tva: parseFloat(tauxEdit) || 0 }).eq("id", boutiqueActive.id);
+    // Un taux de TVA qu'on croit enregistré mais qui ne l'est pas, ce sont
+    // des factures entières calculées faux.
+    const { error } = await supabase.from("boutiques").update({ taux_tva: parseFloat(tauxEdit) || 0 }).eq("id", boutiqueActive.id);
+    if (error) { onStatut && onStatut(`❌ Le taux de TVA n'a pas été enregistré (${error.message}). L'ancien taux s'applique toujours.`); return; }
     onRefresh && onRefresh();
   };
 

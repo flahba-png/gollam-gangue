@@ -141,8 +141,9 @@ export default function App() {
     if (p && p !== PAYS.code) appliquerPays(p);
   }, [boutiqueActive?.pays]);
   const [menuPlus, setMenuPlus] = useState(false);
+  const [choixLieu, setChoixLieu] = useState(false);
   // Le menu « Plus » recouvre l'écran : le fond ne doit plus bouger sous le doigt.
-  useBloquerFond(menuPlus);
+  useBloquerFond(menuPlus || choixLieu);
 
   const [statut, setStatut] = useState("");
   const [chargement, setChargement] = useState(false);
@@ -202,6 +203,7 @@ export default function App() {
     [
       { nom: "onglet", actif: onglet !== "dashboard", fermer: () => setOnglet("dashboard") },
       { nom: "menuPlus", actif: menuPlus, fermer: () => setMenuPlus(false) },
+      { nom: "choixLieu", actif: choixLieu, fermer: () => setChoixLieu(false) },
       { nom: "compte", actif: compteOuvert, fermer: () => setCompteOuvert(false) },
       { nom: "recherche", actif: rechercheOuverte, fermer: () => setRechercheOuverte(false) },
     ],
@@ -736,6 +738,7 @@ export default function App() {
     // était déjà remboursée — est rendu en espèces et sort de la caisse.
     let refundCaisse = refund;
     let detteReduite = 0;
+    const fichesRatees = [];
     const clientOrig = venteLog.details_facture?.client;
     if (venteLog.details_facture?.type === "Vente à Crédit" && clientOrig) {
       const { data: fiches } = await supabase.from("credits").select("*").eq("boutique_id", uid).ilike("client", clientOrig);
@@ -748,8 +751,13 @@ export default function App() {
         const nouveau = f.reste_a_payer - d;
         // Retour = la vente rétrécit : on réduit aussi le total de la fiche,
         // pour que la barre « Remboursé % » (avance/total) reste juste.
-        if (nouveau === 0) await supabase.from("credits").delete().eq("id", f.id);
-        else await supabase.from("credits").update({ reste_a_payer: nouveau, total: Math.max(0, (f.total || 0) - d) }).eq("id", f.id);
+        /* On ne comptait pas les échecs : une fiche qui refusait de bouger
+           était quand même ajoutée à « detteReduite », et le message final
+           annonçait une dette réduite qui ne l'était pas. */
+        const { error: errFiche } = nouveau === 0
+          ? await supabase.from("credits").delete().eq("id", f.id)
+          : await supabase.from("credits").update({ reste_a_payer: nouveau, total: Math.max(0, (f.total || 0) - d) }).eq("id", f.id);
+        if (errFiche) { fichesRatees.push(f.article || "une fiche"); continue; }
         aDeduire -= d;
         detteReduite += d;
       }
@@ -773,6 +781,9 @@ export default function App() {
         + `Vérifie avant de recommencer.`);
       await chargerDonnees();
       return;
+    }
+    if (fichesRatees.length > 0) {
+      setStatut(`⚠️ Retour enregistré, mais la dette du client n'a pas pu être réduite sur : ${fichesRatees.join(", ")}. Corrige sa fiche à la main.`);
     }
     // Journal d'audit (action sensible : retour/avoir)
     try {
@@ -1355,12 +1366,55 @@ export default function App() {
     );
   };
   const badgeSecondaire = secondaires.some(t => t.badge > 0);
-  // Bouton « Nouvelle vente » flottant : seulement là où il fait gagner un geste
-  const fabVente = !estBureau && onglet !== "saisie" && !menuPlus && !compteOuvert && tabs.some(t => t.id === "saisie");
+  /* Bouton « Nouvelle vente » flottant.
+
+     Il s'affichait PARTOUT sauf sur la saisie. Un bouton flottant recouvre ce
+     qu'il survole : dans les messages, il tombait pile sur la zone où l'on
+     écrit, et il fallait faire défiler pour pouvoir taper. Signalé par le
+     patron le 9 déc. 2026.
+
+     On passe donc d'une liste d'écrans INTERDITS à une liste d'écrans
+     AUTORISÉS. C'est volontairement l'inverse : avec une liste d'interdits,
+     chaque nouvel écran ajouté plus tard héritait du bouton par défaut, et
+     le problème revenait sans que personne ne l'ait décidé.
+
+     Les quatre retenus sont des écrans de CONSULTATION — on y regarde une
+     liste, et vendre juste après est naturel. Aucun n'a de champ de saisie en
+     bas que le bouton pourrait couvrir. Partout ailleurs (messages, clôture,
+     inventaire, documents, fournisseurs, transferts, bons de commande…) on
+     est en train de remplir quelque chose : le bouton gênerait plus qu'il ne
+     servirait, et la barre du bas reste à un geste. */
+  const ECRANS_AVEC_BOUTON_VENTE = ["dashboard", "stock", "credits", "historique"];
+  const fabVente = !estBureau && ECRANS_AVEC_BOUTON_VENTE.includes(onglet)
+    && !menuPlus && !compteOuvert && tabs.some(t => t.id === "saisie");
   // Le chat flottant ne sort que sur l'accueil : partout ailleurs il
   // couvrirait une liste. Il suit les memes regles que le bouton de vente.
-  const fabChat = !estBureau && onglet === "accueil" && !menuPlus && !compteOuvert
+  /* « accueil » est le TITRE affiché de cet onglet, son identifiant est
+     « dashboard ». La condition n'a donc jamais été vraie et ce bouton ne
+     s'est jamais affiché, depuis le jour où il a été écrit. Trouvé le
+     9 déc. 2026 en replaçant le bouton de vente. */
+  const fabChat = !estBureau && onglet === "dashboard" && !menuPlus && !compteOuvert
     && tabs.some(t => t.id === "chat");
+
+  // Y a-t-il réellement un autre lieu où aller ? La vue globale compte comme
+  // une destination pour le patron qui a plusieurs boutiques.
+  const plusieursLieux = boutiques.length > 1;
+
+  const titreLieu = (
+    <>
+      <div style={{ fontSize: 17, fontWeight: 700, color: "#FFFFFF", letterSpacing: -0.2,
+        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {vueGlobale ? "🌍 Toutes les boutiques"
+          : `${boutiqueActive?.type === "entrepot" ? "🏬" : "🏪"} ${boutiqueActive?.nom || "Ma boutique"}`}
+        {plusieursLieux && <span style={{ fontSize: 12, opacity: 0.7, marginLeft: 6 }}>▾</span>}
+      </div>
+      <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)",
+        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {vueGlobale ? `${boutiques.length} lieu(x) · Gollam`
+          : [boutiqueActive?.ville, "Gollam"].filter(Boolean).join(" · ")}
+      </div>
+    </>
+  );
 
   // Si le vendeur est sur un onglet interdit, le ramener sur "saisie"
   if (!tabs.some(t => t.id === onglet)) {
@@ -1385,20 +1439,24 @@ export default function App() {
             un entrepôt, une vente pouvait être enregistrée au mauvais endroit
             sans que personne ne s'en aperçoive. Le titre est cliquable : il
             mène à l'endroit où l'on change de boutique. */}
-        <button onClick={() => setCompteOuvert(true)}
-          aria-label="Changer de boutique"
-          style={{ background: "transparent", border: "none", padding: 0, textAlign: "left", cursor: "pointer", minWidth: 0, flex: 1, marginRight: 8 }}>
-          <div style={{ fontSize: 17, fontWeight: 700, color: "#FFFFFF", letterSpacing: -0.2,
-            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {vueGlobale ? "🌍 Toutes les boutiques"
-              : `${boutiqueActive?.type === "entrepot" ? "🏬" : "🏪"} ${boutiqueActive?.nom || "Ma boutique"}`}
-          </div>
-          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)",
-            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {vueGlobale ? `${boutiques.length} lieu(x) · Gollam`
-              : [boutiqueActive?.ville, "Gollam"].filter(Boolean).join(" · ")}
-          </div>
-        </button>
+        {/* Le titre menait aux RÉGLAGES — exactement ce que fait déjà l'icône
+            juste à côté. Deux chemins pour une seule chose, et le patron l'a
+            relevé : on touche le nom du lieu, c'est l'écran des paramètres qui
+            sort. Le titre mène maintenant au CHANGEMENT DE LIEU, ce qu'il
+            annonce. L'icône garde les réglages : un chemin, une fonction.
+
+            Et il n'est cliquable que s'il y a vraiment un autre lieu où aller.
+            Un titre qui s'enfonce sous le doigt pour n'ouvrir qu'une liste
+            d'un seul élément est une promesse non tenue. */}
+        {plusieursLieux ? (
+          <button onClick={() => setChoixLieu(true)}
+            aria-label="Changer de boutique" title="Changer de boutique"
+            style={{ background: "transparent", border: "none", padding: 0, textAlign: "left", cursor: "pointer", minWidth: 0, flex: 1, marginRight: 8 }}>
+            {titreLieu}
+          </button>
+        ) : (
+          <div style={{ minWidth: 0, flex: 1, marginRight: 8 }}>{titreLieu}</div>
+        )}
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
           <button onClick={() => setRechercheOuverte(true)} title="Recherche globale" aria-label="Recherche globale" style={boutonHeader}>
             <Icone nom="recherche" taille={17} />
@@ -1606,7 +1664,7 @@ export default function App() {
           )
         )}
         {onglet === "historique" && <Historique historique={historique} produits={produits} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onImprimer={h => imprimerFacture(h, boutique)} onWhatsApp={h => envoyerRecuWhatsApp(h, boutique)} onRetour={effectuerRetour} voirBenefice={peutVoirBenefice}
-          joursCharges={JOURS_HISTORIQUE} toutCharge={toutHistorique} onToutCharger={() => setToutHistorique(true)} peutRetourner={perms.vente_modifier || estPatron} peutModifier={perms.vente_modifier || estPatron} onSupprimer={supprimerMouvement} />}
+          joursCharges={JOURS_HISTORIQUE} toutCharge={toutHistorique} onToutCharger={() => setToutHistorique(true)} peutRetourner={perms.vente_modifier || estPatron} peutModifier={perms.vente_modifier || estPatron} onSupprimer={supprimerMouvement} onStatut={setStatut} />}
         {onglet === "stock" && <Stock produits={produits} boutiqueId={boutiqueActive?.id} boutique={boutiqueActive} onRefresh={chargerDonnees} fournisseurs={fournisseurs} onTransfer={!vueGlobale && boutiques.length > 1 ? () => setOnglet("transferts") : null} voirPrixAchat={perms.prix_achat_voir} peutModifier={perms.stock_modifier || estPatron} onAudit={loggerModif} onStatut={setStatut} />}
         {onglet === "fournisseurs" && ouvert("fournisseurs") && estPatron && (
           vueGlobale ? (
@@ -1705,7 +1763,7 @@ export default function App() {
             <Inventaire produits={produits} boutiqueActive={boutiqueActive} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
           )
         )}
-        {onglet === "stats" && ouvert("statistiques") && estPatron && <Stats kpi={kpi} historique={historique} produits={produits} credits={credits} dettesFournisseurs={dettesFournisseurs} boutique={boutique} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale} onRefresh={chargerDonnees} />}
+        {onglet === "stats" && ouvert("statistiques") && estPatron && <Stats kpi={kpi} historique={historique} produits={produits} credits={credits} dettesFournisseurs={dettesFournisseurs} boutique={boutique} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale} onRefresh={chargerDonnees} onStatut={setStatut} />}
         {onglet === "bons_commande" && ouvert("bons_commande") && estPatron && (
           vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>🌍 Choisis une boutique précise pour gérer ses bons de commande.</div></div>
             : <BonsCommande produits={produits} fournisseurs={fournisseurs} boutiqueId={boutiqueActive?.id} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
@@ -1725,6 +1783,51 @@ export default function App() {
       </div>
 
       {/* MENU "PLUS" (onglets secondaires) */}
+      {/* CHOIX DU LIEU — ouvert en touchant le nom dans l'entête. Volontairement
+          minuscule : une liste des lieux, rien d'autre. Créer, renommer ou
+          supprimer une boutique reste dans les Réglages, parce que ce sont des
+          gestes rares et lourds, alors que changer de lieu se fait dix fois
+          par jour. Le geste retour le ferme, comme tout panneau. */}
+      {choixLieu && (
+        <>
+          <div onClick={() => setChoixLieu(false)} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,0.5)" }} />
+          <div style={{ position: "fixed", bottom: "calc(60px + var(--marge-bas))", left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, zIndex: 151, padding: "0 12px", boxSizing: "border-box" }}>
+            <div style={{ background: C.surface, borderRadius: R.carte, padding: 10, boxShadow: OMBRE.douce, maxHeight: "60vh", ...DEFILEMENT_CONTENU }}>
+              <div style={{ fontSize: 11, color: C.muted, fontWeight: 600, padding: "4px 8px 8px" }}>Où travailles-tu ?</div>
+
+              {estPatron && boutiques.length > 1 && (
+                <button onClick={() => { setVueGlobale(true); if (onglet === "saisie") setOnglet("dashboard"); setChoixLieu(false); }}
+                  style={{ width: "100%", minHeight: 52, display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
+                    background: vueGlobale ? C.green + "18" : "transparent", border: "none", borderRadius: 12,
+                    color: C.text, fontSize: 14, fontWeight: vueGlobale ? 700 : 500, textAlign: "left", cursor: "pointer" }}>
+                  <span style={{ fontSize: 18 }}>🌍</span>
+                  <span style={{ flex: 1, minWidth: 0 }}>Toutes les boutiques</span>
+                  {vueGlobale && <span style={{ color: C.green, fontWeight: 700 }}>✓</span>}
+                </button>
+              )}
+
+              {boutiques.map(b => {
+                const actif = !vueGlobale && boutiqueActive?.id === b.id;
+                return (
+                  <button key={b.id}
+                    onClick={() => { setBoutiqueActive(b); setVueGlobale(false); setChoixLieu(false); }}
+                    style={{ width: "100%", minHeight: 52, display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
+                      background: actif ? C.green + "18" : "transparent", border: "none", borderRadius: 12,
+                      color: C.text, fontSize: 14, fontWeight: actif ? 700 : 500, textAlign: "left", cursor: "pointer" }}>
+                    <span style={{ fontSize: 18 }}>{b.type === "entrepot" ? "🏬" : "🏪"}</span>
+                    <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {b.nom}
+                      {b.ville && <span style={{ color: C.muted, fontWeight: 400, fontSize: 12 }}> · {b.ville}</span>}
+                    </span>
+                    {actif && <span style={{ color: C.green, fontWeight: 700 }}>✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
+
       {menuPlus && (
         <>
           <div onClick={() => setMenuPlus(false)} style={{ position: "fixed", inset: 0, zIndex: 150, background: "rgba(0,0,0,0.5)" }} />
@@ -1763,14 +1866,17 @@ export default function App() {
           la journée : elle doit être à un seul geste depuis n'importe quel
           écran, sans chercher dans la barre. Masqué quand on y est déjà, sur
           ordinateur (tous les onglets sont visibles) et quand un menu est
-          ouvert. Placé à gauche pour ne pas gêner le pouce sur « Plus ». */}
+          ouvert. Un simple cercle à l'icône du panier : il recouvre ce qu'il
+          survole, donc moins il est large, moins il cache. Centré, pour ne
+          pas masquer les montants alignés à droite dans les listes ; le
+          bouton du chat occupe le coin droit. */}
       {fabVente && (
-        <button onClick={() => setOnglet("saisie")} aria-label="Enregistrer une vente"
+        <button onClick={() => setOnglet("saisie")} aria-label="Nouvelle vente" title="Nouvelle vente"
           style={{ position: "fixed", bottom: "calc(78px + var(--marge-bas))", left: "50%", transform: "translateX(-50%)", zIndex: 151,
-            display: "flex", alignItems: "center", gap: 7, padding: "11px 18px", borderRadius: 999,
-            background: C.green, color: "#FFFFFF", border: "none", fontSize: 13, fontWeight: 600,
+            width: 52, height: 52, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center",
+            background: C.green, color: "#FFFFFF", border: "none",
             boxShadow: "0 6px 20px rgba(0,0,0,0.28)", cursor: "pointer" }}>
-          <Icone nom="panier" taille={18} />Nouvelle vente
+          <Icone nom="panier" taille={24} />
         </button>
       )}
 

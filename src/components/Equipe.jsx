@@ -53,7 +53,8 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
 
   const retirer = async (m) => {
     if (!confirm(`Retirer ${m.nom} de cette boutique ?`)) return;
-    await supabase.from("membres").delete().eq("id", m.id);
+    const { error } = await supabase.from("membres").delete().eq("id", m.id);
+    if (error) { onStatut(`❌ ${m.nom} n'a PAS été retiré (${error.message}). Il garde son accès à la boutique.`); return; }
     onStatut(`${m.nom} retiré.`);
     charger();
   };
@@ -153,7 +154,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
               <span style={{ background: (m.role === "gerant" ? C.purple : C.blue) + "22", color: m.role === "gerant" ? C.purple : C.blue, border: `1px solid ${(m.role === "gerant" ? C.purple : C.blue)}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
                 {m.role}
               </span>
-              <button onClick={() => retirer(m)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
+              <button aria-label="Retirer ce membre de la boutique" title="Retirer ce membre de la boutique" onClick={() => retirer(m)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
             </div>
           </div>
         ))}

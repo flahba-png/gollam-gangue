@@ -115,7 +115,10 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
   };
 
   const changerStatut = async (doc, statut) => {
-    await supabase.from("documents").update({ statut }).eq("id", doc.id);
+    // Marquer une facture payée sans vérifier, c'est croire qu'un client a
+    // réglé alors que rien n'a bougé en base.
+    const { error } = await supabase.from("documents").update({ statut }).eq("id", doc.id);
+    if (error) { onStatut(`❌ Le statut de ${doc.numero} n'a pas changé (${error.message}).`); return; }
     charger();
   };
 
@@ -123,15 +126,28 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
   const convertir = async (doc, nouveauType) => {
     const numero = await prochainNumero(nouveauType);
     const statutInit = nouveauType === "facture" ? "impayee" : nouveauType === "bon_livraison" ? "a_livrer" : "en_attente";
-    await supabase.from("documents").insert({
+    const { error: errNouveau } = await supabase.from("documents").insert({
       boutique_id: boutiqueActive.id, type: nouveauType, numero,
       client: doc.client, client_phone: doc.client_phone,
       lignes: doc.lignes, remise: doc.remise, taux_tva: doc.taux_tva,
       total_ht: doc.total_ht, total_ttc: doc.total_ttc,
       statut: statutInit, date: today(), notes: doc.notes,
     });
-    // On marque la source comme traitée
-    if (doc.type === "devis") await supabase.from("documents").update({ statut: "accepte" }).eq("id", doc.id);
+    if (errNouveau) {
+      onStatut(`❌ La conversion a échoué (${errNouveau.message}). ${doc.numero} est resté tel quel.`);
+      return;
+    }
+    // On marque la source comme traitée. Si ce marquage échoue, le devis
+    // reste « en attente » et peut être converti une seconde fois : deux
+    // factures pour une seule vente, avec deux numéros différents.
+    if (doc.type === "devis") {
+      const { error: errSource } = await supabase.from("documents").update({ statut: "accepte" }).eq("id", doc.id);
+      if (errSource) {
+        onStatut(`⚠️ ${LIBELLE_DOC[nouveauType]} ${numero} bien créé, MAIS ${doc.numero} est resté « en attente » (${errSource.message}). Ne le reconvertis pas, tu aurais deux documents pour une seule vente.`);
+        setType(nouveauType); charger();
+        return;
+      }
+    }
     onStatut(`✅ ${LIBELLE_DOC[doc.type]} → ${LIBELLE_DOC[nouveauType].toLowerCase()} ${numero}.`);
     setType(nouveauType);
     charger();
@@ -145,7 +161,8 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
       return;
     }
     if (!confirm(`Supprimer ${doc.numero} ?`)) return;
-    await supabase.from("documents").delete().eq("id", doc.id);
+    const { error } = await supabase.from("documents").delete().eq("id", doc.id);
+    if (error) { onStatut(`❌ ${doc.numero} n'a pas été supprimé (${error.message}). Il est toujours là.`); return; }
     charger();
   };
 
@@ -277,7 +294,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
                   {d.statut === "impayee" && <button onClick={() => changerStatut(d, "payee")} style={act(C.green)}>✓ {t("payee")}</button>}
                 </>
               )}
-              <button onClick={() => supprimer(d)} style={act(C.red)}><Icone nom="supprimer" taille={16} /></button>
+              <button aria-label="Supprimer ce document" title="Supprimer ce document" onClick={() => supprimer(d)} style={act(C.red)}><Icone nom="supprimer" taille={16} /></button>
             </div>
           </div>
         ))}

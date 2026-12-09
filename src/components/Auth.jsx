@@ -56,12 +56,18 @@ export default function Auth() {
       } else {
         // Créer la première boutique du propriétaire
         if (data.user) {
-          await supabase.from("boutiques").insert({
+          /* Si la boutique ne se crée pas, le compte existe mais l'app
+             s'ouvre sur un vide inexplicable. On le dit, au lieu de laisser
+             le nouvel inscrit chercher. */
+          const { error: errBoutique } = await supabase.from("boutiques").insert({
             proprietaire_id: data.user.id,
             nom: nomBoutique,
             ville,
             email
           });
+          if (errBoutique) {
+            setMessage(`⚠️ Ton compte est créé, mais la boutique « ${nomBoutique} » n'a pas pu l'être (${errBoutique.message}). Connecte-toi : l'app te proposera de la créer.`);
+          }
         }
         setMessage("✅ Compte créé ! Connecte-toi.");
         setMode("login");

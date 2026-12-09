@@ -220,7 +220,14 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   // Utiliser une récompense : consomme `palier` points et le note dans le fil
   const utiliserRecompense = async (c) => {
     if (!boutiqueId) return;
-    await supabase.from("fidelite_rachats").insert({ boutique_id: boutiqueId, client: c.nom, points: fid.palier, valeur: fid.valeur, auteur: monNom });
+    /* Une récompense consomme des points. Si l'écriture échoue sans rien
+       dire, le patron accorde la remise en boutique et les points restent :
+       le client peut réclamer la même récompense une deuxième fois. */
+    const { error: errRachat } = await supabase.from("fidelite_rachats").insert({ boutique_id: boutiqueId, client: c.nom, points: fid.palier, valeur: fid.valeur, auteur: monNom });
+    if (errRachat) {
+      onStatut && onStatut(`❌ La récompense de ${c.nom} n'a PAS été enregistrée (${errRachat.message}). Ses points n'ont pas été consommés : ne lui accorde pas la remise.`);
+      return;
+    }
     await supabase.from("notes_client").insert({ boutique_id: boutiqueId, client: c.nom, auteur: monNom, texte: `🎁 Récompense fidélité utilisée : -${fid.palier} pts (valeur ${fmt(fid.valeur)})` });
     onStatut && onStatut(`🎁 Récompense de ${fmt(fid.valeur)} appliquée pour ${c.nom}.`);
     chargerRachats();
@@ -229,10 +236,11 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
 
   const enregistrerFidelite = async () => {
     if (!boutiqueId) return;
-    await supabase.from("boutiques").update({
+    const { error: errFid } = await supabase.from("boutiques").update({
       fidelite_active: cfgFid.active, fidelite_seuil: parseInt(cfgFid.seuil) || 1000,
       fidelite_palier: parseInt(cfgFid.palier) || 10, fidelite_valeur: parseInt(cfgFid.valeur) || 1000,
     }).eq("id", boutiqueId);
+    if (errFid) { onStatut && onStatut(`❌ Les réglages de fidélité n'ont pas été enregistrés (${errFid.message}).`); return; }
     setCfgOuvert(false);
     onRefresh && onRefresh();
   };
@@ -250,7 +258,10 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
 
   const definirPlafond = async (nomClient) => {
     if (!boutiqueId) return;
-    await supabase.from("plafonds").upsert({ boutique_id: boutiqueId, client: nomClient, plafond: parseInt(editPlaf) || 0 }, { onConflict: "boutique_id,client" });
+    // Une limite de crédit qui ne s'enregistre pas, c'est un client qu'on
+    // croit bridé et qui ne l'est pas.
+    const { error } = await supabase.from("plafonds").upsert({ boutique_id: boutiqueId, client: nomClient, plafond: parseInt(editPlaf) || 0 }, { onConflict: "boutique_id,client" });
+    if (error) { onStatut && onStatut(`❌ La limite de crédit de ${nomClient} n'a pas été enregistrée (${error.message}).`); return; }
     setEditPlaf("");
     chargerPlafonds();
   };
@@ -353,23 +364,55 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
       .filter(c => norm(c.client) === norm(clientSel.nom) && (c.reste_a_payer || 0) > 0)
       .sort((a, b) => new Date(a.created_at || a.date || 0) - new Date(b.created_at || b.date || 0));
 
+    /* Un client solde plusieurs fiches de crédit d'un coup. Aucune de ces
+       écritures n'était vérifiée : si l'une échouait, l'app affichait quand
+       même « encaissé ». Deux dégâts possibles, opposés et aussi graves :
+       l'argent compté sans que la dette bouge (on relance un client qui a
+       payé), ou la dette effacée sans trace du paiement (l'argent disparaît
+       des comptes). On s'arrête à la première casse et on dit exactement où
+       on en est, fiche par fiche. */
     let reste = montant;
+    let encaisse = 0;
     for (const f of fiches) {
       if (reste <= 0) break;
       const aPayer = Math.min(reste, f.reste_a_payer);
       const nouveau = f.reste_a_payer - aPayer;
-      await supabase.from("historique").insert({
+
+      const { error: errHisto } = await supabase.from("historique").insert({
         boutique_id: boutiqueId, heure: heure(), date_iso: todayISO(),
         texte: `💰 Versement de ${f.client} (${f.article})`, type: "vente", montant: aPayer, benefice_etabli: 0,
-        details_facture: { client: f.client, article: `Acompte : ${f.article}`, total: aPayer, reste: nouveau, type: nouveau === 0 ? "Solde de Compte" : "Remboursement Partiel" },
+        details_facture: { client: f.client, article: `Acompte : ${f.article}`, total: aPayer, reste: nouveau, type: nouveau === 0 ? "Solde de Compte" : "Remboursement Partiel" }
       });
-      if (nouveau === 0) await supabase.from("credits").delete().eq("id", f.id);
-      else await supabase.from("credits").update({ avance: (f.avance || 0) + aPayer, reste_a_payer: nouveau }).eq("id", f.id);
+      if (errHisto) {
+        onStatut && onStatut(encaisse > 0
+          ? `⚠️ ${fmt(encaisse)} ont été encaissés, puis ça a coupé (${errHisto.message}). Les ${fmt(montant - encaisse)} restants ne sont PAS enregistrés : reprends avec ce montant.`
+          : `❌ Le paiement n'a pas été enregistré (${errHisto.message}). Rien n'a changé, recommence.`);
+        onRefresh && onRefresh();
+        return;
+      }
+
+      const { error: errCredit } = nouveau === 0
+        ? await supabase.from("credits").delete().eq("id", f.id)
+        : await supabase.from("credits").update({ avance: (f.avance || 0) + aPayer, reste_a_payer: nouveau }).eq("id", f.id);
+      if (errCredit) {
+        // L'argent est compté mais la dette n'a pas bougé : sans ce message,
+        // le patron relancerait par WhatsApp un client qui a déjà payé.
+        onStatut && onStatut(`⚠️ Les ${fmt(aPayer)} de ${f.client} sont bien comptés, MAIS sa dette n'a pas pu être mise à jour (${errCredit.message}). Vérifie sa fiche avant de le relancer.`);
+        onRefresh && onRefresh();
+        return;
+      }
+
+      encaisse += aPayer;
       reste -= aPayer;
     }
-    await supabase.from("notes_client").insert({ boutique_id: boutiqueId, client: clientSel.nom, auteur: monNom, texte: `💰 Paiement reçu : ${fmt(montant)}` });
+
+    // La note est un commentaire : son échec ne remet pas l'argent en cause.
+    const { error: errNote } = await supabase.from("notes_client").insert({ boutique_id: boutiqueId, client: clientSel.nom, auteur: monNom, texte: `💰 Paiement reçu : ${fmt(montant)}` });
+
     setMontantPaiement(""); setPaiementOuvert(false);
-    onStatut && onStatut(`✅ Paiement de ${fmt(montant)} encaissé.`);
+    onStatut && onStatut(errNote
+      ? `✅ Paiement de ${fmt(encaisse)} encaissé. (La note n'a pas pu être ajoutée à sa fiche.)`
+      : `✅ Paiement de ${fmt(encaisse)} encaissé.`);
     onRefresh && onRefresh();
     chargerNotes();
   };

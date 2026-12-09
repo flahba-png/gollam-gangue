@@ -28,7 +28,8 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
 
   const ajouterFournisseur = async () => {
     if (!nom.trim()) { onStatut("⚠️ Nom du fournisseur requis."); return; }
-    await supabase.from("fournisseurs").insert({ boutique_id: boutiqueActive.id, nom: nom.trim(), telephone: tel.trim() });
+    const { error } = await supabase.from("fournisseurs").insert({ boutique_id: boutiqueActive.id, nom: nom.trim(), telephone: tel.trim() });
+    if (error) { onStatut(`❌ ${nom.trim()} n'a pas été ajouté (${error.message}). Recommence.`); return; }
     setNom(""); setTel("");
     onStatut("✅ Fournisseur ajouté.");
     charger();
@@ -36,7 +37,8 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
 
   const supprimerFournisseur = async (id) => {
     if (!confirm("Supprimer ce fournisseur ?")) return;
-    await supabase.from("fournisseurs").delete().eq("id", id);
+    const { error } = await supabase.from("fournisseurs").delete().eq("id", id);
+    if (error) { onStatut(`❌ Le fournisseur n'a pas été supprimé (${error.message}). Il est toujours là.`); return; }
     charger();
   };
 
@@ -58,12 +60,19 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
     const lignes = liste.map(p => ({ nom: p.nom, quantite: parseInt(qteDe(p)) || 1, prix_achat: p.prix_achat || 0 }));
     const total = lignes.reduce((s, l) => s + l.quantite * l.prix_achat, 0);
 
-    await supabase.from("commandes").insert({
+    /* Si la commande ne s'enregistre pas, le message WhatsApp partait quand
+       même : le fournisseur livrait une commande que l'app ne connaissait
+       pas. On s'arrête avant d'envoyer quoi que ce soit. */
+    const { error: errCmd } = await supabase.from("commandes").insert({
       boutique_id: boutiqueActive.id,
       fournisseur_id: fId === "sans" ? null : fId,
       fournisseur_nom: fId === "sans" ? "Sans fournisseur" : nomF(fId),
       lignes, total, statut: "en_cours", date: today(),
     });
+    if (errCmd) {
+      onStatut(`❌ La commande n'a pas été enregistrée (${errCmd.message}). Rien n'a été envoyé au fournisseur.`);
+      return;
+    }
 
     // Message de commande au fournisseur
     const corps = lignes.map(l => `• ${l.quantite}x ${l.nom}`).join("\n");
@@ -78,23 +87,40 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
   };
 
   const recevoir = async (cmd) => {
+    /* Rien n'était vérifié ici. Deux dégâts possibles :
+       - une ligne n'entre pas en stock, mais l'app annonce « stock mis à
+         jour » : la marchandise est dans le magasin, pas dans l'app ;
+       - le statut de la commande ne s'écrit pas alors que le stock est
+         entré : la commande reste « en attente », le patron reclique
+         « reçu », et TOUT LE STOCK EST COMPTÉ DEUX FOIS. */
+    const rates = [];
     for (const l of cmd.lignes) {
       const { data: existant } = await supabase.from("produits")
         .select("*").eq("boutique_id", boutiqueActive.id).ilike("nom", l.nom).maybeSingle();
-      if (existant) {
-        await supabase.from("produits").update({ stock: (existant.stock || 0) + l.quantite }).eq("id", existant.id);
-      } else {
-        await supabase.from("produits").insert({ boutique_id: boutiqueActive.id, nom: l.nom, prix_achat: l.prix_achat || 0, prix_vente: 0, stock: l.quantite });
-      }
+      const { error } = existant
+        ? await supabase.from("produits").update({ stock: (existant.stock || 0) + l.quantite }).eq("id", existant.id)
+        : await supabase.from("produits").insert({ boutique_id: boutiqueActive.id, nom: l.nom, prix_achat: l.prix_achat || 0, prix_vente: 0, stock: l.quantite });
+      if (error) rates.push(l.nom);
     }
-    await supabase.from("commandes").update({ statut: "recue" }).eq("id", cmd.id);
-    onStatut("✅ Commande reçue, stock mis à jour.");
+
+    const { error: errStatut } = await supabase.from("commandes").update({ statut: "recue" }).eq("id", cmd.id);
+    if (errStatut) {
+      onStatut(`⚠️ Le stock est bien entré, MAIS la commande est restée « en attente » (${errStatut.message}). `
+        + `NE CLIQUE PAS une deuxième fois sur « reçu », le stock serait compté en double.`);
+      charger(); onRefresh();
+      return;
+    }
+
+    onStatut(rates.length === 0
+      ? "✅ Commande reçue, stock mis à jour."
+      : `⚠️ Commande marquée reçue, mais ces articles ne sont PAS entrés en stock : ${rates.join(", ")}. Ajoute-les à la main.`);
     charger(); onRefresh();
   };
 
   const annuler = async (cmd) => {
     if (!confirm("Annuler cette commande ?")) return;
-    await supabase.from("commandes").update({ statut: "annulee" }).eq("id", cmd.id);
+    const { error } = await supabase.from("commandes").update({ statut: "annulee" }).eq("id", cmd.id);
+    if (error) { onStatut(`❌ La commande n'a pas pu être annulée (${error.message}).`); return; }
     charger();
   };
 
@@ -202,7 +228,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
                   <button onClick={() => envoyerWhatsApp(f.telephone, `Bonjour ${f.nom}`)} title="WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
                 </>
               )}
-              <button onClick={() => supprimerFournisseur(f.id)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
+              <button aria-label="Supprimer ce fournisseur" title="Supprimer ce fournisseur" onClick={() => supprimerFournisseur(f.id)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
             </div>
           </div>
         ))}

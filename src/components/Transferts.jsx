@@ -67,10 +67,11 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
       onRefresh();
       return;
     }
-    await logMouvement(active.id, `📤 Sortie ${qte}x ${produitSel.nom} → ${nomLieu(destId)}`, { sens: "sortie", produit_nom: produitSel.nom, qte });
+    const { error: errJournal } = await logMouvement(active.id, `📤 Sortie ${qte}x ${produitSel.nom} → ${nomLieu(destId)}`, { sens: "sortie", produit_nom: produitSel.nom, qte });
     setEnCours(false);
     setProduitId(""); setDestId(""); setQuantite("1");
-    onStatut(`✅ Transfert envoyé vers ${nomLieu(destId)} (en attente de réception).`);
+    onStatut(`✅ Transfert envoyé vers ${nomLieu(destId)} (en attente de réception).`
+      + (errJournal ? " ⚠️ Il n'apparaîtra pas dans l'historique : la ligne du journal n'a pas pu être écrite." : ""));
     onRefresh();
   };
 
@@ -98,8 +99,9 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
       onRefresh();
       return;
     }
-    await logMouvement(t.dest_id, `📥 Entrée ${t.quantite}x ${t.produit_nom} ← ${nomLieu(t.source_id)}`, { sens: "entree", produit_nom: t.produit_nom, qte: t.quantite });
-    onStatut(`✅ ${t.quantite}x ${t.produit_nom} reçu et ajouté au stock.`);
+    const { error: errJournal } = await logMouvement(t.dest_id, `📥 Entrée ${t.quantite}x ${t.produit_nom} ← ${nomLieu(t.source_id)}`, { sens: "entree", produit_nom: t.produit_nom, qte: t.quantite });
+    onStatut(`✅ ${t.quantite}x ${t.produit_nom} reçu et ajouté au stock.`
+      + (errJournal ? " ⚠️ L'entrée n'apparaîtra pas dans l'historique : la ligne du journal n'a pas pu être écrite." : ""));
     onRefresh();
   };
 
@@ -125,8 +127,9 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
       onRefresh();
       return;
     }
-    await logMouvement(t.source_id, `↩️ Retour ${t.quantite}x ${t.produit_nom} (refusé par ${nomLieu(t.dest_id)})`, { sens: "entree", produit_nom: t.produit_nom, qte: t.quantite });
-    onStatut("↩️ Transfert refusé. Stock rendu à l'expéditeur.");
+    const { error: errJournal } = await logMouvement(t.source_id, `↩️ Retour ${t.quantite}x ${t.produit_nom} (refusé par ${nomLieu(t.dest_id)})`, { sens: "entree", produit_nom: t.produit_nom, qte: t.quantite });
+    onStatut("↩️ Transfert refusé. Stock rendu à l'expéditeur."
+      + (errJournal ? " ⚠️ Le retour n'apparaîtra pas dans l'historique : la ligne du journal n'a pas pu être écrite." : ""));
     onRefresh();
   };
 
