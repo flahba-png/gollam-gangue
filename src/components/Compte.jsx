@@ -180,7 +180,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
                   </div>
                   <div style={{ flex: 1 }}>
                     <div style={{ color: C.text, fontSize: 12, fontWeight: "bold" }}>Logo de la boutique</div>
-                    <div style={{ color: C.muted, fontSize: 10 }}>Apparaît sur les reçus et factures de cette boutique.</div>
+                    <div style={{ color: C.muted, fontSize: 11 }}>Apparaît sur les reçus et factures de cette boutique.</div>
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
@@ -198,7 +198,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
             {/* MENTIONS LÉGALES FACTURES (RCCM + compte contribuable) */}
             <div style={{ marginTop: ESP.md, paddingTop: ESP.md, borderTop: `1px solid ${C.border}` }}>
                 <div style={{ color: C.text, fontSize: 12, fontWeight: 600 }}><Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Mentions légales (factures)</div>
-                <div style={{ color: C.muted, fontSize: 10, marginBottom: 8 }}>Imprimées sur tes factures, devis et exports comptables. Tout est facultatif.</div>
+                <div style={{ color: C.muted, fontSize: 11, marginBottom: 8 }}>Imprimées sur tes factures, devis et exports comptables. Tout est facultatif.</div>
                 <input value={rccm} onChange={e => setRccm(e.target.value)} placeholder="N° RCCM (ex: CI-ABJ-2026-A-12345)"
                   style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px", marginBottom: 6, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
                 <input value={ncc} onChange={e => setNcc(e.target.value)} placeholder="N° compte contribuable (NCC)"

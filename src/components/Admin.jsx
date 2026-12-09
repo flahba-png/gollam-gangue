@@ -310,10 +310,10 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
             <div style={{ color: C.text, fontSize: 16, fontWeight: 700, overflowWrap: "break-word" }}>{a.nom || "—"}</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 5 }}>
               <span style={{ background: s2.c + "22", color: s2.c, border: `1px solid ${s2.c}55`,
-                borderRadius: 999, padding: "2px 9px", fontSize: 10, fontWeight: 700 }}>{s2.t}</span>
+                borderRadius: 999, padding: "2px 9px", fontSize: 11, fontWeight: 700 }}>{s2.t}</span>
               {act && (
                 <span style={{ background: act.c + "1E", color: act.c, border: `1px solid ${act.c}44`,
-                  borderRadius: 999, padding: "2px 9px", fontSize: 10, fontWeight: 600 }}>{act.t}</span>
+                  borderRadius: 999, padding: "2px 9px", fontSize: 11, fontWeight: 600 }}>{act.t}</span>
               )}
             </div>
           </div>
@@ -460,7 +460,7 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
           ["EXPIRE SOUS 7 J", urgents, urgents ? C.red : C.muted],
           ["JAMAIS UTILISÉ", jamais === null ? "—" : jamais, jamais ? C.red : C.muted]].map(([titre, valeur, couleur]) => (
           <div key={titre} style={{ background: C.surface, padding: 14, borderRadius: 8, border: `1px solid ${C.border}` }}>
-            <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold" }}>{titre}</div>
+            <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold" }}>{titre}</div>
             <div style={{ fontSize: 22, fontWeight: "bold", color: couleur, marginTop: 4 }}>{valeur}</div>
           </div>
         ))}
@@ -502,7 +502,7 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: "block", color: C.text, fontSize: 13, fontWeight: 600,
                   whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.nom || a.email || "—"}</span>
-                <span style={{ display: "block", fontSize: 10, marginTop: 2,
+                <span style={{ display: "block", fontSize: 11, marginTop: 2,
                   whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   <span style={{ color: couleurJours(a), fontWeight: 600 }}>
                     {estActif(a) ? `${j} j restants` : `expiré depuis ${-j} j`}

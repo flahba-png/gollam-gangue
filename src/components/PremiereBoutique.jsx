@@ -47,12 +47,12 @@ export default function PremiereBoutique({ email, proprietaireId, onCreated, onL
         </div>
 
         <div style={{ ...styleCarte(), padding: 20 }}>
-          <label style={{ display: "block", fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 4 }}>NOM DE LA BOUTIQUE *</label>
+          <label style={{ display: "block", fontSize: 11, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 4 }}>NOM DE LA BOUTIQUE *</label>
           <input value={nom} onChange={e => setNom(e.target.value)} placeholder="Ex : GANGUE.SERVICES" autoFocus
             style={champ} />
-          <label style={{ display: "block", fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, margin: "12px 0 4px" }}>VILLE</label>
+          <label style={{ display: "block", fontSize: 11, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, margin: "12px 0 4px" }}>VILLE</label>
           <input value={ville} onChange={e => setVille(e.target.value)} placeholder="Ex : Daloa" style={champ} />
-          <label style={{ display: "block", fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, margin: "12px 0 4px" }}>PAYS *</label>
+          <label style={{ display: "block", fontSize: 11, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, margin: "12px 0 4px" }}>PAYS *</label>
           <select value={pays} onChange={e => setPays(e.target.value)} style={champ}>
             {PAYS_DISPO.map(p => <option key={p.code} value={p.code}>{p.drapeau} {p.nom} (+{p.indicatif})</option>)}
           </select>

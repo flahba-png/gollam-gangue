@@ -93,7 +93,7 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
           { label: "OPÉRATIONS", value: histoFiltre.length, color: C.text, isCnt: true },
         ].map(({ label, value, color, isCnt }) => (
           <div key={label} style={{ background: C.surface, padding: 10, borderRadius: 8, border: `1px solid ${C.border}`, textAlign: "center" }}>
-            <div style={{ fontSize: 9, color: C.muted }}>{label}</div>
+            <div style={{ fontSize: 11, color: C.muted }}>{label}</div>
             <div style={{ fontSize: 14, fontWeight: "bold", color }}>{isCnt ? value : `${fmt(value)}`}</div>
           </div>
         ))}
@@ -115,7 +115,7 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", fontSize: 12 }}>
                 <div>
                   <div style={{ color: h.type === "retour" ? C.red : C.text }}>{h.texte}</div>
-                  <div style={{ color: C.muted, fontSize: 10, marginTop: 2 }}>
+                  <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
                     {h.heure} · {h.date_iso}
                     {(h.details_facture?.beneficiaire || h.vendeur_nom) && (
                       <span style={{ color: h.type === "depense" ? C.red : C.muted, fontWeight: h.type === "depense" ? "bold" : "normal" }}>
@@ -127,11 +127,11 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
                 </div>
                 <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
                   {h.type === "transfert" ? (
-                    <span style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>
+                    <span style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
                       Mouvement
                     </span>
                   ) : h.type === "inventaire" ? (
-                    <span style={{ background: C.purple + "22", color: C.purple, border: `1px solid ${C.purple}44`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>
+                    <span style={{ background: C.purple + "22", color: C.purple, border: `1px solid ${C.purple}44`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
                       Inventaire
                     </span>
                   ) : (
@@ -140,20 +140,20 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
                     </span>
                   )}
                   {voirBenefice && h.type === "vente" && h.benefice_etabli > 0 && (
-                    <span style={{ color: C.yellow, fontSize: 10 }} title="marge">+{fmt(h.benefice_etabli)}</span>
+                    <span style={{ color: C.yellow, fontSize: 11 }} title="marge">+{fmt(h.benefice_etabli)}</span>
                   )}
                   {h.type === "vente" && (
                     <>
-                      <button onClick={() => onWhatsApp(h)} style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "2px 6px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
-                      <button onClick={() => onImprimer(h)} style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "2px 6px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="imprimer" taille={16} /></button>
+                      <button onClick={() => onWhatsApp(h)} style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
+                      <button onClick={() => onImprimer(h)} style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="imprimer" taille={16} /></button>
                       {peutRetour && peutRetourner && onRetour && (
-                        <button onClick={() => retourId === h.id ? setRetourId(null) : ouvrirRetour(h)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 6px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}>↩️</button>
+                        <button onClick={() => retourId === h.id ? setRetourId(null) : ouvrirRetour(h)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}>↩️</button>
                       )}
                     </>
                   )}
                   {peutModifier && onSupprimer && (
                     <button onClick={() => setSupprId(supprId === h.id ? null : h.id)} title="Supprimer ce mouvement"
-                      style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}33`, padding: "2px 6px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
+                      style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}33`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
                   )}
                 </div>
               </div>
@@ -176,10 +176,10 @@ export default function Historique({ historique, produits, boutiqueId, onRefresh
               {/* PANNEAU DE RETOUR */}
               {retourId === h.id && peutRetour && peutRetourner && (
                 <div style={{ background: C.surface2, borderRadius: 8, border: `1px solid ${C.red}44`, padding: 10, marginBottom: 8 }}>
-                  <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", marginBottom: 6 }}>↩️ QUANTITÉS À RETOURNER</div>
+                  <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 6 }}>↩️ QUANTITÉS À RETOURNER</div>
                   {h.details_facture.lignes.map((l, i) => (
                     <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0" }}>
-                      <span style={{ color: C.text, fontSize: 12 }}>{l.nom} <span style={{ color: C.muted, fontSize: 10 }}>(vendu {l.qte})</span></span>
+                      <span style={{ color: C.text, fontSize: 12 }}>{l.nom} <span style={{ color: C.muted, fontSize: 11 }}>(vendu {l.qte})</span></span>
                       <input type="number" min="0" max={l.qte} value={retourQtes[i] ?? l.qte}
                         onChange={e => setRetourQtes(prev => ({ ...prev, [i]: e.target.value }))}
                         style={{ width: 50, padding: "4px 6px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "center" }} />

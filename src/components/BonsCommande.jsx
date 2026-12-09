@@ -106,7 +106,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
 
   const badge = (s) => {
     const m = { en_attente: { c: C.yellow, t: "En attente" }, recu_partiel: { c: C.blue, t: "Reçu partiel" }, recu: { c: C.green, t: "Reçu ✅" } }[s] || { c: C.muted, t: s };
-    return <span style={{ background: m.c + "22", color: m.c, border: `1px solid ${m.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>{m.t}</span>;
+    return <span style={{ background: m.c + "22", color: m.c, border: `1px solid ${m.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>{m.t}</span>;
   };
   const recuTexte = (b) => { const q = (b.lignes || []).reduce((s, l) => s + (l.qte || 0), 0); const r = (b.lignes || []).reduce((s, l) => s + (l.qte_recue || 0), 0); return `${r}/${q}`; };
 
@@ -174,7 +174,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
               <div>
                 <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{b.fournisseur_nom || "—"}</div>
-                <div style={{ color: C.muted, fontSize: 10 }}>Créé {b.date} · Prévu {b.prevu_le || "—"} · Reçu {recuTexte(b)}</div>
+                <div style={{ color: C.muted, fontSize: 11 }}>Créé {b.date} · Prévu {b.prevu_le || "—"} · Reçu {recuTexte(b)}</div>
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ color: C.green, fontWeight: "bold", fontSize: 13 }}>{fmt(b.montant)}</div>
@@ -189,12 +189,12 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
             )}
             {receptionId === b.id && (
               <div style={{ background: C.surface2, borderRadius: 8, border: `1px solid ${C.blue}44`, padding: 10, marginTop: 8 }}>
-                <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", marginBottom: 6 }}>QUANTITÉS REÇUES</div>
+                <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 6 }}>QUANTITÉS REÇUES</div>
                 {(b.lignes || []).map((l, i) => {
                   const restant = (l.qte || 0) - (l.qte_recue || 0);
                   return (
                     <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0" }}>
-                      <span style={{ color: C.text, fontSize: 12 }}>{l.nom} <span style={{ color: C.muted, fontSize: 10 }}>(reste {restant})</span></span>
+                      <span style={{ color: C.text, fontSize: 12 }}>{l.nom} <span style={{ color: C.muted, fontSize: 11 }}>(reste {restant})</span></span>
                       <input type="number" min="0" max={restant} value={recQtes[i] ?? restant}
                         onChange={e => setRecQtes(p => ({ ...p, [i]: e.target.value }))}
                         style={{ width: 56, padding: "4px 6px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "center" }} disabled={restant <= 0} />

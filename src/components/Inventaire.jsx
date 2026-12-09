@@ -73,7 +73,7 @@ export default function Inventaire({ produits, boutiqueActive, monNom, onRefresh
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div style={{ color: C.text, fontSize: 13 }}>{p.nom}</div>
-                  <div style={{ color: C.muted, fontSize: 10 }}>{t("theorique")} : {p.stock || 0} u</div>
+                  <div style={{ color: C.muted, fontSize: 11 }}>{t("theorique")} : {p.stock || 0} u</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   {ecart !== null && ecart !== 0 && (

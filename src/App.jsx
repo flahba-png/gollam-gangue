@@ -1301,9 +1301,9 @@ export default function App() {
             <Icone nom={tab.icone || tab.id} taille={20} />
           </span>
         </div>
-        <div className="nav-txt" style={{ fontSize: 9, color: actif ? C.green : C.muted, marginTop: 3, fontWeight: actif ? 600 : 400 }}>{tab.title}</div>
+        <div className="nav-txt" style={{ fontSize: 11, color: actif ? C.green : C.muted, marginTop: 3, fontWeight: actif ? 600 : 400 }}>{tab.title}</div>
         {tab.badge > 0 && (
-          <div className="nav-badge" style={{ position: "absolute", top: 2, right: "50%", transform: "translateX(9px)", background: C.red, color: "#fff", fontSize: 8, minWidth: 14, height: 14, padding: "0 3px", borderRadius: 7, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold", animation: "popIn 0.2s ease" }}>{tab.badge}</div>
+          <div className="nav-badge" style={{ position: "absolute", top: 2, right: "50%", transform: "translateX(9px)", background: C.red, color: "#fff", fontSize: 11, minWidth: 18, height: 18, padding: "0 5px", borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold", animation: "popIn 0.2s ease" }}>{tab.badge}</div>
         )}
         {actif && <div className="nav-actif" style={{ position: "absolute", bottom: 0, left: "25%", right: "25%", height: 2.5, background: C.green, borderRadius: 2, boxShadow: `0 0 8px ${C.green}` }} />}
       </button>
@@ -1658,7 +1658,7 @@ export default function App() {
                 <div key={g.titre} style={{ marginTop: i === 0 ? 0 : 14 }}>
                   {/* Titre inutile si la section ne contient qu'une entrée du même nom */}
                   {!(g.tabs.length === 1 && g.tabs[0].title === g.titre) && (
-                    <div style={{ fontSize: 10, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, margin: "0 4px 6px" }}>{g.titre}</div>
+                    <div style={{ fontSize: 11, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, margin: "0 4px 6px" }}>{g.titre}</div>
                   )}
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
                     {g.tabs.map(tab => {
@@ -1668,9 +1668,9 @@ export default function App() {
                           style={{ position: "relative", padding: "14px 6px", borderRadius: R.bouton, cursor: "pointer",
                             border: "none", background: actif ? C.vertClair : C.bg }}>
                           <div style={{ display: "flex", justifyContent: "center", color: actif ? C.green : C.muted }}><Icone nom={tab.icone || tab.id} taille={22} /></div>
-                          <div style={{ fontSize: 10, color: actif ? C.green : C.text, marginTop: 5, fontWeight: actif ? 600 : 400 }}>{tab.title}</div>
+                          <div style={{ fontSize: 11, color: actif ? C.green : C.text, marginTop: 5, fontWeight: actif ? 600 : 400 }}>{tab.title}</div>
                           {tab.badge > 0 && (
-                            <div style={{ position: "absolute", top: 6, right: 6, background: C.red, color: "#fff", fontSize: 9, minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}>{tab.badge}</div>
+                            <div style={{ position: "absolute", top: 6, right: 6, background: C.red, color: "#fff", fontSize: 11, minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}>{tab.badge}</div>
                           )}
                         </button>
                       );
@@ -1712,7 +1712,7 @@ export default function App() {
           {msgNonLus > 0 && (
             <span style={{
               position: "absolute", top: 2, right: 2, minWidth: 18, height: 18, borderRadius: 999,
-              background: C.red, color: "#FFFFFF", fontSize: 10, fontWeight: "bold",
+              background: C.red, color: "#FFFFFF", fontSize: 11, fontWeight: "bold",
               lineHeight: "18px", textAlign: "center", padding: "0 4px",
             }}>{msgNonLus > 99 ? "99+" : msgNonLus}</span>
           )}
@@ -1739,7 +1739,7 @@ export default function App() {
                 <Icone nom={menuPlus ? "fermer" : "plus"} taille={20} />
               </span>
             </div>
-            <div className="nav-txt" style={{ fontSize: 9, color: menuPlus ? C.green : C.muted, marginTop: 3, fontWeight: menuPlus ? 600 : 400 }}>{t("plus")}</div>
+            <div className="nav-txt" style={{ fontSize: 11, color: menuPlus ? C.green : C.muted, marginTop: 3, fontWeight: menuPlus ? 600 : 400 }}>{t("plus")}</div>
             {badgeSecondaire && !menuPlus && (
               <div style={{ position: "absolute", top: 4, right: "50%", transform: "translateX(9px)", background: C.red, width: 8, height: 8, borderRadius: 4 }} />
             )}

@@ -81,7 +81,7 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
 
   const badge = (s) => {
     const m = { active: { c: C.green, t: "Active" }, programmee: { c: C.blue, t: "Programmée" }, expiree: { c: C.muted, t: "Expirée" } }[s];
-    return <span style={{ background: m.c + "22", color: m.c, border: `1px solid ${m.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>{m.t}</span>;
+    return <span style={{ background: m.c + "22", color: m.c, border: `1px solid ${m.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>{m.t}</span>;
   };
 
   return (
@@ -125,8 +125,8 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>−{p.pourcentage}% · {(p.produits || []).length} article(s)</div>
-                <div style={{ color: C.muted, fontSize: 10 }}>{p.date_debut} → {p.date_fin}{p.notes ? ` · ${p.notes}` : ""}</div>
-                <div style={{ color: C.muted, fontSize: 10, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{(p.produits || []).join(", ")}</div>
+                <div style={{ color: C.muted, fontSize: 11 }}>{p.date_debut} → {p.date_fin}{p.notes ? ` · ${p.notes}` : ""}</div>
+                <div style={{ color: C.muted, fontSize: 11, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{(p.produits || []).join(", ")}</div>
               </div>
               <div style={{ textAlign: "right", flexShrink: 0, marginLeft: 8 }}>
                 {badge(statutPromo(p))}
@@ -149,7 +149,7 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
             )}
             {annonceId === p.id && (
               <div style={{ background: C.surface2, borderRadius: 8, border: "1px solid #25D36644", padding: 10, marginTop: 8 }}>
-                <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", marginBottom: 6 }}>MESSAGE ENVOYÉ (personnalisé par client)</div>
+                <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 6 }}>MESSAGE ENVOYÉ (personnalisé par client)</div>
                 <div style={{ background: C.surface, borderRadius: 8, padding: 10, fontSize: 12, color: C.text, marginBottom: 8, fontStyle: "italic" }}>
                   {texteAnnonce(p, "Koffi")}
                 </div>

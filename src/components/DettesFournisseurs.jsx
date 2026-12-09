@@ -81,7 +81,7 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
     <div style={{ padding: "0 12px 12px" }}>
       {/* TOTAL DÛ */}
       <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${totalDu > 0 ? C.red + "55" : C.border}`, padding: 14, marginBottom: 10 }}>
-        <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", letterSpacing: 0.5 }}><Icone nom="dettes_fourn" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />CE QUE JE DOIS À MES FOURNISSEURS</div>
+        <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", letterSpacing: 0.5 }}><Icone nom="dettes_fourn" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />CE QUE JE DOIS À MES FOURNISSEURS</div>
         <div style={{ fontSize: 24, fontWeight: "bold", color: totalDu > 0 ? C.red : C.green, marginTop: 4 }}>{fmt(totalDu)}</div>
         <div style={{ fontSize: 11, color: C.muted }}>{dettes.length} dette(s) en cours{enRetard.length > 0 ? ` · ${enRetard.length} en retard` : ""}</div>
       </div>
@@ -136,8 +136,8 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{d.fournisseur_nom}</div>
-                  <div style={{ color: C.muted, fontSize: 10 }}>{d.description || "—"}</div>
-                  <div style={{ color: C.muted, fontSize: 10 }}>
+                  <div style={{ color: C.muted, fontSize: 11 }}>{d.description || "—"}</div>
+                  <div style={{ color: C.muted, fontSize: 11 }}>
                     Total {fmt(d.total)} · payé {fmt(d.paye)}
                     {d.echeance && <span style={{ color: retard ? C.red : C.muted, fontWeight: retard ? "bold" : "normal" }}> · échéance {d.echeance.split("-").reverse().join("/")}{retard ? " ⚠️" : ""}</span>}
                   </div>

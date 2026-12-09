@@ -22,7 +22,7 @@ function Dormance({ produit }) {
   const jours = ageEnJours({ date_iso: String(iso).slice(0, 10) });
   const dormant = jours >= SEUIL_DORMANT;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, marginTop: 2, color: dormant ? C.yellow : C.muted, fontWeight: dormant ? 600 : 400 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, marginTop: 2, color: dormant ? C.yellow : C.muted, fontWeight: dormant ? 600 : 400 }}>
       <Icone nom={dormant ? "alerte" : "heure"} taille={13} />
       {jours === 0 ? "Mouvement aujourd'hui"
         : jours === 1 ? "Dernier mouvement hier"
@@ -319,7 +319,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}><Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />CATALOGUE ({produitsFiltres.length} articles)</div>
-          <div style={{ color: C.muted, fontSize: 10 }}>
+          <div style={{ color: C.muted, fontSize: 11 }}>
             Valeur : {fmt(produits.reduce((s, p) => s + ((p.prix_vente || 0) * (p.stock || 0)), 0))}
           </div>
         </div>
@@ -395,7 +395,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                 </div>
                 {/* Tarifs gros (facultatif) */}
                 <div style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, padding: 8 }}>
-                  <div style={{ fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 6 }}><Icone nom="argent" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />TARIFS GROS (facultatif)</div>
+                  <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 6 }}><Icone nom="argent" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />TARIFS GROS (facultatif)</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 6, marginBottom: 6 }}>
                     <input type="number" value={editData.prixDemiGros} onChange={e => setEditData(d => ({ ...d, prixDemiGros: e.target.value }))}
                       style={inputStyle} placeholder="Prix demi-gros" />
@@ -451,28 +451,28 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: "bold", color: C.text, fontSize: 13 }}>
                     {p.nom}
-                    {p.marque && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: "bold", color: C.purple, background: C.purple + "18", border: `1px solid ${C.purple}33`, borderRadius: 8, padding: "1px 6px" }}>{p.marque}</span>}
-                    {p.categorie && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: "bold", color: C.blue, background: C.blue + "18", border: `1px solid ${C.blue}33`, borderRadius: 8, padding: "1px 6px" }}>{p.categorie}</span>}
+                    {p.marque && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: "bold", color: C.purple, background: C.purple + "18", border: `1px solid ${C.purple}33`, borderRadius: 8, padding: "1px 6px" }}>{p.marque}</span>}
+                    {p.categorie && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: "bold", color: C.blue, background: C.blue + "18", border: `1px solid ${C.blue}33`, borderRadius: 8, padding: "1px 6px" }}>{p.categorie}</span>}
                   </div>
                   <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
                     {voirPrixAchat && <>Achat : {fmt(p.prix_achat)} · </>}Vente : {fmt(p.prix_vente)}
                   </div>
                   {((p.prix_demi_gros || 0) > 0 || (p.prix_gros || 0) > 0) && (
-                    <div style={{ fontSize: 10, color: C.green, marginTop: 1 }}>
+                    <div style={{ fontSize: 11, color: C.green, marginTop: 1 }}>
                       {(p.prix_demi_gros || 0) > 0 && <>½gros {fmt(p.prix_demi_gros)} dès {p.seuil_demi_gros || 3}u</>}
                       {(p.prix_demi_gros || 0) > 0 && (p.prix_gros || 0) > 0 && " · "}
                       {(p.prix_gros || 0) > 0 && <>gros {fmt(p.prix_gros)} dès {p.seuil_gros || "?"}u</>}
                     </div>
                   )}
                   {voirPrixAchat && (
-                    <div style={{ fontSize: 10, color: C.yellow, marginTop: 1 }}>
+                    <div style={{ fontSize: 11, color: C.yellow, marginTop: 1 }}>
                       Marge nette : +{fmt((p.prix_vente || 0) - (p.prix_achat || 0) - (p.frais_unitaire || 0))}/u
                       {p.frais_unitaire > 0 && <span style={{ color: C.muted }}> (frais {fmt(p.frais_unitaire)})</span>}
                     </div>
                   )}
-                  {p.reference_oem && <div style={{ fontSize: 10, color: C.blue, marginTop: 1 }}>réf. {p.reference_oem}</div>}
-                  {p.compatibilite && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}>compatible : {p.compatibilite}</div>}
-                  {p.unites_par_carton > 1 && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}><Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{p.unites_par_carton} pièces/carton</div>}
+                  {p.reference_oem && <div style={{ fontSize: 11, color: C.blue, marginTop: 1 }}>réf. {p.reference_oem}</div>}
+                  {p.compatibilite && <div style={{ fontSize: 11, color: C.muted, marginTop: 1 }}>compatible : {p.compatibilite}</div>}
+                  {p.unites_par_carton > 1 && <div style={{ fontSize: 11, color: C.muted, marginTop: 1 }}><Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{p.unites_par_carton} pièces/carton</div>}
                   <Dormance produit={p} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>

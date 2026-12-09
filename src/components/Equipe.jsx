@@ -118,7 +118,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
             </div>
           )}
 
-          <div style={{ fontSize: 10, color: C.muted }}>
+          <div style={{ fontSize: 11, color: C.muted }}>
             Le <b>vendeur</b> encaisse sans voir tes bénéfices. Le <b>gérant</b> a tout. Tu peux ajuster au cas par cas ci-dessus.
           </div>
           <button onClick={ajouter} disabled={enCours}
@@ -140,7 +140,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
               </div>
               <div>
                 <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{m.nom}</div>
-                <div style={{ color: C.muted, fontSize: 10 }}>{m.telephone ? `📱 ${m.telephone} · ` : ""}{m.user_id ? "actif" : "en attente"}</div>
+                <div style={{ color: C.muted, fontSize: 11 }}>{m.telephone ? `📱 ${m.telephone} · ` : ""}{m.user_id ? "actif" : "en attente"}</div>
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -150,10 +150,10 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
                   <button onClick={() => envoyerWhatsApp(m.telephone, `Bonjour ${m.nom}`)} title="WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
                 </>
               )}
-              <span style={{ background: (m.role === "gerant" ? C.purple : C.blue) + "22", color: m.role === "gerant" ? C.purple : C.blue, border: `1px solid ${(m.role === "gerant" ? C.purple : C.blue)}55`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>
+              <span style={{ background: (m.role === "gerant" ? C.purple : C.blue) + "22", color: m.role === "gerant" ? C.purple : C.blue, border: `1px solid ${(m.role === "gerant" ? C.purple : C.blue)}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
                 {m.role}
               </span>
-              <button onClick={() => retirer(m)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
+              <button onClick={() => retirer(m)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
             </div>
           </div>
         ))}
@@ -170,9 +170,9 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
               <div style={{ color: C.green, fontWeight: "bold", fontSize: 13 }}>{fmt(v.total)}</div>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-              <span style={{ color: C.muted, fontSize: 10 }}>{v.nb} vente(s)</span>
+              <span style={{ color: C.muted, fontSize: 11 }}>{v.nb} vente(s)</span>
               {MODES_PAIEMENT.filter(mp => v.modes[mp.id] > 0).map(mp => (
-                <span key={mp.id} style={{ color: mp.color, fontSize: 10 }}>
+                <span key={mp.id} style={{ color: mp.color, fontSize: 11 }}>
                   {mp.emoji} {fmt(v.modes[mp.id])}
                 </span>
               ))}

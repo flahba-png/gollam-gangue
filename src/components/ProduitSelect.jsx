@@ -112,7 +112,7 @@ export default function ProduitSelect({
                   background: i === surbrillance ? C.surface2 : "transparent", borderBottom: `1px solid ${C.border}` }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ color: C.text, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.nom}</div>
-                  {g.reference_oem && <div style={{ color: C.blue, fontSize: 10 }}>réf. {g.reference_oem}</div>}
+                  {g.reference_oem && <div style={{ color: C.blue, fontSize: 11 }}>réf. {g.reference_oem}</div>}
                 </div>
                 <span style={{ flexShrink: 0, marginLeft: 8, fontSize: 11, fontWeight: "bold",
                   color: rupture ? C.red : C.green }}>

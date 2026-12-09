@@ -243,13 +243,13 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
               <div style={{ display: "flex", justifyContent: "center", margin: "10px 0 8px" }}>
                 <span style={{
                   background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 999,
-                  padding: "3px 11px", fontSize: 10, fontWeight: 600, color: C.muted,
+                  padding: "3px 11px", fontSize: 11, fontWeight: 600, color: C.muted,
                 }}>{etiquetteJour(m.created_at)}</span>
               </div>
             )}
             <div style={{ display: "flex", justifyContent: moi ? "flex-end" : "flex-start", marginBottom: 8 }}>
               <div style={{ position: "relative", maxWidth: "78%", background: moi ? C.green + "22" : C.surface2, border: `1px solid ${moi ? C.green + "44" : C.border}`, borderRadius: 12, padding: "7px 11px" }}>
-                {!moi && canal === "groupe" && <div style={{ color: C.blue, fontSize: 10, fontWeight: "bold", marginBottom: 2 }}>{m.expediteur_nom || "?"}</div>}
+                {!moi && canal === "groupe" && <div style={{ color: C.blue, fontSize: 11, fontWeight: "bold", marginBottom: 2 }}>{m.expediteur_nom || "?"}</div>}
 
                 {/* La citation du message auquel on repond. Des qu'on est
                     trois dans le groupe, sans elle on ne sait plus qui
@@ -259,7 +259,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
                     borderLeft: `3px solid ${C.blue}`, background: C.bg + "88", borderRadius: 6,
                     padding: "4px 8px", marginBottom: 5, fontSize: 11, lineHeight: 1.35,
                   }}>
-                    <div style={{ color: C.blue, fontWeight: 600, fontSize: 10 }}>
+                    <div style={{ color: C.blue, fontWeight: 600, fontSize: 11 }}>
                       {cite.expediteur_id === userId ? "Toi" : (cite.expediteur_nom || "?")}
                     </div>
                     <div style={{ color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -282,7 +282,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: "block", fontSize: 12, fontWeight: 600, color: C.text,
                         overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{resume.titre}</span>
-                      <span style={{ display: "block", fontSize: 10, color: resume.alerte ? C.red : C.muted }}>
+                      <span style={{ display: "block", fontSize: 11, color: resume.alerte ? C.red : C.muted }}>
                         {resume.lignes.join(" · ")}
                       </span>
                     </span>
@@ -341,11 +341,11 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
                 )}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, marginTop: 2 }}>
                   {lecture && (
-                    <span style={{ color: lecture.lu ? C.blue : C.muted, fontSize: 9, fontWeight: 600 }}>
+                    <span style={{ color: lecture.lu ? C.blue : C.muted, fontSize: 11, fontWeight: 600 }}>
                       {lecture.lu ? "✓✓ " : "✓ "}{lecture.texte}
                     </span>
                   )}
-                  <span style={{ color: C.muted, fontSize: 9 }}>{heureDe(m.created_at)}</span>
+                  <span style={{ color: C.muted, fontSize: 11 }}>{heureDe(m.created_at)}</span>
                 </div>
               </div>
             </div>
@@ -430,7 +430,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
             borderLeft: `3px solid ${C.blue}`, background: C.surface2, borderRadius: 6, padding: "5px 8px",
           }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ color: C.blue, fontSize: 10, fontWeight: 600 }}>
+              <div style={{ color: C.blue, fontSize: 11, fontWeight: 600 }}>
                 Réponse à {repondA.expediteur_id === userId ? "toi" : (repondA.expediteur_nom || "?")}
               </div>
               <div style={{ color: C.muted, fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

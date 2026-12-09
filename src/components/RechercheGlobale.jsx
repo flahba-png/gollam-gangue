@@ -43,7 +43,7 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
 
   const Section = ({ titre, vide, children }) => (
     <div style={{ marginBottom: 14 }}>
-      <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 6 }}>{titre}</div>
+      <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 6 }}>{titre}</div>
       {vide ? <div style={{ fontSize: 12, color: C.muted, fontStyle: "italic" }}>Aucun résultat</div> : children}
     </div>
   );
@@ -53,7 +53,7 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
       style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 10px", borderRadius: 8, cursor: "pointer", background: C.surface2, border: `1px solid ${C.border}`, marginBottom: 6 }}>
       <div style={{ minWidth: 0 }}>
         <div style={{ color: C.text, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{principal}</div>
-        {secondaire && <div style={{ color: C.muted, fontSize: 10 }}>{secondaire}</div>}
+        {secondaire && <div style={{ color: C.muted, fontSize: 11 }}>{secondaire}</div>}
       </div>
       {droite && <span style={{ flexShrink: 0, marginLeft: 8, fontSize: 12, fontWeight: "bold" }}>{droite}</span>}
     </div>

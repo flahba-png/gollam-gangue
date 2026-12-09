@@ -126,7 +126,7 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
                 style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000" }} />
             </div>
             {err && <div style={{ color: C.yellow, fontSize: 12, marginTop: 8 }}>⚠️ {err}</div>}
-            <div style={{ fontSize: 10, color: C.muted, marginTop: 8 }}>
+            <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>
               Flux en direct de « {cameras[active]?.nom} ». La latence dépend de ta caméra et de ta connexion.
             </div>
 

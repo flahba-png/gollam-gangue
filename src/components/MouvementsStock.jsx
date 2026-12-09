@@ -204,7 +204,7 @@ export default function MouvementsStock({ mode = "sortie", produits, historique 
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ color: C.text, fontSize: 12 }}>{h.texte}</div>
-                <div style={{ color: C.muted, fontSize: 10, marginTop: 2 }}>
+                <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
                   {h.date_iso} · {h.heure}
                   {h.vendeur_nom && <span style={{ color: couleur, fontWeight: "bold" }}> · 👤 {h.vendeur_nom}</span>}
                 </div>

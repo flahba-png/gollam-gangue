@@ -22,9 +22,9 @@ const BarChart = ({ data, label }) => {
       <div style={{ display: "flex", alignItems: "flex-end", gap: 4, height: 80 }}>
         {data.map((d, i) => (
           <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-            <div style={{ fontSize: 9, color: C.muted }}>{d.value > 0 ? fmt(d.value) : ""}</div>
+            <div style={{ fontSize: 11, color: C.muted }}>{d.value > 0 ? fmt(d.value) : ""}</div>
             <div style={{ width: "100%", height: `${Math.max((d.value / max) * 60, d.value > 0 ? 4 : 0)}px`, background: d.color || C.green, borderRadius: "3px 3px 0 0", transition: "height 0.3s" }} />
-            <div style={{ fontSize: 9, color: C.muted, textAlign: "center" }}>{d.label}</div>
+            <div style={{ fontSize: 11, color: C.muted, textAlign: "center" }}>{d.label}</div>
           </div>
         ))}
       </div>
@@ -65,7 +65,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
     URL.revokeObjectURL(url);
   };
 
-  const txMarge = kpi.ca > 0 ? Math.round((kpi.margeTotal / kpi.ca) * 100) : 0;
+  const txMarge = kpi.ca > 0 ? Math.round(((kpi.margeTotal || 0) / kpi.ca) * 100) : 0;
   const nbVentes = historique.filter(h => h.type === "vente").length;
 
   const palmares = useMemo(
@@ -102,7 +102,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
           { label: t("panier_moyen").toUpperCase(), value: `${fmt(nbVentes > 0 ? Math.round(kpi.ca / nbVentes) : 0)}`, color: C.text },
         ].map(({ label, value, color, big }) => (
           <div key={label} style={{ background: C.surface, padding: 14, borderRadius: 8, border: `1px solid ${C.border}` }}>
-            <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold" }}>{label}</div>
+            <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold" }}>{label}</div>
             <div style={{ fontSize: big ? 22 : 18, fontWeight: "bold", color, marginTop: 4 }}>{value}</div>
           </div>
         ))}
@@ -177,7 +177,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
               <span style={{ fontSize: 14 }}>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}.`}</span>
               <div>
                 <div style={{ color: C.text, fontSize: 13 }}>{p.nom}</div>
-                <div style={{ color: C.muted, fontSize: 10 }}>{p.unites} vendu(s) · CA {fmt(p.ca)}</div>
+                <div style={{ color: C.muted, fontSize: 11 }}>{p.unites} vendu(s) · CA {fmt(p.ca)}</div>
               </div>
             </div>
             <span style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
@@ -203,7 +203,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
             <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
               <div>
                 <div style={{ color: C.text }}>{p.nom}</div>
-                <div style={{ color: C.muted, fontSize: 10 }}>{p.stock} u en stock · jamais vendu récemment</div>
+                <div style={{ color: C.muted, fontSize: 11 }}>{p.stock} u en stock · jamais vendu récemment</div>
               </div>
               <span style={{ color: C.red, fontWeight: "bold", fontSize: 12 }}>{fmt(p.capitalBloque)}</span>
             </div>
@@ -224,7 +224,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
         )}
         {taux > 0 ? (
           <>
-            <div style={{ fontSize: 10, color: C.muted, marginBottom: 6 }}>MOIS EN COURS ({moisISO}) — prix TTC</div>
+            <div style={{ fontSize: 11, color: C.muted, marginBottom: 6 }}>MOIS EN COURS ({moisISO}) — prix TTC</div>
             <Row label="CA TTC" value={`${fmt(caTTCmois)}`} />
             <Row label="Base HT" value={`${fmt(baseHT)}`} />
             <Row label={`TVA collectée (${taux}%)`} value={`${fmt(tvaCollectee)}`} color={C.yellow} bold />

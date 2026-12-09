@@ -146,7 +146,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
           {estPatron ? (
             <Ligne label={t("attendu_caisse")}><span style={{ color: C.text, fontWeight: "bold" }}>{fmt(attendu)}</span></Ligne>
           ) : (
-            <div style={{ fontSize: 10, color: C.muted, fontStyle: "italic", padding: "2px 0" }}>
+            <div style={{ fontSize: 11, color: C.muted, fontStyle: "italic", padding: "2px 0" }}>
               🔒 Compte la caisse à l'aveugle. L'écart sera vérifié par le gérant.
             </div>
           )}
@@ -155,11 +155,11 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
           </Ligne>
           {estPatron && compte !== "" && (
             <div style={{ background: (ecart === 0 ? C.green : C.red) + "18", border: `1px solid ${(ecart === 0 ? C.green : C.red)}55`, borderRadius: 8, padding: 10, textAlign: "center", marginTop: 4 }}>
-              <div style={{ fontSize: 10, color: C.muted }}>{t("ecart").toUpperCase()}</div>
+              <div style={{ fontSize: 11, color: C.muted }}>{t("ecart").toUpperCase()}</div>
               <div style={{ fontSize: 20, fontWeight: "bold", color: ecart === 0 ? C.green : C.red }}>
                 {ecart > 0 ? "+" : ""}{fmt(ecart)}
               </div>
-              <div style={{ fontSize: 10, color: C.muted }}>{ecart === 0 ? "Caisse juste ✅" : ecart > 0 ? "Excédent" : "Manquant"}</div>
+              <div style={{ fontSize: 11, color: C.muted }}>{ecart === 0 ? "Caisse juste ✅" : ecart > 0 ? "Excédent" : "Manquant"}</div>
             </div>
           )}
           <button onClick={cloturer} disabled={enCours}
@@ -177,7 +177,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
           <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12, gap: 8 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ color: C.text }}>{c.date} · {c.vendeur_nom}</div>
-              <div style={{ color: C.muted, fontSize: 10 }}>Attendu {fmt(c.attendu_especes)} · Compté {fmt(c.compte_especes)}</div>
+              <div style={{ color: C.muted, fontSize: 11 }}>Attendu {fmt(c.attendu_especes)} · Compté {fmt(c.compte_especes)}</div>
             </div>
             <span style={{ background: (c.ecart === 0 ? C.green : C.red) + "22", color: c.ecart === 0 ? C.green : C.red, border: `1px solid ${(c.ecart === 0 ? C.green : C.red)}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold", flexShrink: 0, whiteSpace: "nowrap" }}>
               {c.ecart > 0 ? "+" : ""}{fmt(c.ecart)}

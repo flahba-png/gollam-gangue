@@ -19,7 +19,7 @@ const BarChart = ({ data, label }) => {
       <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 88 }}>
         {data.map((d, i) => (
           <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
-            <div style={{ fontSize: 9, color: C.muted }}>{d.value > 0 ? fmt(d.value) : ""}</div>
+            <div style={{ fontSize: 11, color: C.muted }}>{d.value > 0 ? fmt(d.value) : ""}</div>
             <div style={{
               width: "100%",
               height: `${Math.max((d.value / max) * 60, d.value > 0 ? 4 : 0)}px`,
@@ -27,7 +27,7 @@ const BarChart = ({ data, label }) => {
               borderRadius: 8,
               transition: "height 0.3s"
             }} />
-            <div style={{ fontSize: 10, color: C.muted, textAlign: "center" }}>{d.label}</div>
+            <div style={{ fontSize: 11, color: C.muted, textAlign: "center" }}>{d.label}</div>
           </div>
         ))}
       </div>
@@ -261,7 +261,7 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
                 <span style={{ color: C.muted, marginRight: 6 }}>{h.heure}</span>
                 <span style={{ color: C.text }}>{h.texte}</span>
                 {(h.details_facture?.beneficiaire || h.vendeur_nom) && (
-                  <span style={{ color: h.type === "depense" ? C.red : C.muted, fontSize: 10, marginLeft: 6, fontWeight: h.type === "depense" ? "bold" : "normal" }}>
+                  <span style={{ color: h.type === "depense" ? C.red : C.muted, fontSize: 11, marginLeft: 6, fontWeight: h.type === "depense" ? "bold" : "normal" }}>
                     👤 {h.details_facture?.beneficiaire || h.vendeur_nom}
                     {h.details_facture?.beneficiaire && h.vendeur_nom && (
                       <span style={{ color: C.muted, fontWeight: "normal" }}> · saisi par {h.vendeur_nom}</span>
@@ -271,7 +271,7 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
               </span>
               <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0, whiteSpace: "nowrap" }}>
                 {h.type === "transfert" ? (
-                  <span style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 12, padding: "2px 8px", fontSize: 9, fontWeight: "bold" }}>
+                  <span style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
                     Mouvement
                   </span>
                 ) : (
@@ -281,8 +281,8 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
                 )}
                 {h.type === "vente" && (
                   <>
-                    <button onClick={() => onWhatsApp(h)} style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "2px 6px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
-                    <button onClick={() => onImprimer(h)} style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "2px 6px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="imprimer" taille={16} /></button>
+                    <button onClick={() => onWhatsApp(h)} style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
+                    <button onClick={() => onImprimer(h)} style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="imprimer" taille={16} /></button>
                   </>
                 )}
               </div>

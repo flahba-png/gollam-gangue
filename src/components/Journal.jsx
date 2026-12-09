@@ -55,12 +55,12 @@ export default function Journal({ boutiqueId }) {
           <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "9px 0", borderBottom: i < filtres.length - 1 ? `1px solid ${C.border}` : "none" }}>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 10, fontWeight: "bold", color: couleur(it.action), background: couleur(it.action) + "18", border: `1px solid ${couleur(it.action)}44`, borderRadius: 8, padding: "1px 7px" }}>{labelAction(it.action)}</span>
+                <span style={{ fontSize: 11, fontWeight: "bold", color: couleur(it.action), background: couleur(it.action) + "18", border: `1px solid ${couleur(it.action)}44`, borderRadius: 8, padding: "1px 7px" }}>{labelAction(it.action)}</span>
                 <span style={{ color: C.muted, fontSize: 11 }}>{it.user || "?"}</span>
               </div>
               <div style={{ color: C.text, fontSize: 12, marginTop: 3 }}>{it.detail}</div>
             </div>
-            <span style={{ color: C.muted, fontSize: 10, flexShrink: 0, marginLeft: 8 }}>{fmtDate(it.ts)}</span>
+            <span style={{ color: C.muted, fontSize: 11, flexShrink: 0, marginLeft: 8 }}>{fmtDate(it.ts)}</span>
           </div>
         ))}
       </div>

@@ -136,7 +136,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
       recu: { c: C.green, t: "Reçu ✅" },
       annule: { c: C.red, t: "Refusé" },
     }[statut] || { c: C.muted, t: statut };
-    return <span style={{ background: map.c + "22", color: map.c, border: `1px solid ${map.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>{map.t}</span>;
+    return <span style={{ background: map.c + "22", color: map.c, border: `1px solid ${map.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>{map.t}</span>;
   };
 
   return (
@@ -207,7 +207,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
               <div key={t.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
                 <div>
                   <div style={{ color: C.text }}>{t.quantite}x {t.produit_nom}</div>
-                  <div style={{ color: C.muted, fontSize: 10 }}>→ {nomLieu(t.dest_id)} · {t.date_envoi}</div>
+                  <div style={{ color: C.muted, fontSize: 11 }}>→ {nomLieu(t.dest_id)} · {t.date_envoi}</div>
                 </div>
                 {badge(t.statut)}
               </div>

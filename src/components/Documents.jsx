@@ -155,7 +155,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
       impayee: { c: C.red, t: "Impayée" }, payee: { c: C.green, t: "Payée" },
       a_livrer: { c: C.yellow, t: "À livrer" }, livre: { c: C.green, t: "Livré" },
     }[s] || { c: C.muted, t: s };
-    return <span style={{ background: map.c + "22", color: map.c, border: `1px solid ${map.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 10, fontWeight: "bold" }}>{map.t}</span>;
+    return <span style={{ background: map.c + "22", color: map.c, border: `1px solid ${map.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>{map.t}</span>;
   };
 
   const docsFiltres = docs.filter(d => d.type === type);
@@ -249,7 +249,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
               <div>
                 <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{d.numero} · {d.client}</div>
-                <div style={{ color: C.muted, fontSize: 10 }}>{d.date} · {fmt(d.total_ttc)}</div>
+                <div style={{ color: C.muted, fontSize: 11 }}>{d.date} · {fmt(d.total_ttc)}</div>
               </div>
               {badgeStatut(d.statut)}
             </div>

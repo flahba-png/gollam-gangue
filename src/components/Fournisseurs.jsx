@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { C, today, envoyerWhatsApp, appeler , styleCarte} from "../theme";
+import { C, today, envoyerWhatsApp, appeler, styleCarte, R, TAILLES } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
@@ -110,7 +110,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
             <div key={cmd.id} style={{ background: C.surface2, borderRadius: 8, padding: 12, marginBottom: 8, border: `1px solid ${C.border}` }}>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
                 <span style={{ color: C.text, fontWeight: "bold", fontSize: 13 }}>{cmd.fournisseur_nom}</span>
-                <span style={{ color: C.muted, fontSize: 10 }}>{cmd.date}</span>
+                <span style={{ color: C.muted, fontSize: 11 }}>{cmd.date}</span>
               </div>
               <div style={{ color: C.muted, fontSize: 11, marginBottom: 8 }}>
                 {cmd.lignes.map(l => `${l.quantite}x ${l.nom}`).join(" · ")}
@@ -145,10 +145,10 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
                 <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 0", borderBottom: `1px solid ${C.border}` }}>
                   <div>
                     <div style={{ color: C.text, fontSize: 13 }}>{p.nom}</div>
-                    <div style={{ color: C.red, fontSize: 10 }}>Stock : {p.stock || 0} (seuil {p.seuil_alerte ?? 2})</div>
+                    <div style={{ color: C.red, fontSize: 11 }}>Stock : {p.stock || 0} (seuil {p.seuil_alerte ?? 2})</div>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ color: C.muted, fontSize: 10 }}>commander</span>
+                    <span style={{ color: C.muted, fontSize: 11 }}>commander</span>
                     <input type="number" inputMode="numeric" min="1" value={qteDe(p)}
                       onChange={e => setQtes(prev => ({ ...prev, [p.id]: e.target.value }))}
                       style={{ width: 52, padding: "5px 6px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "center" }} />
@@ -162,7 +162,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
                 </button>
               )}
               {fId === "sans" && (
-                <div style={{ fontSize: 10, color: C.muted, marginTop: 4 }}>
+                <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
                   Assigne un fournisseur à ces produits (onglet Stock → ✏️) pour pouvoir commander.
                 </div>
               )}
@@ -174,21 +174,26 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
       {/* GESTION FOURNISSEURS */}
       <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="fournisseurs" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />MES FOURNISSEURS ({fournisseurs.length})</div>
-        <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
-          <input value={nom} onChange={e => setNom(e.target.value)} placeholder="Nom"
-            style={{ flex: 1, padding: "8px 10px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12 }} />
-          <input value={tel} onChange={e => setTel(e.target.value)} placeholder="Téléphone" type="tel"
-            style={{ flex: 1, padding: "8px 10px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12 }} />
-          <button onClick={ajouterFournisseur}
-            style={{ padding: "8px 12px", background: C.green, color: C.bg, border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
-            +
-          </button>
+        {/* Deux champs et un bouton sur une seule rangée débordaient de
+            l'écran d'un téléphone : un champ en `flex: 1` ne descend pas
+            sous la largeur de son contenu sans `minWidth: 0`. On empile. */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+          <input value={nom} onChange={e => setNom(e.target.value)} placeholder="Nom du fournisseur"
+            style={{ width: "100%", minHeight: 44, padding: "10px 12px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text, fontSize: TAILLES.texte, boxSizing: "border-box" }} />
+          <div style={{ display: "flex", gap: 8 }}>
+            <input value={tel} onChange={e => setTel(e.target.value)} placeholder="Téléphone" type="tel" inputMode="tel"
+              style={{ flex: 1, minWidth: 0, minHeight: 44, padding: "10px 12px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text, fontSize: TAILLES.texte, boxSizing: "border-box" }} />
+            <button onClick={ajouterFournisseur}
+              style={{ flexShrink: 0, minHeight: 44, padding: "0 18px", background: C.green, color: C.bg, border: "none", borderRadius: R.bouton, fontWeight: 700, cursor: "pointer", fontSize: TAILLES.texte }}>
+              Ajouter
+            </button>
+          </div>
         </div>
         {fournisseurs.map(f => (
           <div key={f.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
             <div>
               <div style={{ color: C.text }}>{f.nom}</div>
-              {f.telephone && <div style={{ color: C.muted, fontSize: 10 }}>📱 {f.telephone}</div>}
+              {f.telephone && <div style={{ color: C.muted, fontSize: 11 }}>📱 {f.telephone}</div>}
             </div>
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
               {f.telephone && (
@@ -197,7 +202,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
                   <button onClick={() => envoyerWhatsApp(f.telephone, `Bonjour ${f.nom}`)} title="WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
                 </>
               )}
-              <button onClick={() => supprimerFournisseur(f.id)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 10, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
+              <button onClick={() => supprimerFournisseur(f.id)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
             </div>
           </div>
         ))}

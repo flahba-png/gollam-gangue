@@ -73,8 +73,8 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
       <button onClick={() => setOuvert(o => !o)}
         style={{ background: "transparent", border: "none", cursor: "pointer", textAlign: "left", padding: 0, display: "flex", alignItems: "center", gap: 6 }}>
         <div>
-          <div style={{ fontSize: 15, fontWeight: "bold", color: C.green }}>{titre} <span style={{ fontSize: 10, color: C.muted }}>▼</span></div>
-          <div style={{ fontSize: 10, color: C.muted }}>{soustitre}</div>
+          <div style={{ fontSize: 15, fontWeight: "bold", color: C.green }}>{titre} <span style={{ fontSize: 11, color: C.muted }}>▼</span></div>
+          <div style={{ fontSize: 11, color: C.muted }}>{soustitre}</div>
         </div>
       </button>
 
@@ -105,7 +105,7 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
                     <button onClick={() => { onSelect(b); setOuvert(false); }}
                       style={{ ...itemStyle, flex: 1, color: !vueGlobale && active?.id === b.id ? C.green : C.text, fontWeight: !vueGlobale && active?.id === b.id ? "bold" : "normal" }}>
                       🏪 {b.nom}
-                      {b.ville && <span style={{ color: C.muted, fontSize: 10, marginLeft: 6 }}>· {b.ville}</span>}
+                      {b.ville && <span style={{ color: C.muted, fontSize: 11, marginLeft: 6 }}>· {b.ville}</span>}
                     </button>
                     {estPatron && mienne && (
                       <button onClick={() => ouvrirSuppression(b)} title="Supprimer cette boutique" aria-label="Supprimer cette boutique"
@@ -116,7 +116,7 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
                     <div key={d.id} style={{ display: "flex", alignItems: "center" }}>
                       <button onClick={() => { onSelect(d); setOuvert(false); }}
                         style={{ ...itemStyle, flex: 1, paddingLeft: 28, fontSize: 12, color: !vueGlobale && active?.id === d.id ? C.green : C.muted, fontWeight: !vueGlobale && active?.id === d.id ? "bold" : "normal" }}>
-                        🏬 {d.nom} <span style={{ color: C.blue, fontSize: 9 }}>(dépôt)</span>
+                        🏬 {d.nom} <span style={{ color: C.blue, fontSize: 11 }}>(dépôt)</span>
                       </button>
                       {estPatron && d.proprietaire_id === proprietaireId && (
                         <button onClick={() => ouvrirSuppression(d)} title="Supprimer ce dépôt" aria-label="Supprimer ce dépôt"
@@ -142,7 +142,7 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
                       : "Calcul en cours…"}
                   </div>
                 </div>
-                <div style={{ color: C.muted, fontSize: 10, marginBottom: 4 }}>Retape le nom exact pour confirmer :</div>
+                <div style={{ color: C.muted, fontSize: 11, marginBottom: 4 }}>Retape le nom exact pour confirmer :</div>
                 <input value={confirmNom} onChange={e => setConfirmNom(e.target.value)} placeholder={aSupprimer.nom}
                   style={{ ...inputStyle, width: "100%", boxSizing: "border-box", marginBottom: 8 }} autoFocus />
                 <div style={{ display: "flex", gap: 6 }}>

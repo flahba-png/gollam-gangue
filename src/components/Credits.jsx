@@ -115,7 +115,7 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
                 <Icone nom="alerte" taille={14} />
                 <span style={{ flex: 1 }}>Les versements iront au {isoVersFr(dateVers)}, pas dans la recette du jour.</span>
                 <button type="button" data-puce onClick={() => { setDateVers(todayISO()); setDateOuverte(false); }}
-                  style={{ background: "transparent", border: `1px solid ${C.yellow}66`, borderRadius: 999, color: C.yellow, fontSize: 10, fontWeight: 700, padding: "2px 8px", cursor: "pointer", flexShrink: 0 }}>
+                  style={{ background: "transparent", border: `1px solid ${C.yellow}66`, borderRadius: 999, color: C.yellow, fontSize: 11, fontWeight: 700, padding: "2px 8px", cursor: "pointer", flexShrink: 0 }}>
                   Aujourd'hui
                 </button>
               </div>

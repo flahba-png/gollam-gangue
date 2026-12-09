@@ -208,7 +208,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
       <div style={{ marginBottom: dateAutre ? 12 : 10 }}>
         {!dateAutre && !dateOuverte ? (
           <button type="button" data-puce onClick={() => setDateOuverte(true)}
-            style={{ display: "flex", alignItems: "center", gap: 5, marginLeft: "auto", background: "transparent", border: "none", padding: "6px 0", color: C.muted, fontSize: 11, cursor: "pointer" }}>
+            style={{ display: "flex", alignItems: "center", gap: 5, marginLeft: "auto", background: "transparent", border: "none", padding: "12px 4px", minHeight: 44, color: C.muted, fontSize: 11, cursor: "pointer" }}>
             <Icone nom="heure" taille={13} />Aujourd'hui<span style={{ color: C.blue, fontWeight: 600 }}>· changer</span>
           </button>
         ) : (
@@ -226,12 +226,12 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                   Tu saisis pour le {isoVersFr(dateOp)}, pas pour aujourd'hui. Cette opération ne comptera pas dans la recette du jour.
                 </span>
                 <button type="button" data-puce onClick={() => { setDateOp(aujourdhui); setDateOuverte(false); }}
-                  style={{ background: "transparent", border: `1px solid ${C.yellow}66`, borderRadius: 999, color: C.yellow, fontSize: 10, fontWeight: 700, padding: "2px 8px", cursor: "pointer", flexShrink: 0 }}>
+                  style={{ background: "transparent", border: `1px solid ${C.yellow}66`, borderRadius: 999, color: C.yellow, fontSize: 11, fontWeight: 700, padding: "2px 8px", cursor: "pointer", flexShrink: 0 }}>
                   Aujourd'hui
                 </button>
               </div>
             ) : (
-              <div style={{ fontSize: 10, color: C.muted, marginTop: 4 }}>Recule la date pour rattraper un jour qui n'a pas été saisi.</div>
+              <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Recule la date pour rattraper un jour qui n'a pas été saisi.</div>
             )}
           </>
         )}
@@ -252,7 +252,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
             <input value={beneficiaire} onChange={e => setBeneficiaire(e.target.value)} list="beneficiaires-connus"
               placeholder="Ex: Moussa, le chauffeur, moi-même..." style={inputStyle} />
             <datalist id="beneficiaires-connus">{beneficiairesConnus.map((b, i) => <option key={i} value={b} />)}</datalist>
-            <div style={{ fontSize: 10, color: C.muted, marginTop: 4 }}>Laisse vide si c'est toi. Sinon note le nom : chaque sortie d'argent reste tracée.</div>
+            <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Laisse vide si c'est toi. Sinon note le nom : chaque sortie d'argent reste tracée.</div>
           </div>
         </div>
       ) : type === "ajout" ? (
@@ -337,10 +337,10 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
 
           {/* PANIER */}
           <div style={{ background: C.surface2, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10, marginBottom: 12 }}>
-            <div style={{ fontSize: 10, color: C.muted, fontWeight: "bold", marginBottom: 8 }}><Icone nom="panier" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />PANIER ({panier.length})</div>
+            <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 8 }}><Icone nom="panier" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />PANIER ({panier.length})</div>
             {panier.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun article. Ajoute des produits ci-dessus.</div>}
             {panier.length > 0 && (
-              <div style={{ display: "flex", gap: 6, fontSize: 9, color: C.muted, fontWeight: "bold", padding: "0 0 4px", letterSpacing: 0.3 }}>
+              <div style={{ display: "flex", gap: 6, fontSize: 11, color: C.muted, fontWeight: "bold", padding: "0 0 4px", letterSpacing: 0.3 }}>
                 <span style={{ flex: 1 }}>ARTICLE</span>
                 <span style={{ width: 82, textAlign: "center" }}>PRIX UNIT.</span>
                 <span style={{ width: 46, textAlign: "center" }}>QTÉ</span>
@@ -353,9 +353,9 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ color: C.text, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {l.nom}
-                      {l.promo > 0 && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: "bold", color: C.red, background: C.red + "18", borderRadius: 8, padding: "1px 6px" }}><Icone nom="promotions" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />−{l.promo}%</span>}
+                      {l.promo > 0 && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: "bold", color: C.red, background: C.red + "18", borderRadius: 8, padding: "1px 6px" }}><Icone nom="promotions" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />−{l.promo}%</span>}
                     </div>
-                    <div style={{ color: C.muted, fontSize: 10 }}>{fmt(l.pu)} × {l.qte} = <b style={{ color: C.green }}>{fmt(l.pu * l.qte)}</b></div>
+                    <div style={{ color: C.muted, fontSize: 11 }}>{fmt(l.pu)} × {l.qte} = <b style={{ color: C.green }}>{fmt(l.pu * l.qte)}</b></div>
                   </div>
                   <input type="number" min="0" inputMode="numeric" value={l.pu} onChange={e => majPu(l.produitId, e.target.value)} title="Prix unitaire (modifiable)"
                     style={{ width: 82, padding: "5px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "right" }} />
@@ -366,14 +366,14 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                 {/* Sélecteur de tarif (uniquement si le produit a des prix de gros) */}
                 {l.aPaliers && (
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
-                    <span style={{ fontSize: 9, color: C.muted, fontWeight: "bold", letterSpacing: 0.3 }}>TARIF</span>
+                    <span style={{ fontSize: 11, color: C.muted, fontWeight: "bold", letterSpacing: 0.3 }}>TARIF</span>
                     <select value={l.mode} onChange={e => setModeLigne(l.produitId, e.target.value)}
                       style={{ padding: "4px 6px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 11 }}>
                       <option value="auto">Auto (quantité)</option>
                       {TARIFS.map(tr => <option key={tr.id} value={tr.id}>{tr.label}</option>)}
                       {l.mode === "manuel" && <option value="manuel">Manuel</option>}
                     </select>
-                    <span style={{ fontSize: 9, fontWeight: "bold", color: l.mode === "manuel" ? C.yellow : C.blue, background: (l.mode === "manuel" ? C.yellow : C.blue) + "18", borderRadius: 8, padding: "1px 6px" }}>
+                    <span style={{ fontSize: 11, fontWeight: "bold", color: l.mode === "manuel" ? C.yellow : C.blue, background: (l.mode === "manuel" ? C.yellow : C.blue) + "18", borderRadius: 8, padding: "1px 6px" }}>
                       {l.mode === "manuel" ? "prix manuel" : labelPalier(l.palier)}
                     </span>
                   </div>
@@ -454,7 +454,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
                 </span>
               </div>
               {sommeRepart !== cibleEncaisse && cibleEncaisse > 0 && (
-                <div style={{ fontSize: 10, color: C.red, marginTop: 3, textAlign: "right" }}>
+                <div style={{ fontSize: 11, color: C.red, marginTop: 3, textAlign: "right" }}>
                   {sommeRepart > cibleEncaisse ? `Trop de ${fmt(sommeRepart - cibleEncaisse)}` : `Manque ${fmt(cibleEncaisse - sommeRepart)}`}
                 </div>
               )}

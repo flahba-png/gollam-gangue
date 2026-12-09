@@ -250,7 +250,7 @@ export default function Verrou({
         </div>
 
         {mode === "ouvrir" && (
-          <p style={{ fontSize: 10, color: C.muted, textAlign: "center", marginTop: ESP.md, maxWidth: 280, lineHeight: 1.5 }}>
+          <p style={{ fontSize: 11, color: C.muted, textAlign: "center", marginTop: ESP.md, maxWidth: 280, lineHeight: 1.5 }}>
             Sans ce code, les données de cette boutique restent illisibles sur ce téléphone.
           </p>
         )}

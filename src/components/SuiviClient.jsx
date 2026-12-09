@@ -441,7 +441,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
               <div key={c.nom} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", borderTop: `1px solid ${C.border}`, marginTop: 6 }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ color: C.text, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.nom}</div>
-                  <div style={{ color: C.muted, fontSize: 10 }}>Dernier achat : {jourLabel(new Date(c.dernierTs).toISOString())}</div>
+                  <div style={{ color: C.muted, fontSize: 11 }}>Dernier achat : {jourLabel(new Date(c.dernierTs).toISOString())}</div>
                 </div>
                 {relances[c.nom]
                   ? <span style={{ color: C.green, fontSize: 12, fontWeight: "bold", flexShrink: 0 }}>✅ Relancé</span>
@@ -484,14 +484,14 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
                 <div style={{ color: C.muted, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.apercu || "—"}</div>
               </div>
               <div style={{ textAlign: "right", flexShrink: 0 }}>
-                <div style={{ color: C.muted, fontSize: 10 }}>{c.dernierTs ? jourLabel(new Date(c.dernierTs).toISOString()) : ""}</div>
+                <div style={{ color: C.muted, fontSize: 11 }}>{c.dernierTs ? jourLabel(new Date(c.dernierTs).toISOString()) : ""}</div>
                 {c.dette > 0 && (
-                  <div style={{ marginTop: 4, background: C.red, color: "#fff", borderRadius: 12, padding: "1px 8px", fontSize: 10, fontWeight: "bold", display: "inline-block" }}>
+                  <div style={{ marginTop: 4, background: C.red, color: "#fff", borderRadius: 12, padding: "1px 8px", fontSize: 11, fontWeight: "bold", display: "inline-block" }}>
                     {fmt(c.dette)}
                   </div>
                 )}
                 {fid.active && pointsDe(c.totalAchats, c.nom) > 0 && (
-                  <div style={{ marginTop: 3, fontSize: 9, fontWeight: "bold", color: pointsDe(c.totalAchats, c.nom) >= fid.palier ? C.green : C.yellow }}>
+                  <div style={{ marginTop: 3, fontSize: 11, fontWeight: "bold", color: pointsDe(c.totalAchats, c.nom) >= fid.palier ? C.green : C.yellow }}>
                     {pointsDe(c.totalAchats, c.nom) >= fid.palier ? "🎁 récompense" : `⭐ ${pointsDe(c.totalAchats, c.nom)} pt`}
                   </div>
                 )}
@@ -574,7 +574,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
                 <span style={{ color: reco ? C.green : C.yellow, fontWeight: "bold" }}>🎁 {pts} pt{reco ? ` · ${fmt(fid.valeur)} dispo` : ` (à ${fid.palier})`}</span>
                 {reco && (
                   <button onClick={() => utiliserRecompense(clientSel)}
-                    style={{ background: C.green, color: C.bg, border: "none", borderRadius: 8, padding: "3px 9px", fontSize: 10, fontWeight: "bold", cursor: "pointer" }}>
+                    style={{ background: C.green, color: C.bg, border: "none", borderRadius: 8, padding: "3px 9px", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}>
                     Utiliser
                   </button>
                 )}
@@ -605,14 +605,14 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
             <React.Fragment key={idx}>
               {sep && (
                 <div style={{ textAlign: "center", margin: "10px 0" }}>
-                  <span style={{ background: C.surface2, color: C.muted, fontSize: 10, padding: "3px 10px", borderRadius: 10 }}>{sep}</span>
+                  <span style={{ background: C.surface2, color: C.muted, fontSize: 11, padding: "3px 10px", borderRadius: 10 }}>{sep}</span>
                 </div>
               )}
               {it.kind === "note" ? (
                 <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
                   <div style={{ maxWidth: "80%", background: C.green + "22", border: `1px solid ${C.green}44`, borderRadius: 12, padding: "8px 11px" }}>
                     <div style={{ color: C.text, fontSize: 13, wordBreak: "break-word" }}>{it.n.texte}</div>
-                    <div style={{ color: C.muted, fontSize: 9, textAlign: "right", marginTop: 2 }}>{it.n.auteur || ""} · {heureDe(it.n.created_at)}</div>
+                    <div style={{ color: C.muted, fontSize: 11, textAlign: "right", marginTop: 2 }}>{it.n.auteur || ""} · {heureDe(it.n.created_at)}</div>
                   </div>
                 </div>
               ) : (
@@ -620,7 +620,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
                   <div style={{ maxWidth: "85%", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: "10px 12px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                       <span style={{ fontSize: 14 }}>{it.kind === "paiement" ? "💰" : it.kind === "retour" ? "↩️" : "🧾"}</span>
-                      <span style={{ fontSize: 10, fontWeight: "bold", color: it.kind === "paiement" ? C.green : it.kind === "retour" ? C.red : C.blue }}>
+                      <span style={{ fontSize: 11, fontWeight: "bold", color: it.kind === "paiement" ? C.green : it.kind === "retour" ? C.red : C.blue }}>
                         {it.kind === "paiement" ? "VERSEMENT" : it.kind === "retour" ? "RETOUR" : "ACHAT / REÇU"}
                       </span>
                     </div>

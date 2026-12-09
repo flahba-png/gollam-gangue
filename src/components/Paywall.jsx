@@ -77,24 +77,24 @@ export default function Paywall({
             ailleurs — son vrai coût de départ. */}
         {aDesDonnees && (
           <div style={{ ...styleCarte(), padding: 16, marginBottom: 18 }}>
-            <div style={{ color: C.muted, fontWeight: "bold", fontSize: 10, letterSpacing: 0.6, marginBottom: 12 }}>
+            <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, letterSpacing: 0.6, marginBottom: 12 }}>
               TON TRAVAIL EST EN SÉCURITÉ
             </div>
             <div style={{ display: "flex", justifyContent: "space-around", textAlign: "center" }}>
               <div>
                 <div style={{ fontSize: 22, fontWeight: "bold", color: C.text }}>{stats.boutiques}</div>
-                <div style={{ fontSize: 10, color: C.muted }}>boutique{stats.boutiques > 1 ? "s" : ""}</div>
+                <div style={{ fontSize: 11, color: C.muted }}>boutique{stats.boutiques > 1 ? "s" : ""}</div>
               </div>
               {stats.produits > 0 && (
                 <div>
                   <div style={{ fontSize: 22, fontWeight: "bold", color: C.text }}>{stats.produits}</div>
-                  <div style={{ fontSize: 10, color: C.muted }}>produits</div>
+                  <div style={{ fontSize: 11, color: C.muted }}>produits</div>
                 </div>
               )}
               {stats.ventes > 0 && (
                 <div>
                   <div style={{ fontSize: 22, fontWeight: "bold", color: C.text }}>{stats.ventes}</div>
-                  <div style={{ fontSize: 10, color: C.muted }}>ventes</div>
+                  <div style={{ fontSize: 11, color: C.muted }}>ventes</div>
                 </div>
               )}
             </div>
@@ -126,7 +126,7 @@ export default function Paywall({
         <div style={{ background: C.surface, borderRadius: 14, border: `1px solid ${C.green}66`, padding: 20, marginBottom: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
             <span style={{ fontSize: 14, fontWeight: "bold", color: C.text }}>Pro</span>
-            <span style={{ fontSize: 10, fontWeight: "bold", color: C.green, background: C.green + "1A", padding: "3px 8px", borderRadius: 999 }}>
+            <span style={{ fontSize: 11, fontWeight: "bold", color: C.green, background: C.green + "1A", padding: "3px 8px", borderRadius: 999 }}>
               RECOMMANDÉ
             </span>
           </div>
@@ -154,7 +154,7 @@ export default function Paywall({
             <div>
               <div style={{ fontSize: 13, fontWeight: "bold", color: C.text }}>12 mois = {fmt(annuel)}</div>
               {/* En francs, jamais en pourcentage : un montant se ressent. */}
-              <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>
+              <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
                 2 mois offerts · tu économises {fmt(economieAnnuelle(nbBoutiques))}
               </div>
             </div>
@@ -196,7 +196,7 @@ export default function Paywall({
         </div>
 
         <div style={{ ...styleCarte(), padding: 16, marginBottom: 14 }}>
-          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 10, letterSpacing: 0.6, marginBottom: 8 }}>
+          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, letterSpacing: 0.6, marginBottom: 8 }}>
             PAYER PAR MOBILE MONEY
           </div>
           <div style={{ fontSize: 13, color: C.text, lineHeight: 1.8 }}>
