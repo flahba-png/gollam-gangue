@@ -130,7 +130,12 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
       log.montant = avance;
       log.benefice_etabli = gain;
       log.details_facture = { client, clientPhone, article: resume, lignes: lignesFacture, remise, total: totalVente, reste, type: "Vente à Crédit" };
-      await supabase.from("credits").insert({ boutique_id: uid, client, client_phone: clientPhone, article: resume, total: totalVente, avance, reste_a_payer: reste, date: isoVersFr(dateIso), mode_paiement: modePaiement });
+      // La dette du client. Si elle n'est pas écrite, la marchandise est
+      // sortie et plus personne ne sait que le client doit de l'argent.
+      // On s'arrête avant d'enregistrer la vente : mieux vaut que le
+      // commerçant recommence que de perdre une créance.
+      const { error: errCredit } = await supabase.from("credits").insert({ boutique_id: uid, client, client_phone: clientPhone, article: resume, total: totalVente, avance, reste_a_payer: reste, date: isoVersFr(dateIso), mode_paiement: modePaiement });
+      if (errCredit) return { ok: false, err: `La dette de ${client} n'a pas pu être enregistrée (${errCredit.message}). Recommence la vente.` };
     } else {
       log.texte = nbArticles > 1 ? `🔴 Vente ${nbArticles} articles (${resume})` : `🔴 Vendu ${resume}`;
       log.montant = totalVente;
@@ -165,6 +170,14 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "") => {
     log.montant = (prixVente || 0) * quantite;
   }
 
-  await supabase.from("historique").insert(log);
+  // DERNIÈRE ÉCRITURE, et la plus importante : sans elle, l'opération
+  // n'existe nulle part — ni reçu, ni recette du jour, ni bénéfice — alors
+  // que le stock a déjà été déduit juste au-dessus.
+  // Avant, on renvoyait { ok: true } sans regarder : le commerçant voyait
+  // « enregistré », son stock baissait, et le soir sa caisse ne tombait pas
+  // juste. Pire, une vente faite hors ligne était retirée de la file
+  // d'attente alors qu'elle n'avait jamais été écrite : perdue pour de bon.
+  const { error: errLog } = await supabase.from("historique").insert(log);
+  if (errLog) return { ok: false, err: `L'opération n'a pas pu être enregistrée (${errLog.message}). Le stock a déjà été ajusté : vérifie avant de recommencer.` };
   return { ok: true };
 };
