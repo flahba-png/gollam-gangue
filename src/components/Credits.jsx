@@ -1,11 +1,18 @@
 import React, { useState, useMemo } from "react";
-import { C, fmt, heure, todayISO, isoVersFr, envoyerWhatsApp, ageEnJours, SEUIL_RETARD } from "../theme";
+import { C, fmt, heure, todayISO, isoVersFr, envoyerWhatsApp, ageEnJours, SEUIL_RETARD, R, TAILLES } from "../theme";
 import { dateMetier } from "../operations";
 import { EtatVide } from "./Etats";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { messageRelance as buildRelance, relancerWhatsApp, relancerSMS as relanceSMS } from "../relance";
+
+// Part déjà remboursée, bornée et sans NaN si le total est à zéro.
+const pourcentRembourse = (c) => {
+  const total = c.total || 0;
+  if (total <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round(((c.avance || 0) / total) * 100)));
+};
 
 export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut, boutique }) {
   const infosDe = (c) => ({ nom: c.client, phone: c.client_phone, article: c.article, total: c.total, avance: c.avance, reste: c.reste_a_payer });
@@ -156,53 +163,76 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {credits.map(c => (
-              <div key={c.id} style={{ background: C.surface2, padding: 14, borderRadius: 8, border: `1px solid ${C.border}` }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
-                  <div>
-                    <div style={{ fontWeight: "bold", color: C.text, fontSize: 14 }}>{c.client}</div>
-                    <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>{c.article}</div>
-                    <div style={{ fontSize: 10, color: C.muted }}>Total : {fmt(c.total)} · Avance : {fmt(c.avance)}</div>
+              <div key={c.id} style={{ background: C.surface2, padding: 14, borderRadius: R.carte, border: `1px solid ${C.border}` }}>
+                {/* EN-TÊTE : qui, et combien il reste. Rien d'autre à cette taille. */}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+                  <div style={{ fontWeight: 700, color: C.text, fontSize: TAILLES.moyen, flex: 1, minWidth: 0,
+                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.client}</div>
+                  <div style={{ color: C.red, fontWeight: 700, fontSize: TAILLES.gros, flexShrink: 0, whiteSpace: "nowrap" }}>
+                    {fmt(c.reste_a_payer)}
                   </div>
-                  <div style={{ textAlign: "right" }}>
-                    <span style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
-                      Reste : {fmt(c.reste_a_payer)}
+                </div>
+
+                {/* LIGNE DE DÉTAIL : l'article, puis la date et le retard. */}
+                <div style={{ fontSize: TAILLES.texte, color: C.muted, marginTop: 3,
+                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.article}</div>
+                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+                  {c.date && (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: TAILLES.texte, color: C.muted }}>
+                      <Icone nom="heure" taille={12} />{c.date}
                     </span>
-                    {/* La date était en 9 px : illisible sur un téléphone, donc
-                        inutile. C'est pourtant elle qui dit depuis quand on attend. */}
-                    {c.date && (
-                      <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: C.muted, marginTop: 4 }}>
-                        <Icone nom="heure" taille={12} />{c.date}
-                      </div>
-                    )}
-                    {(c.reste_a_payer || 0) > 0 && ageEnJours(c) >= SEUIL_RETARD && (
-                      <div style={{ marginTop: 4, display: "inline-block", background: C.red + "22", color: C.red, border: `1px solid ${C.red}55`, borderRadius: 10, padding: "1px 7px", fontSize: 9, fontWeight: "bold" }}>
-                        ⏰ {ageEnJours(c)}j de retard
-                      </div>
-                    )}
+                  )}
+                  {(c.reste_a_payer || 0) > 0 && ageEnJours(c) >= SEUIL_RETARD && (
+                    <span style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}55`,
+                      borderRadius: R.pastille, padding: "2px 9px", fontSize: TAILLES.texte, fontWeight: 700 }}>
+                      ⏰ {ageEnJours(c)}j de retard
+                    </span>
+                  )}
+                </div>
+
+                {/* AVANCEMENT : la barre et son chiffre sur la même ligne. */}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0" }}>
+                  <div style={{ flex: 1, background: C.border, borderRadius: R.pastille, height: 6 }}>
+                    <div style={{ background: C.green, borderRadius: R.pastille, height: 6,
+                      width: `${pourcentRembourse(c)}%`, transition: "width 0.3s" }} />
                   </div>
+                  <span style={{ fontSize: TAILLES.texte, color: C.muted, flexShrink: 0, whiteSpace: "nowrap" }}>
+                    {pourcentRembourse(c)}% payé
+                  </span>
+                </div>
+                <div style={{ fontSize: TAILLES.texte, color: C.muted, marginBottom: 10 }}>
+                  Total {fmt(c.total)} · déjà versé {fmt(c.avance)}
                 </div>
 
-                <div style={{ background: C.border, borderRadius: 4, height: 4, marginBottom: 10 }}>
-                  <div style={{ background: C.green, borderRadius: 4, height: 4, width: `${Math.round((c.avance / c.total) * 100)}%`, transition: "width 0.3s" }} />
-                </div>
-                <div style={{ fontSize: 10, color: C.muted, marginBottom: 8 }}>
-                  Remboursé : {Math.round((c.avance / c.total) * 100)}%
-                </div>
+                {/* ENCAISSER : le champ sur toute la largeur, le bouton en dessous.
+                    Avant, le champ et trois boutons se partageaient une seule
+                    rangée : sur un téléphone, « Encaisser » tombait à une lettre
+                    par ligne. */}
+                <input type="number" inputMode="numeric" placeholder={t("somme_recue")}
+                  value={montantsRembours[c.id] || ""}
+                  onChange={e => setMontantsRembours(prev => ({ ...prev, [c.id]: e.target.value }))}
+                  style={{ width: "100%", minHeight: 44, padding: "10px 12px", background: C.surface,
+                    border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text,
+                    fontSize: TAILLES.moyen, boxSizing: "border-box", outline: "none" }} />
+                <button onClick={() => encaisserCredit(c.id)}
+                  style={{ width: "100%", minHeight: 46, marginTop: 8, background: C.yellow, color: C.bg,
+                    border: "none", borderRadius: R.bouton, fontWeight: 700, cursor: "pointer", fontSize: TAILLES.moyen }}>
+                  💰 {t("encaisser")}
+                </button>
 
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <input type="number" placeholder={t("somme_recue")}
-                    value={montantsRembours[c.id] || ""}
-                    onChange={e => setMontantsRembours(prev => ({ ...prev, [c.id]: e.target.value }))}
-                    style={{ flex: 1, padding: "7px 10px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12 }} />
-                  <button onClick={() => encaisserCredit(c.id)}
-                    style={{ background: C.yellow, color: C.bg, border: "none", padding: "7px 14px", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
-                    {t("encaisser")} 💰
+                {/* RELANCER : deux boutons lisibles, avec leur nom écrit. */}
+                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                  <button onClick={() => relancer(c)}
+                    style={{ flex: 1, minHeight: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
+                      background: "#25D36618", color: "#25D366", border: "1px solid #25D36644", borderRadius: R.bouton,
+                      fontWeight: 600, cursor: "pointer", fontSize: TAILLES.texte }}>
+                    <Icone nom="whatsapp" taille={16} />WhatsApp
                   </button>
-                  <button onClick={() => relancer(c)} title="Relancer par WhatsApp"
-                    style={{ background: "#25D366", color: "#fff", border: "none", padding: "7px 10px", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}><Icone nom="whatsapp" taille={16} /></button>
-                  <button onClick={() => relancerSMS(c)} title="Relancer par SMS"
-                    style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, padding: "7px 10px", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
-                    📩
+                  <button onClick={() => relancerSMS(c)}
+                    style={{ flex: 1, minHeight: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
+                      background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: R.bouton,
+                      fontWeight: 600, cursor: "pointer", fontSize: TAILLES.texte }}>
+                    📩 SMS
                   </button>
                 </div>
               </div>
