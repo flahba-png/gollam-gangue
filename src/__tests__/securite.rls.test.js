@@ -1,0 +1,100 @@
+import { describe, it, expect } from "vitest";
+import fs from "node:fs";
+
+/* Audit de sécurité demandé par le patron le 10 déc. 2026.
+
+   Ces tests ne peuvent pas interroger la base : ils gardent les
+   invariants côté code et côté migrations. Les règles elles-mêmes se
+   vérifient dans Supabase, et la preuve finale se fait depuis l'app
+   connectée en vendeur — c'est écrit dans la migration 53.
+
+   Ce qu'ils empêchent : qu'une modification future rouvre une porte
+   refermée, sans que personne ne s'en aperçoive. */
+
+const lire = (f) => fs.readFileSync(f, "utf8");
+
+describe("la récupération de fiche employé reste minimale", () => {
+  it("l'app n'écrit QUE user_id quand un employé récupère sa fiche", () => {
+    /* La policy membres_claim laisse l'employé modifier sa propre ligne,
+       reconnue par son email. Le déclencheur de la migration 53 borne ce
+       qui peut changer, mais l'app ne doit de toute façon rien demander
+       d'autre : si elle le faisait, ce serait le signe qu'on a oublié
+       pourquoi cette porte existe. */
+    const src = lire("src/App.jsx");
+    const i = src.indexOf('from("membres").update(');
+    expect(i, "la récupération de fiche a disparu ?").toBeGreaterThan(-1);
+    const appel = src.slice(i, i + 160);
+    expect(appel).toContain("user_id");
+    for (const interdit of ["role", "permissions", "boutique_id", "proprietaire_id"]) {
+      expect(appel, `${interdit} ne doit jamais partir d'ici`).not.toContain(interdit);
+    }
+  });
+});
+
+describe("les verrous posés en base restent en place", () => {
+  const m52 = lire("SUPABASE_MIGRATION_52.sql");
+  const m53 = lire("SUPABASE_MIGRATION_53.sql");
+
+  it("un commerçant ne peut pas s'offrir un abonnement", () => {
+    // La policy abonnement_self est "for all" : sans ce déclencheur,
+    // n'importe qui s'offrait Entreprise jusqu'en 2099.
+    expect(m52).toContain("gollam_abonnement_protege");
+    for (const colonne of ["new.plan := old.plan", "new.date_fin := old.date_fin", "new.montant := old.montant"]) {
+      expect(m52, `${colonne} doit être remis en place`).toContain(colonne);
+    }
+  });
+
+  it("l'essai est accordé par la base, pas par l'app", () => {
+    // Sinon il suffisait d'insérer sa ligne avec une date lointaine.
+    expect(m52).toMatch(/new\.date_fin := now\(\) \+ interval '30 days'/);
+  });
+
+  it("un vendeur ne peut pas se promouvoir gérant", () => {
+    expect(m53).toContain("gollam_membre_protege");
+    // Espaces d'alignement du SQL retirés avant comparaison.
+    const serre = m53.replace(/[ 	]+/g, " ");
+    for (const col of ["role", "permissions", "boutique_id", "email"]) {
+      expect(serre, `${col} doit être remis en place`)
+        .toContain(`new.${col} := old.${col}`);
+    }
+  });
+
+  it("personne ne s'invite dans la boutique d'un autre", () => {
+    /* membres_owner se fiait à proprietaire_id — une colonne écrite par
+       le client. Un ancien employé, qui connaît l'identifiant de la
+       boutique, pouvait se réinscrire après avoir été retiré. */
+    const bloc = m53.slice(m53.indexOf('create policy "membres_owner"'), m53.indexOf('membres_self'));
+    expect(bloc, "l'appartenance doit découler d'une boutique réellement possédée")
+      .toContain("boutique_id in (select id from boutiques where proprietaire_id = auth.uid())");
+    expect(bloc.match(/proprietaire_id = auth\.uid\(\)/g) || []).toHaveLength(2); // les deux du sous-select
+  });
+
+  it("le code d'activation ne s'utilise qu'une fois", () => {
+    // Atomique : deux tentatives simultanées ne peuvent pas gagner.
+    expect(m52).toMatch(/where code = v_propre\s+and utilise_le is null/);
+  });
+
+  it("la table des codes n'est ouverte qu'à l'admin", () => {
+    const bloc = m52.slice(m52.indexOf('create policy "codes_admin"'), m52.indexOf("codes_tentatives"));
+    expect(bloc).toContain("flahba@icloud.com");
+    expect(m52, "aucune policy ne doit ouvrir les codes aux clients")
+      .not.toMatch(/on codes_activation for .*\n?\s*using \(true\)/);
+  });
+});
+
+describe("rien de secret ne part dans l'application", () => {
+  it("aucune clé de service dans le code livré", () => {
+    // La clé service_role contourne toutes les règles : dans l'app, elle
+    // donnerait à chaque visiteur les droits d'administration complets.
+    const fichiers = fs.readdirSync("src", { recursive: true })
+      .filter(f => typeof f === "string" && /\.(js|jsx)$/.test(f) && !f.includes("__tests__"));
+    for (const f of fichiers) {
+      expect(lire(`src/${f}`), `${f}`).not.toMatch(/service_role|SERVICE_ROLE/);
+    }
+  });
+
+  it("le fichier .env n'est pas suivi par git", () => {
+    const suivis = fs.readFileSync(".gitignore", "utf8");
+    expect(suivis).toMatch(/^\.env$/m);
+  });
+});
