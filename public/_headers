@@ -1,0 +1,32 @@
+# En-têtes de sécurité, lus par Cloudflare et appliqués à chaque réponse.
+# Ajoutés le 10 déc. 2026 : l'audit des menaces extérieures a montré que le
+# site n'en envoyait aucun.
+#
+# CE QUI N'EST PAS ICI, ET POURQUOI. Content-Security-Policy manque
+# volontairement. C'est le plus utile des cinq, mais aussi le seul capable
+# de casser l'application s'il est mal réglé — l'app affiche des logos
+# stockés en data:, parle à Supabase, et React pose ses styles en ligne.
+# Il sera ajouté séparément, après avoir été éprouvé dans un navigateur
+# sur l'application construite. Je ne livre pas un deuxième réglage non
+# vérifié le même soir.
+
+/*
+  # Toujours en HTTPS, même si quelqu'un tape l'adresse sans le s.
+  # Protège un commerçant sur un wifi de maquis ou de cybercafé.
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+  # Le navigateur respecte le type annoncé et n'essaie pas de deviner.
+  X-Content-Type-Options: nosniff
+
+  # CLICKJACKING : empêche d'enfermer Gollam dans un cadre invisible sur
+  # un autre site. Sans cela, on peut afficher une page piège par-dessus
+  # et faire cliquer un commerçant connecté sans qu'il voie quoi.
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+
+  # L'adresse de tes pages ne part pas vers les sites tiers.
+  Referrer-Policy: strict-origin-when-cross-origin
+
+  # La caméra (scanner de codes-barres) et le micro (saisie vocale) restent
+  # permis à Gollam seul. La géolocalisation n'est jamais utilisée.
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=()
