@@ -111,6 +111,12 @@ export default function App() {
   const [boutiquesChargees, setBoutiquesChargees] = useState(false); // évite l'écran vide au démarrage
   const [rechargerBoutiques, setRechargerBoutiques] = useState(0);   // relance la recherche de boutiques
   const [abonnement, setAbonnement] = useState(null);
+  // Plan de la boutique ouverte quand elle appartient à QUELQU'UN D'AUTRE.
+  // Un employé n'a pas le droit de lire la ligne d'abonnement de son
+  // patron (email, montant payé) : une fonction en base ne rend que le
+  // plan et la date de fin. Sans cela l'employé tournait en gratuit
+  // alors que son patron paie — défaut signalé le 10 déc. 2026.
+  const [planBoutique, setPlanBoutique] = useState(null);
   const [produits, setProduits] = useState([]);
   const [historique, setHistorique] = useState([]);
   const [credits, setCredits] = useState([]);
@@ -551,6 +557,30 @@ export default function App() {
     setMonRole(m?.role || "vendeur");
     setMonNom(m?.nom || session.user.email?.split("@")[0] || "Vendeur");
   }, [session, boutiqueActive, mesMembres]);
+
+  // Plan hérité du propriétaire de la boutique ouverte.
+  useEffect(() => {
+    const b = boutiqueActive;
+    if (!session || !b || b.proprietaire_id === session.user.id) { setPlanBoutique(null); return; }
+    let vivant = true;
+    (async () => {
+      const cle = `plan_${b.id}`;
+      try {
+        const { data, error } = await supabase.rpc("gollam_plan_boutique", { p_boutique: b.id });
+        if (!vivant) return;
+        const l = Array.isArray(data) ? data[0] : data;
+        if (error || !l) throw error || new Error("aucun plan");
+        const herite = { plan: l.plan_actif, date_fin: l.fin };
+        setPlanBoutique(herite);
+        sauverCache(cle, herite);
+      } catch {
+        // Hors ligne, ou migration 56 pas encore appliquee : on garde le
+        // dernier plan connu, sinon on retombe sur gratuit comme avant.
+        if (vivant) setPlanBoutique(lireCache(cle) || null);
+      }
+    })();
+    return () => { vivant = false; };
+  }, [session, boutiqueActive?.id]);
 
   // Les photos produits sont lourdes (stockées en base). On ne les charge PAS
   // avec le catalogue : elles ne servent que dans l'onglet Stock, qui va les
@@ -1199,7 +1229,8 @@ export default function App() {
   // Le plan passe AVANT les permissions : un propriétaire a tous les droits sur
   // sa boutique, mais le plan gratuit ne montre pas les bénéfices. C'est la
   // démangeaison quotidienne qui fait passer au Pro.
-  const plan = planEffectif(abonnement);
+  // Sur la boutique d'un autre, c'est SON abonnement qui compte, pas le mien.
+  const plan = planEffectif(surBoutiqueDunAutre || !estProprio ? (planBoutique || abonnement) : abonnement);
   const peutVoirBenefice = perms.benefice_voir && planAutorise(plan, "benefices");
 
   // Onglet → fonction verrouillée par le plan. Un onglet absent de cette table
