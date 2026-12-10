@@ -1,5 +1,7 @@
 import React from "react";
 import { C, fmt, envoyerWhatsApp, styleCarte } from "../theme";
+import { nettoyer, messageErreur, rechargerApp } from "../codes";
+import { supabase } from "../supabase";
 import { ADMIN_WHATSAPP, PAIEMENT_INFOS } from "../config";
 import {
   prixMensuel, prixAnnuel, economieAnnuelle,
@@ -28,6 +30,36 @@ export default function Paywall({
      Ghana. Mieux vaut inviter à nous écrire qu'annoncer un tarif qu'on ne
      peut ni tenir ni encaisser dans ce pays. */
   const prixEtabli = tarifConnu();
+
+  /* LE CODE D'ACTIVATION. Le commerçant paie comme il veut, puis tape son
+     code : l'abonnement s'ouvre tout seul, la nuit comme le dimanche.
+     Tout le contrôle est fait par la base (fonction utiliser_code) : l'app
+     ne décide rien, elle ne fait que transmettre et afficher. C'est
+     indispensable — tout ce qui est décidé ici serait contournable depuis
+     la console du navigateur. */
+  const [code, setCode] = React.useState("");
+  const [codeEnCours, setCodeEnCours] = React.useState(false);
+  const [codeMsg, setCodeMsg] = React.useState(null); // { ok, texte }
+
+  const activerParCode = async () => {
+    const propre = nettoyer(code);
+    if (!propre) { setCodeMsg({ ok: false, texte: "Entre ton code d'activation." }); return; }
+
+    setCodeEnCours(true);
+    setCodeMsg(null);
+    const { data, error } = await supabase.rpc("utiliser_code", { p_code: propre });
+    setCodeEnCours(false);
+
+    if (error) { setCodeMsg({ ok: false, texte: messageErreur("reseau") }); return; }
+    if (!data?.ok) { setCodeMsg({ ok: false, texte: messageErreur(data?.erreur) }); return; }
+
+    setCode("");
+    setCodeMsg({ ok: true, texte: `✅ C'est bon ! ${data.jours} jours ajoutés. L'application s'ouvre…` });
+    /* On recharge nous-mêmes plutôt que de demander au commerçant de le
+       faire : il vient de payer, il ne doit pas avoir une manœuvre à
+       comprendre. Le délai laisse le temps de lire le message. */
+    setTimeout(rechargerApp, 1600);
+  };
   const mensuel = prixMensuel(nbBoutiques);
   const annuel = prixAnnuel(nbBoutiques);
   const plafond = plafondMensuel();
@@ -245,6 +277,42 @@ export default function Paywall({
           </div>
           <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>
             Envoie le montant, puis clique sur l'offre choisie pour confirmer.
+          </div>
+        </div>
+
+        {/* ————— LE CODE D'ACTIVATION —————
+            Placé juste après les numéros de paiement, parce que c'est là
+            qu'on arrive après avoir payé. */}
+        <div style={{ ...styleCarte(), padding: 16, marginBottom: 14 }}>
+          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, letterSpacing: 0.6, marginBottom: 8 }}>
+            J'AI UN CODE D'ACTIVATION
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input
+              value={code}
+              onChange={e => { setCode(e.target.value); setCodeMsg(null); }}
+              onKeyDown={e => { if (e.key === "Enter") activerParCode(); }}
+              placeholder="GLM-XXXX-XXXX"
+              aria-label="Code d'activation"
+              autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+              style={{ flex: 1, minWidth: 0, padding: "11px 12px", background: C.bg,
+                border: `1px solid ${C.border}`, borderRadius: 10, color: C.text,
+                fontSize: 15, letterSpacing: 1, boxSizing: "border-box" }} />
+            <button onClick={activerParCode} disabled={codeEnCours}
+              style={{ flexShrink: 0, minHeight: 44, padding: "0 16px", background: C.green,
+                color: "#fff", border: "none", borderRadius: 10, fontWeight: "bold",
+                fontSize: 13, cursor: "pointer" }}>
+              {codeEnCours ? "..." : "Activer"}
+            </button>
+          </div>
+          {codeMsg && (
+            <div role="status" style={{ marginTop: 8, fontSize: 12, lineHeight: 1.6,
+              color: codeMsg.ok ? C.green : C.red }}>
+              {codeMsg.texte}
+            </div>
+          )}
+          <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>
+            Tu peux l'écrire en minuscules, avec ou sans les tirets.
           </div>
         </div>
 

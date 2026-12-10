@@ -4,10 +4,13 @@ import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { prixMensuel, PLAFOND_MENSUEL, LIMITES, PAYANTS, DUREE_ESSAI_JOURS } from "../plans";
+import CodesActivation from "./CodesActivation";
 
 // Panneau admin de la plateforme : activer / prolonger les abonnements
 export default function Admin({ onStatut }) {
   const [abos, setAbos] = useState([]);
+  // Deux écrans dans l'Admin : les clients, et la fabrique de codes.
+  const [vue, setVue] = useState("clients");
   const [recherche, setRecherche] = useState("");
   const [filtre, setFiltre] = useState("toutes"); // toutes | actives | expirees
   // Le plan choisi pour chaque fiche, avant de cliquer "+N mois".
@@ -456,6 +459,22 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
   // ---------- ÉCRAN 1 : l'annuaire ----------
   return (
     <div style={{ padding: "0 12px 12px" }}>
+      <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
+        {[["clients", "Clients"], ["codes", "Codes d'activation"]].map(([id, nom]) => (
+          <button key={id} onClick={() => setVue(id)}
+            style={{ flex: 1, minHeight: 42, borderRadius: R.petit, fontSize: 13, cursor: "pointer",
+              background: vue === id ? C.green : "transparent",
+              color: vue === id ? "#fff" : C.text,
+              border: `1px solid ${vue === id ? C.green : C.border}`,
+              fontWeight: vue === id ? "bold" : "normal" }}>
+            {nom}
+          </button>
+        ))}
+      </div>
+
+      {vue === "codes" && <CodesActivation onStatut={onStatut} />}
+
+      {vue === "clients" && (<>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
         {[[t("admin_clients").toUpperCase(), abos.length, C.text],
           [t("revenu_mensuel").toUpperCase(), fmt(ca), C.green],
@@ -520,6 +539,7 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
           );
         })}
       </div>
+      </>)}
     </div>
   );
 }
