@@ -15,10 +15,18 @@ export const LIBELLE_DOC = {
   bon_livraison: "BON DE LIVRAISON",
 };
 
-// Mention portée au bas des bons de vente, pour lever toute ambiguïté.
-export const MENTION_FNE =
-  "Ce document n'est pas une facture normalisée électronique (FNE). " +
-  "Il ne peut pas justifier une charge ni une déduction de TVA.";
+// La mention « Ce document n'est pas une facture normalisée électronique »
+// a été retirée le 11 déc. 2026, à la demande du patron. Elle répondait à
+// une question que la clientèle ne pose pas : on vend une bougie et un pneu
+// à un motocycliste, pas à une entreprise qui déduit la TVA. Elle occupait
+// le bas de chaque papier pour avertir d'un risque que le client ne court
+// pas.
+//
+// La protection légale, elle, N'A PAS BOUGÉ : elle tient au titre imprimé,
+// « BON DE VENTE », jamais « FACTURE » (voir LIBELLE_DOC ci-dessus). C'est
+// le mot « facture » qui expose à l'amende, pas l'absence d'avertissement.
+// Ce titre est désormais le SEUL garde-fou : d'où les tests qui le
+// verrouillent (documents.libelle.test.js).
 
 // Document imprimable A4 (impression → enregistrer en PDF)
 export const imprimerDocument = (doc, boutique) => {
@@ -91,7 +99,6 @@ export const imprimerDocument = (doc, boutique) => {
     ${avecPrix && boutique?.infos_paiement ? `<div class="notes" style="background:#eefaf4;border:1px solid #bfe8d6"><b>💳 Modalités de paiement :</b> ${esc(boutique.infos_paiement)}</div>` : ""}
     ${doc.notes ? `<div class="notes"><b>Notes :</b> ${esc(doc.notes)}</div>` : ""}
     ${doc.type === "devis" ? '<div class="notes">Ce devis est valable sous réserve de disponibilité des articles. Bon pour accord : __________</div>' : ""}
-    ${doc.type === "facture" ? `<div class="notes" style="background:#fdf6e3;border:1px solid #e8d9a8;font-size:10px">${MENTION_FNE}</div>` : ""}
     <div class="foot">Merci pour votre confiance — ${esc(boutique?.nom || "Gollam")}${boutique?.rccm ? ` · RCCM ${esc(boutique.rccm)}` : ""}${boutique?.ncc ? ` · NCC ${esc(boutique.ncc)}` : ""}</div>
   </body></html>`);
   w.document.close();
