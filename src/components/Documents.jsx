@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, today , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
-import { imprimerDocument, envoyerDocumentWhatsApp, envoyerDocumentSMS, LIBELLE_DOC } from "../documents";
+import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
+import { imprimerDocument, envoyerDocumentWhatsApp, envoyerDocumentSMS, LIBELLE_DOC, texteDocument } from "../documents";
 import { t } from "../i18n";
 
 const PREFIX = { devis: "DEV", facture: "FAC", bon_livraison: "BL" };
@@ -111,8 +112,16 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
     reset(); setCreation(false);
     onStatut(`✅ ${LIBELLE_DOC[type]} ${numero} créé.`);
     charger();
-    if (data) imprimerDocument(data, boutique);
+    if (data) ouvrir(data);
   };
+
+  /* L'image part AVEC le message : navigator.share accepte les deux, et
+     WhatsApp pose le texte sous l'image. Le patron : « on peut garder le
+     message en même temps ». */
+  const partagerImage = (d) => () =>
+    partagerDocumentImage(d, boutique, texteDocument(d, boutique), onStatut);
+
+  const ouvrir = (d) => imprimerDocument(d, boutique, { partager: partagerImage(d) });
 
   const changerStatut = async (doc, statut) => {
     // Marquer une facture payée sans vérifier, c'est croire qu'un client a
@@ -271,8 +280,14 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
               {badgeStatut(d.statut)}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <button onClick={() => imprimerDocument(d, boutique)} style={act(C.blue)}>📄 PDF</button>
-              <button onClick={() => envoyerDocumentWhatsApp(d, boutique)} style={act("#25D366")}>💬 WhatsApp</button>
+              <button onClick={() => ouvrir(d)} style={act(C.blue)}>📄 PDF</button>
+              <button onClick={async () => {
+                /* L'image d'abord. Là où le téléphone ne sait pas partager
+                   un fichier — ordinateur, vieux navigateur — on retombe
+                   sur le message texte : le commerçant n'est jamais bloqué. */
+                const r = await partagerDocumentImage(d, boutique, texteDocument(d, boutique), onStatut);
+                if (r === PAS_DE_PARTAGE) envoyerDocumentWhatsApp(d, boutique);
+              }} style={act("#25D366")}>💬 WhatsApp</button>
               <button onClick={() => envoyerDocumentSMS(d, boutique)} style={act(C.yellow)}>📩 SMS</button>
               {/* TRANSFORMATIONS */}
               {d.type === "devis" && (

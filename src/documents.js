@@ -29,7 +29,10 @@ export const LIBELLE_DOC = {
 // verrouillent (documents.libelle.test.js).
 
 // Document imprimable A4 (impression → enregistrer en PDF)
-export const imprimerDocument = (doc, boutique) => {
+/* `partager` est fourni par l'écran appelant, jamais importé ici :
+   imageDocument.js a besoin de LIBELLE_DOC, et l'importer en retour
+   créerait un cycle. */
+export const imprimerDocument = (doc, boutique, { partager = null } = {}) => {
   const titre = LIBELLE_DOC[doc.type] || "DOCUMENT";
   const avecPrix = doc.type !== "bon_livraison";
   const w = window.open("", "_blank", "width=800,height=900");
@@ -78,6 +81,7 @@ export const imprimerDocument = (doc, boutique) => {
     <div class="barre noprint">
       <button onclick="window.close()">← Retour</button>
       <span style="font-weight:bold">${esc(titre)} ${esc(doc.numero || "")}</span>
+      ${partager ? '<button id="btn-wa" onclick="window.gollamPartager && window.gollamPartager()">📤 WhatsApp</button>' : ""}
       <button onclick="window.print()">🖨️ Imprimer</button>
     </div>
     <div class="top">
@@ -102,7 +106,26 @@ export const imprimerDocument = (doc, boutique) => {
     <div class="foot">Merci pour votre confiance — ${esc(boutique?.nom || "Gollam")}${boutique?.rccm ? ` · RCCM ${esc(boutique.rccm)}` : ""}${boutique?.ncc ? ` · NCC ${esc(boutique.ncc)}` : ""}</div>
   </body></html>`);
   w.document.close();
-  setTimeout(() => { w.focus(); w.print(); }, 400);
+
+  /* PLUS D'IMPRESSION AUTOMATIQUE. Elle se déclenchait seule après 400 ms.
+     C'était déjà discutable — la boîte d'impression s'ouvrait par-dessus
+     une fenêtre dont on ne pouvait pas sortir, décision déjà corrigée sur
+     les autres écrans — mais avec le bouton WhatsApp, c'est intenable :
+     on ouvre le document pour l'envoyer, et la boîte d'impression saute
+     devant. Les deux boutons sont dans la barre, le commerçant choisit. */
+  if (partager) {
+    w.gollamPartager = async () => {
+      const bouton = w.document.getElementById("btn-wa");
+      if (bouton) { bouton.disabled = true; bouton.textContent = "⏳ Préparation…"; }
+      try {
+        await partager();
+      } finally {
+        if (bouton) { bouton.disabled = false; bouton.textContent = "📤 WhatsApp"; }
+      }
+    };
+  }
+
+  w.focus();
 };
 
 // Résumé texte du document (partagé WhatsApp / SMS)

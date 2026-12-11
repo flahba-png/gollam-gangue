@@ -30,10 +30,20 @@ export const stylesBarre = `
 
 // Le titre est déjà échappé par l'appelant : cette fonction ne touche pas
 // au contenu, elle ne fait que l'encadrer.
-export const barreRetour = (titreEchappe = "") => `
+/* Le bouton WhatsApp n'apparaît que si l'appelant sait fabriquer l'image
+   du document. Demandé par le patron le 11 déc. 2026 : « dans
+   l'impression, on peut mettre un bouton qui nous permet d'envoyer l'image
+   du fichier PDF sur WhatsApp. »
+
+   Il appelle window.gollamPartager, posée sur la fenêtre par l'appelant
+   APRÈS l'écriture de la page. La fenêtre vient d'un window.open de même
+   origine : elle partage le code de l'application, le dessin n'a donc pas
+   à être recopié dedans. */
+export const barreRetour = (titreEchappe = "", avecPartage = false) => `
     <div class="barre noprint">
       <button onclick="window.close()">← Retour</button>
       <span>${titreEchappe}</span>
+      ${avecPartage ? `<button id="btn-wa" onclick="window.gollamPartager && window.gollamPartager()">📤 WhatsApp</button>` : ""}
       <button onclick="window.print()">🖨️ Imprimer</button>
     </div>
 `;
@@ -45,14 +55,31 @@ export const barreRetour = (titreEchappe = "") => `
    seul après 400 ms : sur téléphone, le commerçant recevait la boîte
    d'impression par-dessus une fenêtre dont il ne pouvait pas sortir.
    C'est lui qui décide, avec le bouton. */
-export const ouvrirImpression = ({ titre = "", styles = "", corps = "", taille = "width=800,height=900" }) => {
+export const ouvrirImpression = ({ titre = "", styles = "", corps = "", taille = "width=800,height=900", partager = null }) => {
   const w = window.open("", "_blank", taille);
   if (!w || !w.document) return BLOQUEE;
   w.document.write(
     `<html><head><title>${titre}</title><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<style>${styles}${stylesBarre}</style></head><body>${barreRetour(titre)}${corps}</body></html>`
+    `<style>${styles}${stylesBarre}</style></head><body>${barreRetour(titre, !!partager)}${corps}</body></html>`
   );
   w.document.close();
+
+  /* Posée après document.close() : écrite dans la page, la fonction
+     serait une chaîne de caractères, sans accès au reste de l'app. */
+  if (partager) {
+    w.gollamPartager = async () => {
+      const bouton = w.document.getElementById("btn-wa");
+      if (bouton) { bouton.disabled = true; bouton.textContent = "⏳ Préparation…"; }
+      try {
+        await partager();
+      } finally {
+        // Le commerçant doit pouvoir réessayer : un partage annulé, une
+        // connexion coupée, et le bouton resterait mort.
+        if (bouton) { bouton.disabled = false; bouton.textContent = "📤 WhatsApp"; }
+      }
+    };
+  }
+
   w.focus();
   return w;
 };

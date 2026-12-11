@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { C, today, envoyerWhatsApp, appeler, styleCarte, R, TAILLES } from "../theme";
+import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { aReassortir, seuilDe } from "../reassort";
@@ -82,7 +83,25 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
       `Bonjour ${fId === "sans" ? "" : nomF(fId)} 👋\n\n` +
       `Commande de *${boutique?.nom || "notre boutique"}* :\n${corps}\n\n` +
       `Merci de me confirmer la disponibilité. 🙏`;
-    envoyerWhatsApp(telF(fId), msg);
+    /* L'IMAGE D'ABORD, LE MESSAGE AVEC. Demandé par le patron : un lien
+       wa.me ne transporte que du texte, c'est WhatsApp qui en décide. Le
+       partage du téléphone, lui, envoie un vrai fichier — et accepte le
+       message à côté, que WhatsApp pose sous l'image.
+       Là où ce partage n'existe pas (ordinateur, vieux navigateur), on
+       retombe sur le texte seul : le fournisseur reçoit sa commande dans
+       tous les cas. */
+    const bon = {
+      titre: "BON DE COMMANDE",
+      labelDestinataire: "FOURNISSEUR",
+      date: today(),
+      client: fId === "sans" ? "—" : nomF(fId),
+      client_phone: telF(fId),
+      lignes: lignes.map(l => ({ nom: l.nom, qte: l.quantite, pu: l.prix_achat })),
+      total_ht: total, total_ttc: total,
+      avecPrix: total > 0,
+    };
+    const partage = await partagerDocumentImage(bon, boutiqueActive, msg, onStatut);
+    if (partage === PAS_DE_PARTAGE) envoyerWhatsApp(telF(fId), msg);
 
     onStatut("✅ Commande enregistrée et envoyée.");
     charger();
