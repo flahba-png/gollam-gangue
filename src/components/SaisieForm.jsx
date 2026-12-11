@@ -7,7 +7,7 @@ import ProduitSelect from "./ProduitSelect";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
 
 // Formulaire de saisie : panier multi-articles pour vente/crédit, simple pour stock/dépense
-export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [] }) {
+export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [], journal = [], moi = "" }) {
   const [type, setType] = useState(estEntrepot ? "ajout" : "vente"); // vente | ajout | depense | credit
 
   // DATE DE L'OPÉRATION (date métier, pas l'instant de la saisie).
@@ -16,6 +16,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
   // jour est fausse). Jamais dans le futur.
   const [dateOp, setDateOp] = useState(todayISO());
   const [dateOuverte, setDateOuverte] = useState(false);
+  const [journalOuvert, setJournalOuvert] = useState(false);  // liste du jour dépliée
   const aujourdhui = todayISO();
   const dateAutre = dateOp !== aujourdhui;
 
@@ -471,6 +472,95 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
             style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", padding: 13, marginTop: 4, background: off ? C.muted : C.green, color: "#FFFFFF", border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 14, cursor: off ? "not-allowed" : "pointer", opacity: venteBloquee ? 0.7 : 1 }}>
             {chargement ? "…" : <><Icone nom="inventaire" taille={17} />{estPanier ? `${t("enregistrer_vente")}${totalPanier > 0 ? ` (${fmt(totalNet)})` : ""}` : t("enregistrer")}</>}
           </button>
+        );
+      })()}
+
+      {/* CE QUI A DÉJÀ ÉTÉ ENREGISTRÉ CE JOUR-LÀ.
+          Demandé par le patron : après avoir enregistré, il ne voyait rien.
+          Il fallait quitter l'écran pour vérifier qu'une vente était bien
+          passée — donc on ressaisissait par doute, ou on ne vérifiait pas.
+
+          La liste suit la DATE SAISIE, pas la date du jour : en rattrapant
+          un jour passé, on voit ce qu'on a déjà rentré pour ce jour-là.
+          Elle suit aussi l'onglet ouvert. Un crédit s'enregistre comme une
+          vente, donc les deux onglets montrent les mêmes lignes. */}
+      {(() => {
+        const typeJournal = type === "credit" ? "vente" : type;
+        /* Seulement CE QUE J'AI ENREGISTRÉ, moi, sur cet appareil.
+           Un vendeur n'a pas besoin de la journée de ses collègues sous
+           son bouton : il veut retrouver SA saisie. Pour voir qui a fait
+           quoi, l'accueil affiche déjà l'auteur de chaque opération et la
+           Clôture permet de filtrer par vendeur.
+           « Patron » est la valeur de repli employée partout ailleurs
+           pour les lignes anciennes, écrites avant que l'app note l'auteur. */
+        const lignes = (journal || [])
+          .filter(h => h.date_iso === dateOp && h.type === typeJournal)
+          .filter(h => !moi || (h.vendeur_nom || "Patron") === moi)
+          .sort((a, b) => (b.heure || "").localeCompare(a.heure || ""));
+        if (lignes.length === 0) return null;
+
+        const total = lignes.reduce((n, h) => n + (h.montant || 0), 0);
+        const titres = { vente: "MES VENTES", ajout: "MES ENTRÉES DE STOCK", depense: "MES DÉPENSES" };
+        const quand = dateOp === todayISO() ? "DU JOUR" : `DU ${isoVersFr(dateOp)}`;
+        const COURT = 5;
+        const visibles = journalOuvert ? lignes : lignes.slice(0, COURT);
+        const reste = lignes.length - visibles.length;
+
+        return (
+          <div style={{ ...styleCarte, marginTop: 14, padding: 12 }}>
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+              <span style={{ fontSize: 11, fontWeight: 600, color: C.muted, letterSpacing: 0.3 }}>
+                {titres[typeJournal] || "OPÉRATIONS"} {quand} · {lignes.length}
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: typeJournal === "depense" ? C.red : C.text }}>
+                {fmt(total)}
+              </span>
+            </div>
+
+            {visibles.map(h => (
+              <div key={h.id}
+                style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "6px 0", borderTop: `1px solid ${C.border}` }}>
+                <span style={{ fontSize: 11, color: C.muted, fontVariantNumeric: "tabular-nums", flexShrink: 0, paddingTop: 1 }}>
+                  {(h.heure || "").slice(0, 5)}
+                </span>
+                {/* minWidth: 0 — sans lui, un nom d'article long pousse le
+                    montant hors de l'écran au lieu d'être coupé. */}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 12, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {h.texte || "—"}
+                  </div>
+                  {/* LES ACTEURS : qui a fait l'opération, et pour quel client.
+                      Sans eux, le patron voit sa journée mais pas qui l'a
+                      faite — or c'est souvent la question qu'il se pose en
+                      regardant une vente. Le client n'apparaît que s'il a été
+                      nommé : « Client Comptoir » est un passant, on le tait. */}
+                  {(() => {
+                    /* Le vendeur n'est plus écrit : toutes ces lignes sont
+                       les miennes. Reste le client, qui lui change à chaque
+                       vente. « Client Comptoir » est un passant : le montrer
+                       n'apprend rien et vole la place au nom de l'article. */
+                    const client = h.details_facture?.client;
+                    if (!client || client === "Client Comptoir" || client === "Client") return null;
+                    return (
+                      <div style={{ fontSize: 11, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 1 }}>
+                        {client}
+                      </div>
+                    );
+                  })()}
+                </div>
+                <span style={{ fontSize: 12, fontWeight: 600, color: typeJournal === "depense" ? C.red : C.text, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
+                  {fmt(h.montant || 0)}
+                </span>
+              </div>
+            ))}
+
+            {(reste > 0 || journalOuvert) && (
+              <button type="button" data-puce onClick={() => setJournalOuvert(o => !o)}
+                style={{ width: "100%", marginTop: 8, padding: "6px 0", background: "transparent", border: "none", color: C.blue, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                {journalOuvert ? "Réduire" : `Voir les ${reste} autres`}
+              </button>
+            )}
+          </div>
         );
       })()}
     </form>
