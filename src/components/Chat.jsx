@@ -27,6 +27,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
   // Mon propre message me ramène toujours en bas : je viens de l'écrire,
   // je dois le voir. Ne pas le faire était le défaut de ma première version.
   const forcerBasRef = useRef(false);
+  const canalRef = useRef(null);   // conversation affichée au tour précédent
   // Messages partis mais pas encore confirmés par le serveur.
   const [enAttente, setEnAttente] = useState([]);
   const [hauteur, setHauteur] = useState(null);
@@ -134,10 +135,27 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
   useEffect(() => {
     const el = listeRef.current;
     if (!el) return;
-    const enBas = el.scrollHeight - el.scrollTop - el.clientHeight <= PRES_DU_BAS;
+
+    /* LE CHANGEMENT DE CONVERSATION SE DÉTECTE ICI, pas dans un effet à
+       part. Signalé par le patron : « dans le chat privé d'un employé, ça
+       reste comme avant ». La remise à zéro vivait dans un second effet,
+       déclaré APRÈS celui-ci. React exécute les effets dans l'ordre où ils
+       sont écrits : au changement de conversation, le défilement passait
+       d'abord — avec l'ancien drapeau, donc sans sauter en bas — et la
+       remise à zéro n'arrivait qu'ensuite, un temps trop tard.
+       Le groupe semblait marcher parce que c'est la conversation ouverte
+       au démarrage, où le drapeau est vrai dès le départ. */
+    if (canalRef.current !== canal) {
+      canalRef.current = canal;
+      premierRenduRef.current = true;
+    }
+
     if (premierRenduRef.current) {
       el.scrollTop = el.scrollHeight;          // ouverture : directement en bas
-      premierRenduRef.current = false;
+      /* On ne baisse le drapeau que lorsqu'il y a vraiment quelque chose à
+         montrer : une conversation privée peut s'afficher vide le temps
+         d'un souffle, et on descendrait alors dans le vide. */
+      if (messagesCanal.length > 0) premierRenduRef.current = false;
       return;
     }
     if (forcerBasRef.current) {
@@ -145,11 +163,9 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
       descendre(el, true);
       return;
     }
+    const enBas = el.scrollHeight - el.scrollTop - el.clientHeight <= PRES_DU_BAS;
     if (enBas) descendre(el, true);
-  }, [messagesCanal, enAttente]);
-
-  // Changer de conversation rouvre en bas, sans glissement.
-  useEffect(() => { premierRenduRef.current = true; }, [canal]);
+  }, [messagesCanal, enAttente, canal]);
 
   /* HAUTEUR. Elle valait calc(100dvh - 200px) : un chiffre deviné. Selon
      le téléphone — et sur ordinateur, où la barre du bas devient une
@@ -335,8 +351,14 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
         ))}
       </div>
 
-      <div ref={listeRef}
+      {/* overscrollBehavior: "contain" — signalé par le patron : « quand on
+          défile trop vers le bas, même l'en-tête de l'application bouge ».
+          Arrivé au bout de la liste, le geste continuait de pousser LA PAGE :
+          elle rebondissait, et l'en-tête collé en haut partait avec elle.
+          « contain » arrête le mouvement à la liste : rien ne déborde. */}
+      <div ref={listeRef} data-liste-messages
         style={{ ...styleCarte(), padding: 12, overflowY: "auto", marginBottom: 10,
+                 overscrollBehavior: "contain",
                  height: hauteur ? `${hauteur}px` : "55dvh" }}>
         <div style={{ color: C.muted, fontSize: 11, fontWeight: "bold", textAlign: "center", marginBottom: 10 }}>
           {nomCanal}{canal === "groupe" ? ` · ${boutiqueActive?.nom}` : ""}
@@ -523,7 +545,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
            champ, on tape sa reponse sans savoir ou elle va atterrir. */
         <>
         {choixJoint && (
-          <div style={{ ...styleCarte(), padding: 8, marginBottom: 6, maxHeight: 240, overflowY: "auto" }}>
+          <div style={{ ...styleCarte(), padding: 8, marginBottom: 6, maxHeight: 240, overflowY: "auto", overscrollBehavior: "contain" }}>
             <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
               {[["produit", "Produit"], ["credit", "Crédit"], ["vente", "Vente"]].map(([cle, nom]) => (
                 <button key={cle} type="button" onClick={() => { setChoixJoint(cle); setRechJoint(""); }}

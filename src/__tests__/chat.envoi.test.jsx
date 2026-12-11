@@ -17,6 +17,7 @@ import fs from "node:fs";
       qui défile — souvent la page entière, pas la liste. */
 
 let resultatInsert = { error: null };
+let donneesTable = [];
 const insertions = [];
 
 vi.mock("../supabase", () => ({
@@ -26,7 +27,7 @@ vi.mock("../supabase", () => ({
         select: () => b, eq: () => b, is: () => b, order: () => b, limit: () => b,
         update: () => b, delete: () => b,
         insert: (ligne) => { insertions.push(ligne); return Promise.resolve(resultatInsert); },
-        then: (r) => Promise.resolve({ data: [], error: null }).then(r),
+        then: (r) => Promise.resolve({ data: donneesTable, error: null }).then(r),
       };
       return b;
     },
@@ -117,6 +118,56 @@ describe("quand le réseau lâche", () => {
   });
 });
 
+describe("changer de conversation rouvre en bas", () => {
+  /* « Le défilement est trop cool, mais c'est seulement dans le chat de
+     groupe. Dans le chat privé d'un employé, ça reste comme avant. »
+
+     La remise à zéro vivait dans un SECOND effet, déclaré après celui du
+     défilement. React exécute les effets dans l'ordre écrit : au
+     changement de conversation, le défilement passait d'abord — avec
+     l'ancien drapeau — et la remise à zéro arrivait un temps trop tard.
+     Le groupe semblait marcher parce que c'est la conversation ouverte au
+     démarrage. */
+
+  // jsdom ne calcule aucune dimension : on les pose nous-mêmes pour que
+  // « descendre en bas » veuille dire quelque chose.
+  const donnerUneHauteur = (el, { contenu = 2000, visible = 500 } = {}) => {
+    Object.defineProperty(el, "scrollHeight", { value: contenu, configurable: true });
+    Object.defineProperty(el, "clientHeight", { value: visible, configurable: true });
+  };
+
+  it("la conversation privée s'ouvre en bas, comme le groupe", async () => {
+    const { container } = poser();
+    const liste = await waitFor(() => {
+      const el = container.querySelector("[data-liste-messages]");
+      expect(el).toBeTruthy();
+      return el;
+    });
+    donnerUneHauteur(liste);
+
+    // On remonte dans la conversation, comme un commerçant qui relit.
+    liste.scrollTop = 0;
+
+    // Puis on bascule sur la discussion privée avec le patron.
+    fireEvent.click(screen.getByRole("button", { name: /Patron/ }));
+
+    await waitFor(() => expect(liste.scrollTop).toBe(2000));
+  });
+
+  it("et revenir au groupe rouvre en bas aussi", async () => {
+    const { container } = poser();
+    const liste = await waitFor(() => container.querySelector("[data-liste-messages]"));
+    donnerUneHauteur(liste);
+
+    fireEvent.click(screen.getByRole("button", { name: /Patron/ }));
+    await waitFor(() => expect(liste.scrollTop).toBe(2000));
+
+    liste.scrollTop = 0;
+    fireEvent.click(screen.getByRole("button", { name: /Équipe/ }));
+    await waitFor(() => expect(liste.scrollTop).toBe(2000));
+  });
+});
+
 describe("le défilement", () => {
   const src = fs.readFileSync("src/components/Chat.jsx", "utf8");
 
@@ -151,6 +202,29 @@ describe("le défilement", () => {
   it("l'ouverture se fait directement en bas, sans glissement", () => {
     expect(src).toContain("premierRenduRef");
     expect(src).toMatch(/el\.scrollTop = el\.scrollHeight/);
+  });
+
+  it("le changement de conversation est détecté DANS l'effet de défilement", () => {
+    // Dans un effet séparé, il arriverait toujours un temps trop tard.
+    expect(src).toMatch(/if \(canalRef\.current !== canal\)/);
+    expect(src, "l'effet doit se redéclencher au changement de conversation")
+      .toMatch(/\}, \[messagesCanal, enAttente, canal\]\);/);
+  });
+
+  it("le défilement ne déborde pas sur la page", async () => {
+    /* « Quand on défile trop vers le bas, même l'en-tête de l'application
+       bouge vers le bas. » Arrivé au bout de la liste, le geste poussait
+       LA PAGE : elle rebondissait, et l'en-tête collé en haut partait
+       avec elle. */
+    const { container } = poser();
+    const liste = await waitFor(() => container.querySelector("[data-liste-messages]"));
+    expect(liste.style.overscrollBehavior).toBe("contain");
+  });
+
+  it("le choix d'une pièce jointe non plus", () => {
+    // On vise la ligne elle-même : compter les occurrences comptait aussi
+    // celle du commentaire, et le test ne prouvait rien.
+    expect(src).toMatch(/maxHeight: 240, overflowY: "auto", overscrollBehavior: "contain"/);
   });
 
   it("la hauteur est mesurée, plus devinée", () => {
