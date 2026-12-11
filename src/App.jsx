@@ -44,6 +44,7 @@ import { lireOutbox, ajouterOutbox, retirerOutbox, tailleOutbox } from "./outbox
 import { nouvelIdOperation, nettoyerVieillesEtapes } from "./idempotence";
 import { estPanneReseau } from "./reseau";
 import { sauverCache, lireCache, ageCache } from "./cache";
+import { compterReassort } from "./reassort";
 import { msgErreur } from "./erreurs";
 import { synchroniserFilets, tailleFilet } from "./fallback";
 import { ecrireOperation } from "./operations";
@@ -1262,7 +1263,7 @@ export default function App() {
     { id: "transferts", label: "🔄", title: t("transferts"), badge: recepAttente },
     { id: "historique", label: "📊", title: t("historique") },
     { id: "stock", label: "📦", title: t("stock") },
-    { id: "fournisseurs", label: "🚚", title: t("reassort"), badge: produits.filter(p => (p.stock || 0) <= (p.seuil_alerte ?? 2)).length },
+    { id: "fournisseurs", label: "🚚", title: t("reassort"), badge: compterReassort(produits) },
     { id: "bons_commande", label: "📥", title: "Bons de commande" },
     { id: "dettes_fourn", label: "💸", title: "Dettes fournisseurs" },
     { id: "entrees", label: "📥", title: "Entrées de stock" },

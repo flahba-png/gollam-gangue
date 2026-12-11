@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { C, today, envoyerWhatsApp, appeler, styleCarte, R, TAILLES } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
+import { aReassortir, seuilDe } from "../reassort";
 import { supabase } from "../supabase";
 
 export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onStatut, boutique }) {
@@ -44,7 +45,8 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
 
   // Produits sous le seuil d'alerte, groupés par fournisseur
   const reassort = useMemo(() => {
-    const bas = produits.filter(p => (p.stock || 0) <= (p.seuil_alerte ?? 2));
+    // Même règle que la pastille : ce qui se vend et qu'il faut racheter.
+    const bas = produits.filter(aReassortir);
     const groupes = {};
     bas.forEach(p => {
       const key = p.fournisseur_id || "sans";
@@ -54,7 +56,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
     return groupes;
   }, [produits]);
 
-  const qteDe = (p) => qtes[p.id] ?? Math.max((p.seuil_alerte ?? 2) * 2, 1);
+  const qteDe = (p) => qtes[p.id] ?? Math.max(seuilDe(p) * 2, 1);
 
   const commander = async (fId, liste) => {
     const lignes = liste.map(p => ({ nom: p.nom, quantite: parseInt(qteDe(p)) || 1, prix_achat: p.prix_achat || 0 }));

@@ -3,6 +3,7 @@ import { C, fmt, styleCarte, R, isoVersFr, ageEnJours } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
+import { SEUIL_DORMANT } from "../reassort";
 import Scanner from "./Scanner";
 import { compresserPhoto, partagerPubArticle } from "../affiche";
 import { estIndisponible } from "../fallback";
@@ -12,7 +13,8 @@ const ImportStock = lazy(() => import("./ImportStock"));
 
 // Au-delà de ce nombre de jours sans vente ni entrée, l'article est signalé :
 // c'est de l'argent immobilisé sur une étagère.
-const SEUIL_DORMANT = 45;
+// Définition partagée avec la pastille « À racheter » (src/reassort.js).
+// Une seule valeur pour toute l'app.
 
 // Date du dernier mouvement d'un article. Sans elle, un produit à 0 n'apprend
 // rien : impossible de distinguer "vidé ce matin" de "mort depuis 3 mois".
