@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { supabase, protegerStockageLocal } from "./supabase";
+import { construireSauvegarde, messageSauvegarde } from "./sauvegarde";
+import { preparerInsertions, resumeRestauration, TABLES_RESTAURATION, norm } from "./restauration";
 import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE } from "./theme";
 import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
@@ -269,7 +271,6 @@ export default function App() {
       setStatut("❌ Ce n'est pas une sauvegarde Gollam valide."); return;
     }
     setStatut("⏳ Restauration en cours...");
-    const norm = (s) => String(s || "").trim().toLowerCase();
     try {
       // 1. Boutiques : on réutilise celle du même nom, sinon on la recrée (rattachée à moi)
       const locales = [...boutiques];
@@ -293,57 +294,66 @@ export default function App() {
       }
 
       const cibleIds = [...new Set(Object.values(map))];
-      // 2. Charge l'existant pour dédoublonner
-      const [{ data: pEx }, { data: hEx }, { data: cEx }, { data: dEx }] = await Promise.all([
-        supabase.from("produits").select("nom, boutique_id").in("boutique_id", cibleIds),
-        supabase.from("historique").select("date_iso, heure, texte, montant, boutique_id").in("boutique_id", cibleIds),
-        supabase.from("credits").select("client, article, total, boutique_id").in("boutique_id", cibleIds),
-        supabase.from("documents").select("numero, boutique_id").in("boutique_id", cibleIds),
-      ]);
-      const sigP = new Set((pEx || []).map(r => `${r.boutique_id}|${norm(r.nom)}`));
-      const sigH = new Set((hEx || []).map(r => `${r.boutique_id}|${r.date_iso}|${r.heure}|${r.texte}|${r.montant}`));
-      const sigC = new Set((cEx || []).map(r => `${r.boutique_id}|${norm(r.client)}|${norm(r.article)}|${r.total}`));
-      const sigD = new Set((dEx || []).map(r => `${r.boutique_id}|${r.numero}`));
 
-      // 3. Prépare les insertions (sans id, boutique_id recâblé, hors doublons)
-      const sansId = (row) => { const { id, created_at, ...reste } = row; return reste; }; // eslint-disable-line no-unused-vars
-      const aImporter = { produits: [], historique: [], credits: [], documents: [] };
+      /* 2. Les PARENTS d'abord. Trois tables (dettes, commandes, bons de
+         commande) pointent vers un fournisseur par son identifiant.
+         Celui-ci change à la restauration : il faut donc connaître les
+         fournisseurs cibles AVANT d'insérer ce qui les référence, sinon
+         la ligne pointe dans le vide ou l'insertion échoue. */
+      const mapParents = { fournisseurs: {} };
+      const { data: fExist } = await supabase.from("fournisseurs")
+        .select("id, nom, boutique_id").in("boutique_id", cibleIds);
+      for (const f of (fExist || [])) mapParents.fournisseurs[`${f.boutique_id}|${norm(f.nom)}`] = f.id;
 
-      for (const p of (data.produits || [])) {
-        const bid = map[p.boutique_id]; if (!bid) continue;
-        if (sigP.has(`${bid}|${norm(p.nom)}`)) continue;
-        aImporter.produits.push({ ...sansId(p), boutique_id: bid });
+      const fAInserer = (data.fournisseurs || [])
+        .map(f => ({ ligne: f, bid: map[f.boutique_id] }))
+        .filter(({ ligne, bid }) => bid && !mapParents.fournisseurs[`${bid}|${norm(ligne.nom)}`]);
+      // Un même fournisseur peut figurer deux fois dans le fichier.
+      const vus = new Set();
+      const fNouveaux = [];
+      for (const { ligne, bid } of fAInserer) {
+        const cle = `${bid}|${norm(ligne.nom)}`;
+        if (vus.has(cle)) continue;
+        vus.add(cle);
+        const { id, created_at, ...reste } = ligne; // eslint-disable-line no-unused-vars
+        fNouveaux.push({ ...reste, boutique_id: bid });
       }
-      for (const h of (data.historique || [])) {
-        const bid = map[h.boutique_id]; if (!bid) continue;
-        if (sigH.has(`${bid}|${h.date_iso}|${h.heure}|${h.texte}|${h.montant}`)) continue;
-        aImporter.historique.push({ ...sansId(h), boutique_id: bid });
-      }
-      for (const c of (data.credits || [])) {
-        const bid = map[c.boutique_id]; if (!bid) continue;
-        if (sigC.has(`${bid}|${norm(c.client)}|${norm(c.article)}|${c.total}`)) continue;
-        aImporter.credits.push({ ...sansId(c), boutique_id: bid });
-      }
-      for (const d of (data.documents || [])) {
-        const bid = map[d.boutique_id]; if (!bid) continue;
-        if (sigD.has(`${bid}|${d.numero}`)) continue;
-        aImporter.documents.push({ ...sansId(d), boutique_id: bid });
+      if (fNouveaux.length > 0) {
+        const { data: crees, error } = await supabase.from("fournisseurs").insert(fNouveaux).select();
+        if (error) throw error;
+        for (const f of (crees || [])) mapParents.fournisseurs[`${f.boutique_id}|${norm(f.nom)}`] = f.id;
       }
 
-      // 4. Insertion par lots
-      let total = 0;
-      for (const [table, lignes] of Object.entries(aImporter)) {
+      // 3. L'existant de chaque table, pour ne rien créer en double.
+      const existants = {};
+      for (const { table, cle } of TABLES_RESTAURATION) {
+        if (table === "fournisseurs") continue;   // déjà traités ci-dessus
+        const { data: dejaLa } = await supabase.from(table)
+          .select(["boutique_id", ...cle].join(", ")).in("boutique_id", cibleIds);
+        existants[table] = dejaLa || [];
+      }
+
+      // 4. Préparation (logique pure, éprouvée séparément)
+      const { aImporter, ignorees } = preparerInsertions({
+        data, mapBoutiques: map, existants, mapParents,
+      });
+      delete aImporter.fournisseurs;             // posés plus haut
+      const resume = resumeRestauration({ aImporter, ignorees });
+
+      // 5. Insertion par lots, dans l'ordre déclaré : les parents avant
+      //    ceux qui les référencent.
+      for (const { table } of TABLES_RESTAURATION) {
+        const lignes = aImporter[table] || [];
         for (let i = 0; i < lignes.length; i += 200) {
           const lot = lignes.slice(i, i + 200);
           const { error } = await supabase.from(table).insert(lot);
           if (error) throw error;
-          total += lot.length;
         }
       }
 
       setBoutiques(locales);
       await chargerDonnees();
-      setStatut(`✅ Restauration terminée : ${total} élément(s) réintégré(s) (doublons ignorés).`);
+      setStatut(resume);
     } catch (e) {
       setStatut(msgErreur(e, "La restauration"));
     }
