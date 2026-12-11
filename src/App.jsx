@@ -138,6 +138,15 @@ export default function App() {
   const ongletRef = useRef(onglet);
   useEffect(() => { ongletRef.current = onglet; }, [onglet]);
 
+  /* Quel onglet est ouvert DANS l'écran Messages : "clients" (le carnet
+     de clients) ou "equipe" (le chat). Jusqu'ici l'app considérait que
+     l'écran entier valait le chat. Depuis qu'on peut atterrir sur le
+     carnet de clients, ce raccourci ferait disparaître un message
+     d'équipe sans que personne ne l'ait lu. */
+  const [msgVue, setMsgVue] = useState("equipe");
+  const msgVueRef = useRef(msgVue);
+  useEffect(() => { msgVueRef.current = msgVue; }, [msgVue]);
+
   // Le pays est posé sur la boutique (migration 48), pour que TOUT LE MONDE en
   // hérite : le patron, ses vendeurs, et chaque nouvel appareil. C'est lui qui
   // décide l'indicatif ajouté devant les numéros locaux (WhatsApp, SMS, appels).
@@ -393,7 +402,7 @@ export default function App() {
         { event: "INSERT", schema: "public", table: "messages", filter: `boutique_id=eq.${bid}` },
         ({ new: m }) => {
           if (!vivant || m.expediteur_id === moi) return;   // ses propres messages ne comptent pas
-          if (ongletRef.current === "chat") { marquerLu(bid, m.created_at); return; }
+          if (ongletRef.current === "chat" && msgVueRef.current === "equipe") { marquerLu(bid, m.created_at); return; }
           setMsgNonLus(n => n + 1);
           const qui = m.expediteur_nom || "Message";
           const apercu = apercuMessage(m);
@@ -407,11 +416,11 @@ export default function App() {
 
   // Ouvrir le chat vaut lecture : le compteur retombe à zéro.
   useEffect(() => {
-    if (onglet === "chat" && boutiqueActive?.id) {
+    if (onglet === "chat" && msgVue === "equipe" && boutiqueActive?.id) {
       marquerLu(boutiqueActive.id);
       setMsgNonLus(0);
     }
-  }, [onglet, boutiqueActive?.id]);
+  }, [onglet, msgVue, boutiqueActive?.id]);
 
   // Le toast de statut disparaît tout seul
   useEffect(() => {
@@ -1271,7 +1280,7 @@ export default function App() {
     { id: "promotions", label: "🎉", title: "Promotions" },
     { id: "credits", label: "📒", title: t("credits"), badge: credits.length },
     { id: "documents", label: "🧾", title: t("documents") },
-    { id: "chat", label: "💬", title: "Messages & Clients", badge: msgNonLus },
+    { id: "chat", label: "💬", title: "Clients & Messages", badge: msgNonLus },
     { id: "equipe", label: "🧑‍🤝‍🧑", title: t("equipe") },
     { id: "caisse", label: "🔒", title: t("caisse") },
     { id: "inventaire", label: "📋", title: t("inventaire") },
@@ -1757,6 +1766,7 @@ export default function App() {
             </div>
           ) : (
             <Messages
+              nonLus={msgNonLus} onVue={setMsgVue}
               boutiqueActive={boutiqueActive} userId={session.user.id} monNom={monNom} onStatut={setStatut}
               credits={credits} historique={historique} produits={produits} boutiqueId={boutiqueActive?.id} boutique={boutique}
               estPatron={estPatron} onRefresh={chargerDonnees}
