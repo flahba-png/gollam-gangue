@@ -6,6 +6,7 @@ import { relancerWhatsApp } from "../relance";
 import { msgErreur } from "../erreurs";
 import { estIndisponible, estLocal, lireLocal, ecrireLocal, supprimerLocal } from "../fallback";
 import { esc } from "../securite";
+import { ouvrirImpression, BLOQUEE } from "../impression";
 
 // Suivi Client : ergonomie type messagerie (liste de discussions + fil par client).
 // Le fil mélange : transactions/reçus (historique), alerte "reste à payer" (crédits)
@@ -424,22 +425,26 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
       const signe = i.kind === "paiement" ? "+ payé" : i.kind === "retour" ? "retour" : "achat";
       return `<tr><td>${esc(h.date_iso || "")}</td><td>${esc(h.texte || "")}</td><td style="text-align:right">${signe}</td><td style="text-align:right">${fmt(h.montant || 0)}</td></tr>`;
     }).join("");
-    const w = window.open("", "_blank", "width=720,height=900");
-    w.document.write(`<html><head><title>État de compte ${esc(clientSel.nom)}</title><style>
+    const titre = `État de compte — ${esc(clientSel.nom)}`;
+    const r = ouvrirImpression({
+      titre,
+      taille: "width=720,height=900",
+      styles: `
       body{font-family:Arial,sans-serif;padding:30px;color:#222;max-width:700px;margin:auto}
       h1{font-size:20px;margin:0} .sub{color:#666;font-size:13px;margin-bottom:18px}
       table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
       th,td{padding:7px 8px;border-bottom:1px solid #eee;text-align:left}
       th{background:#f5f5f5;font-size:11px;text-transform:uppercase}
       .solde{margin-top:18px;font-size:18px;font-weight:bold;text-align:right;color:${clientSel.dette > 0 ? "#c00" : "#0a0"}}
-    </style></head><body>
+    `,
+      corps: `
       <h1>${esc(boutique?.nom || "Boutique")}</h1>
       <div class="sub">État de compte — ${esc(clientSel.nom)}${clientSel.phone ? " · " + esc(clientSel.phone) : ""} · ${new Date().toLocaleDateString("fr-FR")}</div>
-      <table><tr><th>Date</th><th>Opération</th><th style="text-align:right">Type</th><th style="text-align:right">Montant</th></tr>${lignes || '<tr><td colspan="4">Aucune opération.</td></tr>'}</table>
+      <table><tr><th>Date</th><th>Opération</th><th style="text-align:right">Type</th><th style="text-align:right">Montant</th></tr>${lignes || '<tr><td colspan="4">Aucune opération</td></tr>'}</table>
       <div class="solde">RESTE À PAYER : ${fmt(clientSel.dette)}</div>
-    </body></html>`);
-    w.document.close();
-    setTimeout(() => { w.focus(); w.print(); }, 400);
+    `,
+    });
+    if (r === BLOQUEE && onStatut) onStatut("⚠️ Le navigateur a bloqué la fenêtre. Autorise les fenêtres pour imprimer l'état de compte.");
   };
 
   // ---------- VUE LISTE ----------

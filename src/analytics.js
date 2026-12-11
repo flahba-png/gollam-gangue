@@ -1,4 +1,5 @@
 import { fmt, today } from "./theme";
+import { stylesBarre, barreRetour, BLOQUEE } from "./impression";
 import { esc as escHtml } from "./securite";
 
 // Parse "2x Pneu" → { qte: 2, nom: "Pneu" }. Retourne null si ce n'est pas une vente d'article.
@@ -157,6 +158,9 @@ export const exporterJournalComptable = (historique, boutique, periode = "") => 
 export const exporterAnalysePDF = (data, boutique) => {
   const { kpi, palmares, dormants, mois, txMarge, capitalDormantTotal } = data;
   const w = window.open("", "_blank", "width=800,height=900");
+  // Pop-up refusée par le navigateur, ou mémoire pleine : sans ce contrôle
+  // l'app plantait sur un écran blanc au lieu de l'expliquer.
+  if (!w || !w.document) return BLOQUEE;
   const ligneProduit = palmares.slice(0, 10).map((p, i) =>
     `<tr><td>${i + 1}</td><td>${escHtml(p.nom)}</td><td style="text-align:right">${p.unites}</td><td style="text-align:right">${fmt(p.ca)}</td><td style="text-align:right;color:#0a0">${fmt(p.marge)}</td></tr>`
   ).join("");
@@ -166,6 +170,7 @@ export const exporterAnalysePDF = (data, boutique) => {
 
   w.document.write(`<html><head><title>Rapport financier</title><style>
     body{font-family:Arial,sans-serif;padding:30px;color:#222;max-width:720px;margin:auto}
+    ${stylesBarre}
     h1{font-size:22px;margin:0}
     .sub{color:#666;font-size:13px;margin-bottom:20px}
     .kpis{display:flex;gap:12px;margin:20px 0;flex-wrap:wrap}
@@ -178,6 +183,7 @@ export const exporterAnalysePDF = (data, boutique) => {
     th{background:#f5f5f5;font-size:11px;text-transform:uppercase}
     .f{margin-top:30px;font-size:11px;color:#999;text-align:center;border-top:1px solid #ddd;padding-top:12px}
   </style></head><body>
+    ${barreRetour("Rapport financier")}
     <h1>${escHtml(boutique?.nom || "Boutique")}</h1>
     <div class="sub">Rapport financier · ${escHtml(boutique?.ville || "")} · ${today()}</div>
     <div class="kpis">
@@ -193,5 +199,8 @@ export const exporterAnalysePDF = (data, boutique) => {
     <div class="f">Généré par Gollam Platform</div>
   </body></html>`);
   w.document.close();
-  setTimeout(() => { w.focus(); w.print(); }, 400);
+  w.focus();
+  // Pas d'impression automatique : sur téléphone, la boîte d'impression
+  // s'ouvrait par-dessus une fenêtre dont on ne pouvait pas sortir.
+  return w;
 };
