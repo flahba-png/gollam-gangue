@@ -22,6 +22,14 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
   const [choixJoint, setChoixJoint] = useState(null); // "produit" | "vente" | "credit"
   const [rechJoint, setRechJoint] = useState("");
   const finRef = useRef(null);
+  const listeRef = useRef(null);      // la zone qui défile vraiment
+  const premierRenduRef = useRef(true);
+  // Mon propre message me ramène toujours en bas : je viens de l'écrire,
+  // je dois le voir. Ne pas le faire était le défaut de ma première version.
+  const forcerBasRef = useRef(false);
+  // Messages partis mais pas encore confirmés par le serveur.
+  const [enAttente, setEnAttente] = useState([]);
+  const [hauteur, setHauteur] = useState(null);
   const fileRef = useRef(null);
   // Photos et notes vocales : on ne sert plus d'URL publique (n'importe qui
   // pouvait lister le stockage et télécharger les médias de n'importe quelle
@@ -101,7 +109,71 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
            (m.expediteur_id === canal && m.destinataire_id === userId);
   }), [messages, canal, userId]);
 
-  useEffect(() => { finRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messagesCanal]);
+  /* DÉFILEMENT. Trois défauts, signalés par le patron : « en défilant
+     l'écran message, ça me paraît un peu bizarre ».
+
+     1. scrollIntoView fait défiler le PREMIER PARENT QUI DÉFILE — souvent
+        la page entière, pas la liste. L'app entière sautait.
+     2. Il descendait à chaque message, même pendant qu'on relisait une
+        conversation plus haut : on était ramené en bas de force.
+     3. L'animation « smooth » au premier affichage donnait un long
+        glissement au lieu d'ouvrir directement en bas.
+
+     On fait donc défiler la LISTE elle-même, seulement si on y est déjà
+     presque en bas, et sans animation à l'ouverture. */
+  const PRES_DU_BAS = 120; // px de tolérance : on relit rarement à 2 lignes près
+
+  /* Element.scrollTo n'existe pas sur les navigateurs des téléphones les
+     plus anciens — et ce sont précisément ceux de beaucoup de nos
+     commerçants. Sans ce repli, l'écran plantait au premier message. */
+  const descendre = (el, doux) => {
+    if (typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight, behavior: doux ? "smooth" : "auto" });
+    else el.scrollTop = el.scrollHeight;
+  };
+
+  useEffect(() => {
+    const el = listeRef.current;
+    if (!el) return;
+    const enBas = el.scrollHeight - el.scrollTop - el.clientHeight <= PRES_DU_BAS;
+    if (premierRenduRef.current) {
+      el.scrollTop = el.scrollHeight;          // ouverture : directement en bas
+      premierRenduRef.current = false;
+      return;
+    }
+    if (forcerBasRef.current) {
+      forcerBasRef.current = false;
+      descendre(el, true);
+      return;
+    }
+    if (enBas) descendre(el, true);
+  }, [messagesCanal, enAttente]);
+
+  // Changer de conversation rouvre en bas, sans glissement.
+  useEffect(() => { premierRenduRef.current = true; }, [canal]);
+
+  /* HAUTEUR. Elle valait calc(100dvh - 200px) : un chiffre deviné. Selon
+     le téléphone — et sur ordinateur, où la barre du bas devient une
+     barre latérale — la liste débordait ou laissait un trou, et la page
+     se mettait à défiler EN PLUS de la liste. Deux ascenseurs pour un
+     seul écran : c'est ça qui paraissait bizarre.
+     On mesure plutôt où la zone commence réellement. */
+  const mesurer = useCallback(() => {
+    const el = listeRef.current;
+    if (!el) return;
+    const haut = el.getBoundingClientRect().top;
+    const basReserve = 150; // barre de saisie + barre de navigation
+    setHauteur(Math.max(220, Math.round(window.innerHeight - haut - basReserve)));
+  }, []);
+
+  useEffect(() => {
+    mesurer();
+    window.addEventListener("resize", mesurer);
+    window.addEventListener("orientationchange", mesurer);
+    return () => {
+      window.removeEventListener("resize", mesurer);
+      window.removeEventListener("orientationchange", mesurer);
+    };
+  }, [mesurer, canal]);
 
   // Ce qu'on peut joindre, filtre par la recherche. Limite a 25 : au-dela
   // on ne choisit plus, on fait defiler.
@@ -123,16 +195,62 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
     // commentaire est un message complet.
     if ((!tx && !joint) || !boutiqueActive) return;
     setTexte("");
-    const { error } = await supabase.from("messages").insert({
-      boutique_id: boutiqueActive.id, expediteur_id: userId, expediteur_nom: monNom, texte: tx,
-      destinataire_id: canal === "groupe" ? null : canal,
-      repond_a: repondA?.id || null,
-      piece_jointe: joint || null,
-    });
-    if (error) { onStatut && onStatut(msgErreur(error)); setTexte(tx); return; }
+    const cite = repondA, piece = joint;
     setRepondA(null); setJoint(null);
+    await poster(tx, cite, piece);
+  };
+
+  /* ENVOI OPTIMISTE. Avant, le texte disparaissait de la boîte de saisie
+     et RIEN ne s'affichait tant que le serveur n'avait pas répondu. Sur
+     un réseau faible, c'est plusieurs secondes de silence complet : on
+     croit que c'est perdu, on renvoie, et on se retrouve avec deux
+     messages — ou aucun. L'envoi d'une PHOTO, lui, affichait déjà un
+     indicateur ; le texte, non. C'était un oubli, pas un choix.
+
+     Le message apparaît donc tout de suite, grisé, puis se confirme ou
+     passe en « non envoyé · Renvoyer ». Rien n'est jamais perdu en
+     silence. */
+  const poster = async (tx, cite, piece, idExistant = null) => {
+    const id = idExistant || `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const brouillon = {
+      id,
+      boutique_id: boutiqueActive.id,
+      expediteur_id: userId,
+      expediteur_nom: monNom,
+      texte: tx,
+      destinataire_id: canal === "groupe" ? null : canal,
+      repond_a: cite?.id || null,
+      piece_jointe: piece || null,
+      created_at: new Date().toISOString(),
+      _local: true,
+      _echec: false,
+    };
+    forcerBasRef.current = true;
+    setEnAttente(prev => [...prev.filter(m => m.id !== id), brouillon]);
+
+    const { error } = await supabase.from("messages").insert({
+      boutique_id: brouillon.boutique_id, expediteur_id: userId, expediteur_nom: monNom, texte: tx,
+      destinataire_id: brouillon.destinataire_id,
+      repond_a: brouillon.repond_a,
+      piece_jointe: brouillon.piece_jointe,
+    });
+
+    if (error) {
+      // On NE prévient PAS par un bandeau : le message reste à l'écran
+      // avec son bouton Renvoyer, c'est plus clair qu'une alerte qui passe.
+      setEnAttente(prev => prev.map(m => m.id === id ? { ...m, _echec: true, _erreur: msgErreur(error) } : m));
+      return;
+    }
+    setEnAttente(prev => prev.filter(m => m.id !== id));
     charger();
   };
+
+  const renvoyer = (m) => {
+    setEnAttente(prev => prev.map(x => x.id === m.id ? { ...x, _echec: false } : x));
+    poster(m.texte, m.repond_a ? { id: m.repond_a } : null, m.piece_jointe, m.id);
+  };
+
+  const abandonner = (id) => setEnAttente(prev => prev.filter(m => m.id !== id));
 
   // Upload d'un fichier (photo ou audio) puis envoi du message média
   const uploadEtEnvoyer = async (blob, type, ext) => {
@@ -208,7 +326,7 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
   });
 
   return (
-    <div style={{ padding: "0 12px 12px", display: "flex", flexDirection: "column", height: "calc(100dvh - 200px)" }}>
+    <div style={{ padding: "0 12px 12px", display: "flex", flexDirection: "column" }}>
       {/* SÉLECTEUR DE CANAL */}
       <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8, marginBottom: 4 }}>
         <button onClick={() => setCanal("groupe")} style={ongletStyle(canal === "groupe")}><Icone nom="equipe" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("equipe")}</button>
@@ -217,7 +335,9 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
         ))}
       </div>
 
-      <div style={{ ...styleCarte(), padding: 12, flex: 1, overflowY: "auto", marginBottom: 10 }}>
+      <div ref={listeRef}
+        style={{ ...styleCarte(), padding: 12, overflowY: "auto", marginBottom: 10,
+                 height: hauteur ? `${hauteur}px` : "55dvh" }}>
         <div style={{ color: C.muted, fontSize: 11, fontWeight: "bold", textAlign: "center", marginBottom: 10 }}>
           {nomCanal}{canal === "groupe" ? ` · ${boutiqueActive?.nom}` : ""}
         </div>
@@ -352,6 +472,32 @@ export default function Chat({ boutiqueActive, userId, monNom, onStatut, produit
             </React.Fragment>
           );
         })}
+        {/* MESSAGES PARTIS, PAS ENCORE CONFIRMÉS.
+            Grisés tant qu'ils voyagent ; en rouge avec « Renvoyer » si le
+            réseau a lâché. Ils ne disparaissent jamais tout seuls. */}
+        {enAttente.filter(m => (canal === "groupe" ? m.destinataire_id === null : m.destinataire_id === canal)).map(m => (
+          <div key={m.id} style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+            <div style={{ maxWidth: "78%", background: C.surface2, border: `1px solid ${m._echec ? C.red + "66" : C.border}`,
+                          borderRadius: 12, padding: "7px 10px", opacity: m._echec ? 1 : 0.6 }}>
+              <div style={{ fontSize: 13, color: C.text, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{m.texte}</div>
+              {m._echec ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 5 }}>
+                  <span style={{ fontSize: 11, color: C.red, fontWeight: 600 }}>Non envoyé</span>
+                  <button type="button" onClick={() => renvoyer(m)}
+                    style={{ background: "transparent", border: "none", color: C.blue, fontSize: 11, fontWeight: 700, cursor: "pointer", padding: 0 }}>
+                    Renvoyer
+                  </button>
+                  <button type="button" onClick={() => abandonner(m.id)}
+                    style={{ background: "transparent", border: "none", color: C.muted, fontSize: 11, cursor: "pointer", padding: 0 }}>
+                    Supprimer
+                  </button>
+                </div>
+              ) : (
+                <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>envoi…</div>
+              )}
+            </div>
+          </div>
+        ))}
         <div ref={finRef} />
       </div>
 
