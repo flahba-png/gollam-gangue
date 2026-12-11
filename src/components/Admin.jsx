@@ -84,8 +84,12 @@ export default function Admin({ onStatut }) {
        pour tester, tes montants d'abonnés deviendraient vides. */
     prixMensuel(Math.min(a.boutiques_facturees || 1, LIMITES.pro.boutiques), "XOF");
 
+  /* Une seule source de vérité : la même fonction que l'écran du
+     commerçant. Tant que le prix Entreprise était écrit ici en dur et
+     calculé autrement là-bas, patron et client pouvaient lire deux
+     nombres différents — et c'est exactement ce qui arrivait. */
   const montantPour = (a, plan) =>
-    plan === "entreprise" ? PLAFOND_MENSUEL : prixPro(a);
+    prixMensuel(a.boutiques_facturees || 1, "XOF", plan);
 
   // `mois` peut être négatif : c'est comme ça qu'on corrige une erreur de clic.
   const prolonger = async (abo, mois) => {

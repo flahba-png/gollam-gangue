@@ -5,7 +5,8 @@ import { supabase } from "../supabase";
 import { ADMIN_WHATSAPP, PAIEMENT_INFOS } from "../config";
 import {
   prixMensuel, prixAnnuel, economieAnnuelle,
-  plafondMensuel, prixParBoutique, tarifConnu, HISTORIQUE_GRATUIT_JOURS,
+  plafondMensuel, prixParBoutique, tarifConnu, HISTORIQUE_GRATUIT_JOURS, planRequis,
+  LIMITES,
 } from "../plans";
 
 // Écran d'offre, affiché à la fin de l'essai.
@@ -60,21 +61,37 @@ export default function Paywall({
        comprendre. Le délai laisse le temps de lire le message. */
     setTimeout(rechargerApp, 1600);
   };
-  const mensuel = prixMensuel(nbBoutiques);
-  const annuel = prixAnnuel(nbBoutiques);
+  const mensuel = prixMensuel(nbBoutiques, undefined, "pro");
+  const annuel = prixAnnuel(nbBoutiques, undefined, "pro");
   const plafond = plafondMensuel();
-  const auPlafond = prixEtabli && mensuel >= plafond;
+  /* Le Pro s'arrête à 4 boutiques : au-delà il ne suffit plus, et c'est
+     l'Entreprise qu'il faut. La phrase du plafond se dit à ce moment-là.
+     (Elle se déclenchait sur « mensuel >= plafond », devenu impossible
+     depuis que le Pro plafonne à 20 000 F : elle ne se serait plus jamais
+     affichée.) */
+  const auPlafond = prixEtabli && planRequis(nbBoutiques) === "entreprise";
 
-  const demander = (formule) => {
+  /* LE MESSAGE PORTE LE PLAN DEMANDÉ. Les deux boutons — « Prendre
+     l'abonnement Pro » et, sous l'Entreprise, « Parler à quelqu'un » —
+     envoyaient le MÊME message, avec le prix du Pro. Le commerçant
+     lisait 25 000 F sur la carte Entreprise, cliquait, et le patron
+     recevait une demande chiffrée à 5 000 F. Il devait alors annoncer
+     cinq fois le prix lu : céder 20 000 F par mois, ou passer pour
+     quelqu'un qui change ses prix. */
+  const demander = (formule, plan = "pro") => {
     const estAnnuel = formule === "an";
+    const montant = estAnnuel
+      ? prixAnnuel(nbBoutiques, undefined, plan)
+      : prixMensuel(nbBoutiques, undefined, plan);
     envoyerWhatsApp(ADMIN_WHATSAPP,
       `Bonjour,\n\n` +
       `Je souhaite m'abonner a Gollam.\n` +
       `Boutique : ${nomBoutique || "—"}\n` +
       `Email : ${email || "—"}\n` +
       `Nombre de boutiques : ${nbBoutiques}\n` +
+      `Plan : ${plan === "entreprise" ? "Entreprise" : "Pro"}\n` +
       `Formule : ${estAnnuel ? "Annuelle (12 mois, 2 offerts)" : "Mensuelle"}\n` +
-      `Montant : ${fmt(estAnnuel ? annuel : mensuel)}${estAnnuel ? "/an" : "/mois"}\n\n` +
+      `Montant : ${fmt(montant)}${estAnnuel ? "/an" : "/mois"}\n\n` +
       `J'ai effectue / je vais effectuer le paiement par Mobile Money.`);
   };
 
@@ -184,9 +201,11 @@ export default function Paywall({
         <div style={{ background: C.surface, borderRadius: 14, border: `1px solid ${C.green}66`, padding: 20, marginBottom: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
             <span style={{ fontSize: 14, fontWeight: "bold", color: C.text }}>Pro</span>
-            <span style={{ fontSize: 11, fontWeight: "bold", color: C.green, background: C.green + "1A", padding: "3px 8px", borderRadius: 999 }}>
-              RECOMMANDÉ
-            </span>
+            {!auPlafond && (
+              <span style={{ fontSize: 11, fontWeight: "bold", color: C.green, background: C.green + "1A", padding: "3px 8px", borderRadius: 999 }}>
+                RECOMMANDÉ
+              </span>
+            )}
           </div>
 
           <div style={{ marginBottom: 2 }}>
@@ -202,7 +221,14 @@ export default function Paywall({
              bien mieux : elle compare à une PERTE réelle, pas à une
              fraction de soi-même. */}
           <div style={{ fontSize: 12, color: C.muted, marginBottom: 14 }}>
-            par mois{nbBoutiques > 1 && ` · ${nbBoutiques} boutiques`}
+            {/* NE JAMAIS ANNONCER UN NOMBRE DE BOUTIQUES QUE CE PLAN NE
+                SERT PAS. Avec 12 boutiques, cette ligne disait « 12
+                boutiques » sous le prix du Pro : le commerçant lisait que
+                ses 12 boutiques tenaient dans ce tarif, alors que le Pro
+                s'arrête à 4. Il faut dire la limite, pas son chiffre. */}
+            par mois{auPlafond
+              ? ` · ${LIMITES.pro.boutiques} boutiques au maximum`
+              : nbBoutiques > 1 ? ` · ${nbBoutiques} boutiques` : ""}
           </div>
 
           <Ligne ok><b>Tes bénéfices et tes marges</b></Ligne>
@@ -233,7 +259,16 @@ export default function Paywall({
         {/* ————— ENTREPRISE ————— */}
         <div style={{ ...styleCarte(), padding: 18, marginBottom: 18 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 2 }}>
-            <span style={{ fontSize: 14, fontWeight: "bold", color: C.text }}>Entreprise</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
+              <span style={{ fontSize: 14, fontWeight: "bold", color: C.text }}>Entreprise</span>
+              {/* Au-delà de 4 boutiques, c'est le seul plan qui convient :
+                  le dire ici évite au commerçant de choisir le mauvais. */}
+              {auPlafond && (
+                <span style={{ fontSize: 11, fontWeight: "bold", color: C.green, background: C.green + "1A", padding: "3px 8px", borderRadius: 999 }}>
+                  RECOMMANDÉ
+                </span>
+              )}
+            </span>
             <span style={{ fontSize: 20, fontWeight: "bold", color: C.text }}>{fmt(plafond)}</span>
           </div>
           <div style={{ fontSize: 12, color: C.muted, marginBottom: 14 }}>
@@ -245,7 +280,7 @@ export default function Paywall({
           <Ligne ok>Masquer les bénéfices aux vendeurs</Ligne>
           <Ligne ok>Import Excel du stock</Ligne>
           <Ligne ok>Utilisateurs illimités</Ligne>
-          <button onClick={() => demander("mois")}
+          <button onClick={() => demander("mois", "entreprise")}
             style={{ width: "100%", marginTop: 14, padding: 11, background: "transparent", color: C.text, border: `1px solid ${C.border}`, borderRadius: 10, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
             Parler à quelqu'un
           </button>

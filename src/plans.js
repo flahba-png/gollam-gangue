@@ -173,21 +173,46 @@ export const planAutorise = (plan, fonction) => {
 
 export const limitesDuPlan = (plan) => LIMITES[plan] || LIMITES.gratuit;
 
-// Prix mensuel pour un nombre de boutiques, plafond compris.
-export const prixMensuel = (nbBoutiques, devise) => {
+/* LE PRIX DÉPEND DU PLAN. Il ne le faisait pas, et patron et client ne
+   lisaient donc pas le même nombre.
+
+   L'Admin facturait déjà l'Entreprise au forfait (25 000 F), mais
+   l'écran d'abonnement du commerçant calculait 5 000 F × ses boutiques,
+   SANS REGARDER LE PLAN. Un commerçant d'une seule boutique qui a besoin
+   des fonctions Entreprise — permissions, journal, surveillance, import
+   de stock — lisait donc 5 000 F sur son écran, écrivait sur WhatsApp
+   pour s'abonner à 5 000 F, et s'entendait annoncer 25 000 F.
+   Devant un commerçant, c'est la pire position : céder et perdre
+   20 000 F par mois, ou tenir et passer pour quelqu'un qui change ses
+   prix en cours de route.
+
+   Les deux tarifs réels :
+     · Pro        : 5 000 F par boutique, 4 boutiques au maximum (le plan
+                    n'en permet pas plus) — donc 20 000 F au plus.
+     · Entreprise : 25 000 F forfaitaires, boutiques illimitées.
+
+   Le plafond de 25 000 F n'est donc pas un palier de l'échelle Pro :
+   c'est le prix de l'Entreprise. */
+
+// Au-delà de ce nombre de boutiques, le Pro ne suffit plus.
+export const planRequis = (nbBoutiques) =>
+  (parseInt(nbBoutiques) || 1) > LIMITES.pro.boutiques ? "entreprise" : "pro";
+
+export const prixMensuel = (nbBoutiques, devise, plan = "pro") => {
   const unite = prixParBoutique(devise);
   if (unite === null) return null;
-  const n = Math.max(1, parseInt(nbBoutiques) || 1);
-  return Math.min(n * unite, unite * BOUTIQUES_AVANT_PLAFOND);
+  if (plan === "entreprise") return unite * BOUTIQUES_AVANT_PLAFOND;   // forfait
+  const n = Math.min(Math.max(1, parseInt(nbBoutiques) || 1), LIMITES.pro.boutiques);
+  return n * unite;
 };
 
-export const prixAnnuel = (nbBoutiques, devise) => {
-  const m = prixMensuel(nbBoutiques, devise);
+export const prixAnnuel = (nbBoutiques, devise, plan = "pro") => {
+  const m = prixMensuel(nbBoutiques, devise, plan);
   return m === null ? null : m * (12 - MOIS_OFFERTS_ANNUEL);
 };
 
-export const economieAnnuelle = (nbBoutiques, devise) => {
-  const m = prixMensuel(nbBoutiques, devise);
+export const economieAnnuelle = (nbBoutiques, devise, plan = "pro") => {
+  const m = prixMensuel(nbBoutiques, devise, plan);
   return m === null ? null : m * MOIS_OFFERTS_ANNUEL;
 };
 

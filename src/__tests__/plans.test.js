@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   planEffectif, planAutorise, prixMensuel, prixAnnuel, economieAnnuelle,
   limitesDuPlan, debutHistoriqueVisible, depasseLesLimites,
-  PRIX_PAR_BOUTIQUE, PLAFOND_MENSUEL,
+  PRIX_PAR_BOUTIQUE, PLAFOND_MENSUEL, planRequis,
 } from "../plans";
 
 describe("prix à la boutique", () => {
@@ -13,10 +13,27 @@ describe("prix à la boutique", () => {
     expect(prixMensuel(4)).toBe(20000);
   });
 
-  it("s'arrête au plafond de 25 000 F", () => {
-    expect(prixMensuel(5)).toBe(PLAFOND_MENSUEL);
-    expect(prixMensuel(8)).toBe(PLAFOND_MENSUEL);
-    expect(prixMensuel(40)).toBe(PLAFOND_MENSUEL);
+  it("le Pro s'arrête à 4 boutiques : au-delà, ce n'est plus son plan", () => {
+    /* Le plafond de 25 000 F n'est PAS le dernier barreau de l'échelle
+       Pro : c'est le prix de l'Entreprise. LIMITES.pro.boutiques vaut 4,
+       donc un Pro ne dépasse jamais 20 000 F. Compter 25 000 F « en
+       Pro » annonçait au client un prix sans plan derrière. */
+    expect(prixMensuel(5, undefined, "pro")).toBe(20000);
+    expect(prixMensuel(40, undefined, "pro")).toBe(20000);
+    expect(planRequis(5)).toBe("entreprise");
+    expect(planRequis(4)).toBe("pro");
+  });
+
+  it("l'Entreprise est un forfait : le même prix à 1 ou 40 boutiques", () => {
+    expect(prixMensuel(1, undefined, "entreprise")).toBe(PLAFOND_MENSUEL);
+    expect(prixMensuel(40, undefined, "entreprise")).toBe(PLAFOND_MENSUEL);
+  });
+
+  it("une boutique en Entreprise coûte cinq fois une boutique en Pro", () => {
+    /* C'était LE défaut : ce commerçant-là lisait 5 000 F sur son écran
+       et s'entendait annoncer 25 000 F au téléphone. */
+    expect(prixMensuel(1, undefined, "pro")).toBe(5000);
+    expect(prixMensuel(1, undefined, "entreprise")).toBe(25000);
   });
 
   it("ne descend jamais sous une boutique", () => {

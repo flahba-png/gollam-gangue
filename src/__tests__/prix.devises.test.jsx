@@ -44,7 +44,8 @@ describe("le prix suit la devise", () => {
     expect(plafondMensuel("XOF")).toBe(prixParBoutique("XOF") * 5);
     expect(plafondMensuel("XAF")).toBe(prixParBoutique("XAF") * 5);
     expect(plafondMensuel("GNF")).toBeNull();
-    expect(prixMensuel(50, "XOF")).toBe(plafondMensuel("XOF"));
+    // Le plafond est le prix de l'Entreprise, pas un barreau du Pro.
+    expect(prixMensuel(50, "XOF", "entreprise")).toBe(plafondMensuel("XOF"));
   });
 
   it("sans argument, le prix suit la devise active de l'app", () => {

@@ -45,11 +45,31 @@ describe("écran d'offre", () => {
     expect(grandPrix()).toBe("5 000 F");
   });
 
-  it("plafonne au-dela de cinq boutiques", () => {
+  it("au-dela de 4 boutiques, la carte Pro dit sa limite au lieu d'un faux compte", () => {
+    /* Cette carte affichait « 12 boutiques » sous le prix du Pro. Le
+       commerçant lisait donc que ses 12 boutiques tenaient dans ce
+       tarif — alors que le Pro s'arrête à 4 et qu'il lui faut
+       l'Entreprise. Elle doit dire la limite, pas le chiffre du client. */
     render(<Paywall {...base} nbBoutiques={12} />);
-    // 12 x 5 000 = 60 000 : le plafond doit ramener a 25 000.
-    expect(grandPrix()).toBe("25 000 F");
+    expect(screen.queryByText(/12 boutiques/), "un compte que le Pro ne sert pas").toBeNull();
+    expect(screen.getByText(/4 boutiques au maximum/)).toBeInTheDocument();
     expect(screen.getByText(/jamais plus de/)).toBeInTheDocument();
+  });
+
+  it("au-dela de 4 boutiques, RECOMMANDÉ passe sur l'Entreprise", () => {
+    // Recommander un plan qui ne peut pas le servir l'enverrait au mauvais.
+    const { unmount } = render(<Paywall {...base} nbBoutiques={12} />);
+    const badge = screen.getByText("RECOMMANDÉ");
+    expect(badge.parentElement.textContent).toContain("Entreprise");
+    unmount();
+    render(<Paywall {...base} nbBoutiques={2} />);
+    expect(screen.getByText("RECOMMANDÉ").parentElement.textContent).toContain("Pro");
+  });
+
+  it("jusqu'à 4 boutiques, le Pro compte bien les boutiques du client", () => {
+    render(<Paywall {...base} nbBoutiques={4} />);
+    expect(grandPrix()).toBe("20 000 F");
+    expect(screen.getByText(/4 boutiques/)).toBeInTheDocument();
   });
 
   it("ne découpe plus LE PRIX en montant quotidien", () => {
