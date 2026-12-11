@@ -20,10 +20,22 @@ const DUREES = [
   { jours: 365, nom: "1 an", mois: 10 }, // 12 mois payés 10
 ];
 
+// Un seul endroit pour le nom affiché, sinon « Entreprise » finit écrit
+// de trois façons différentes dans le même écran.
+const nomPlan = (p) => (p === "entreprise" ? "Entreprise" : "Pro");
+
 export default function CodesActivation({ onStatut }) {
   const [codes, setCodes] = useState([]);
   const [combien, setCombien] = useState(5);
   const [duree, setDuree] = useState(DUREES[0]);
+  /* LE PLAN DU CODE. Il était écrit en dur à « pro » : il était donc
+     impossible de VENDRE un abonnement Entreprise par code. Or le code
+     est précisément ce qui permet de vendre sans être là — par un
+     revendeur, à Bouaké, un samedi. Le client Entreprise, celui qui paie
+     cinq fois plus, était le seul qu'il fallait activer à la main.
+     La base, elle, savait déjà faire : utiliser_code écrit v_code.plan
+     dans l'abonnement. Il n'y avait rien à changer en SQL. */
+  const [plan, setPlan] = useState("pro");
   const [lot, setLot] = useState("");
   const [enCours, setEnCours] = useState(false);
   const [voirUtilises, setVoirUtilises] = useState(false);
@@ -39,9 +51,12 @@ export default function CodesActivation({ onStatut }) {
 
   const generer = async () => {
     const n = Math.max(1, Math.min(100, parseInt(combien) || 1));
-    const montant = prixMensuel(1, "XOF") * duree.mois;
+    /* Le montant suit le plan : un code Entreprise vaut 25 000 F par
+       mois, pas 5 000. Sans ça, le chiffre d'affaires de l'écran Admin
+       compterait les ventes Entreprise au tarif du Pro. */
+    const montant = prixMensuel(1, "XOF", plan) * duree.mois;
     const lignes = genererLot(n).map(code => ({
-      code: nettoyer(code), plan: "pro", jours: duree.jours,
+      code: nettoyer(code), plan, jours: duree.jours,
       montant, lot: lot.trim() || null,
     }));
 
@@ -50,14 +65,14 @@ export default function CodesActivation({ onStatut }) {
     setEnCours(false);
     if (error) { onStatut(`❌ Aucun code créé (${error.message}). Rien n'a changé.`); return; }
 
-    onStatut(`✅ ${n} code(s) de ${duree.nom} créés.`);
+    onStatut(`✅ ${n} code(s) ${nomPlan(plan)} de ${duree.nom} créés.`);
     charger();
   };
 
   // Un code se transmet par WhatsApp : on prépare le message entier.
   const envoyer = (c) => envoyerWhatsApp("",
     `Bonjour 👋\nVoici ton code Gollam : ${lisible(c.code)}\n` +
-    `Il ouvre ${c.jours} jours.\n\n` +
+    `Il ouvre ${c.jours} jours en ${nomPlan(c.plan)}.\n\n` +
     `Ouvre Gollam, va sur l'écran d'abonnement, et tape-le dans « J'ai un code d'activation ».`);
 
   const copier = async (c) => {
@@ -86,6 +101,20 @@ export default function CodesActivation({ onStatut }) {
           FABRIQUER DES CODES
         </div>
 
+        {/* Le plan d'abord : c'est lui qui décide du prix. */}
+        <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+          {["pro", "entreprise"].map(v => (
+            <button key={v} onClick={() => setPlan(v)}
+              style={{ flex: 1, minHeight: 44, borderRadius: R.petit, fontSize: 13, cursor: "pointer",
+                background: plan === v ? C.green : "transparent",
+                color: plan === v ? "#fff" : C.text,
+                border: `1px solid ${plan === v ? C.green : C.border}`,
+                fontWeight: plan === v ? "bold" : "normal" }}>
+              {nomPlan(v)} · {fmt(prixMensuel(1, "XOF", v))}
+            </button>
+          ))}
+        </div>
+
         <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
           {DUREES.map(d => (
             <button key={d.jours} onClick={() => setDuree(d)}
@@ -111,11 +140,11 @@ export default function CodesActivation({ onStatut }) {
         <button onClick={generer} disabled={enCours}
           style={{ width: "100%", minHeight: 44, background: C.green, color: "#fff", border: "none",
             borderRadius: R.petit, fontSize: 13, fontWeight: "bold", cursor: "pointer" }}>
-          {enCours ? "Création…" : `Créer ${combien} code(s) de ${duree.nom}`}
+          {enCours ? "Création…" : `Créer ${combien} code(s) ${nomPlan(plan)} de ${duree.nom}`}
         </button>
 
         <div style={{ fontSize: 11, color: C.muted, marginTop: 8, lineHeight: 1.6 }}>
-          Chaque code vaut {fmt(prixMensuel(1, "XOF") * duree.mois)} et ouvre {duree.jours} jours.
+          Chaque code vaut {fmt(prixMensuel(1, "XOF", plan) * duree.mois)} et ouvre {duree.jours} jours en {nomPlan(plan)}.
           Un code déjà utilisé ne peut pas resservir.
         </div>
       </div>
@@ -149,7 +178,9 @@ export default function CodesActivation({ onStatut }) {
                   {lisible(c.code)}
                 </div>
                 <div style={{ color: C.muted, fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {c.jours} jours{c.montant ? ` · ${fmt(c.montant)}` : ""}{c.lot ? ` · ${c.lot}` : ""}
+                  {/* Sans le plan, deux codes de même durée et de même
+                      montant sont indistinguables dans la liste. */}
+                  {nomPlan(c.plan)} · {c.jours} jours{c.montant ? ` · ${fmt(c.montant)}` : ""}{c.lot ? ` · ${c.lot}` : ""}
                   {c.utilise_le ? ` · utilisé le ${new Date(c.utilise_le).toLocaleDateString("fr-FR")}` : ""}
                 </div>
               </div>
