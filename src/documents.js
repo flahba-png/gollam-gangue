@@ -45,13 +45,24 @@ export const imprimerDocument = (doc, boutique, { partager = null } = {}) => {
       ${avecPrix ? `<td style="text-align:right">${fmt(l.pu)}</td><td style="text-align:right">${fmt(l.qte * l.pu)}</td>` : ""}
     </tr>`).join("");
 
+  /* ON N'AFFICHE QUE LES LIGNES QUI APPRENNENT QUELQUE CHOSE.
+     Signalé par le patron, photo d'un bon de vente imprimé à l'appui :
+     « Sous-total 8 496 F · Total HT 8 496 F · TOTAL 8 496 F » — trois
+     fois le même nombre. Sans remise, un sous-total ne dit rien de plus
+     que le total ; sans TVA, un « total HT » n'a pas de sens, et il est
+     même contradictoire sur un document qui ne peut pas justifier de
+     déduction de TVA.
+     Même règle que sur l'image envoyée par WhatsApp : les deux doivent
+     montrer la même chose au même client. */
   const totaux = avecPrix ? `
     <div class="totaux">
       <table>
+        ${doc.remise > 0 ? `
         <tr><td>Sous-total</td><td>${fmt((doc.total_ht || 0) + (doc.remise || 0))}</td></tr>
-        ${doc.remise > 0 ? `<tr><td>Remise</td><td>-${fmt(doc.remise)}</td></tr>` : ""}
+        <tr><td>Remise</td><td>-${fmt(doc.remise)}</td></tr>` : ""}
+        ${doc.taux_tva > 0 ? `
         <tr><td>Total HT</td><td>${fmt(doc.total_ht)}</td></tr>
-        ${doc.taux_tva > 0 ? `<tr><td>TVA (${doc.taux_tva}%)</td><td>${fmt((doc.total_ttc || 0) - (doc.total_ht || 0))}</td></tr>` : ""}
+        <tr><td>TVA (${doc.taux_tva}%)</td><td>${fmt((doc.total_ttc || 0) - (doc.total_ht || 0))}</td></tr>` : ""}
         <tr class="grand"><td>TOTAL ${doc.taux_tva > 0 ? "TTC" : ""}</td><td>${fmt(doc.total_ttc)}</td></tr>
       </table>
     </div>` : "";

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import { LIBELLE_DOC } from "../documents";
+import { LIBELLE_DOC, imprimerDocument } from "../documents";
 
 /* LE MOT « FACTURE » NE DOIT JAMAIS S'IMPRIMER.
 
@@ -58,6 +58,70 @@ describe("le titre imprimé protège le commerçant", () => {
       .replace(/^\s*\/\/.*$/gm, "");
     expect(sansCommentaires, "le mot FACTURE est réapparu dans le document imprimé")
       .not.toContain("FACTURE");
+  });
+});
+
+describe("les totaux ne se répètent plus sur le papier", () => {
+  /* Photo d'un bon de vente imprimé chez ETS N'DIAYE & FILS :
+     « Sous-total 8 496 F · Total HT 8 496 F · TOTAL 8 496 F » — trois
+     fois le même nombre. Sans remise, un sous-total ne dit rien de plus
+     que le total ; sans TVA, un « total HT » n'a pas de sens, et il est
+     contradictoire sur un document qui ne peut pas justifier de
+     déduction de TVA.
+
+     On lit le HTML réellement écrit dans la fenêtre : une assertion sur
+     le code source ne dirait pas ce que le client reçoit. */
+
+  const imprimer = (doc) => {
+    let html = "";
+    const faux = {
+      document: { write: (h) => { html += h; }, close: () => {}, getElementById: () => null },
+      focus: () => {}, print: () => {},
+    };
+    const ouvrir = globalThis.window?.open;
+    globalThis.window.open = () => faux;
+    try {
+      imprimerDocument(doc, { nom: "Ets Démo" });
+    } finally {
+      globalThis.window.open = ouvrir;
+    }
+    return html;
+  };
+
+  const SIMPLE = {
+    type: "facture", numero: "FAC-0002", date: "11/12/2026", client: "Client",
+    lignes: [{ nom: "BOUGIE", qte: 1, pu: 496 }, { nom: "PNEU", qte: 1, pu: 8000 }],
+    total_ht: 8496, total_ttc: 8496,
+  };
+
+  it("sans remise ni TVA : le TOTAL seul", () => {
+    const html = imprimer(SIMPLE);
+    expect(html).toContain("TOTAL");
+    expect(html, "le sous-total répète le total").not.toContain("Sous-total");
+    expect(html, "un « total HT » sans TVA ne veut rien dire").not.toContain("Total HT");
+  });
+
+  it("avec une remise, le sous-total reprend son sens", () => {
+    const html = imprimer({ ...SIMPLE, remise: 1000 });
+    expect(html).toContain("Sous-total");
+    expect(html).toContain("Remise");
+  });
+
+  it("avec de la TVA, le total HT reprend le sien", () => {
+    const html = imprimer({ ...SIMPLE, taux_tva: 18, total_ttc: 10025 });
+    expect(html).toContain("Total HT");
+    expect(html).toContain("TVA (18%)");
+    expect(html).toContain("TOTAL TTC");
+  });
+
+  it("le papier et l'image montrent la même chose au même client", () => {
+    // Les deux règles vivent dans deux fichiers : elles doivent rester
+    // alignées, sinon le client reçoit deux documents différents.
+    const image = fs.readFileSync("src/imageDocument.js", "utf8");
+    expect(src).toMatch(/doc\.remise > 0 \?/);
+    expect(image).toMatch(/if \(remise > 0\)/);
+    expect(src).toMatch(/doc\.taux_tva > 0 \?/);
+    expect(image).toMatch(/if \(tva > 0\)/);
   });
 });
 
