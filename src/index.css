@@ -291,10 +291,35 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 
 /* ===== Scrollbar fine ===== */
+/* BARRE DE DEFILEMENT.
+   Au doigt, une barre fine ne gene personne : on pousse la page
+   directement. A LA SOURIS, c'est autre chose. Le patron, 11 dec. 2026 :
+   « dans l'ecran a racheter, faut mettre un truc a l'extremite droite
+   pour faciliter le defilement [...] je parle dans un ordinateur,
+   contrairement dans les telephones c'est facile. »
+   Elle faisait 5 px, dans la couleur des bordures, sur fond transparent :
+   invisible, et impossible a attraper. Avec 611 articles a racheter, il
+   ne restait que la molette. */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+/* pointer: fine = une souris ou un stylet, donc un ordinateur. On
+   n'epaissit QUE la : sur un ecran tactile, une barre large mangerait de
+   la place pour rien. */
+@media (pointer: fine) {
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track { background: var(--surface2); }
+  ::-webkit-scrollbar-thumb {
+    background: var(--muted);
+    border-radius: 6px;
+    border: 2px solid var(--surface2);   /* respire, donc visible */
+  }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text); }
+  /* Firefox n'applique pas ::-webkit-* : il a son propre reglage. */
+  * { scrollbar-width: auto; scrollbar-color: var(--muted) var(--surface2); }
+}
 
 /* ===== TELEPHONE EN PAYSAGE (< 1024px, ecran couche) =====
    En portrait, la colonne de 480 px est la bonne largeur de lecture. Couche,
