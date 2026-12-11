@@ -243,20 +243,10 @@ export default function App() {
 
   // Sauvegarde : exporte toutes les données du propriétaire en JSON
   const exporterDonnees = async () => {
-    const ids = boutiques.map(b => b.id);
-    if (ids.length === 0) { setStatut("⚠️ Aucune donnée à exporter."); return; }
+    if (boutiques.length === 0) { setStatut("⚠️ Aucune donnée à exporter."); return; }
     setStatut("⏳ Préparation de la sauvegarde...");
-    const [{ data: prods }, { data: histo }, { data: creds }, { data: docs }] = await Promise.all([
-      supabase.from("produits").select("*").in("boutique_id", ids),
-      supabase.from("historique").select("*").in("boutique_id", ids),
-      supabase.from("credits").select("*").in("boutique_id", ids),
-      supabase.from("documents").select("*").in("boutique_id", ids),
-    ]);
-    const sauvegarde = {
-      exporte_le: new Date().toISOString(),
-      compte: session.user.email,
-      boutiques, produits: prods || [], historique: histo || [], credits: creds || [], documents: docs || [],
-    };
+    const sauvegarde = await construireSauvegarde(boutiques, session.user.email);
+
     const blob = new Blob([JSON.stringify(sauvegarde, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -264,7 +254,7 @@ export default function App() {
     URL.revokeObjectURL(url);
     try { localStorage.setItem("gollam_last_backup", String(Date.now())); } catch { /* ignore */ }
     setDernierBackup(Date.now());
-    setStatut("✅ Sauvegarde téléchargée.");
+    setStatut(messageSauvegarde(sauvegarde));
   };
 
   // Restauration : fusionne une sauvegarde JSON SANS créer de doublons.
