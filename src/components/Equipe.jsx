@@ -31,7 +31,9 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
 
   const charger = React.useCallback(async () => {
     if (!boutiqueActive) return;
-    const { data } = await supabase.from("membres").select("*").eq("boutique_id", boutiqueActive.id).order("created_at");
+    const { data, error } = await supabase.from("membres").select("*").eq("boutique_id", boutiqueActive.id).order("created_at");
+    // Une panne réseau ne doit pas se lire comme une liste vide.
+    if (error) { onStatut?.("⚠️ Équipe illisible (réseau ?). La liste peut être incomplète."); return; }
     setMembres(data || []);
   }, [boutiqueActive]);
 

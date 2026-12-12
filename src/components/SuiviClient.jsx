@@ -7,6 +7,7 @@ import { msgErreur } from "../erreurs";
 import { estIndisponible, estLocal, lireLocal, ecrireLocal, supprimerLocal } from "../fallback";
 import { esc } from "../securite";
 import { ouvrirImpression, BLOQUEE } from "../impression";
+import { echapperLike } from "../like";
 
 // Suivi Client : ergonomie type messagerie (liste de discussions + fil par client).
 // Le fil mélange : transactions/reçus (historique), alerte "reste à payer" (crédits)
@@ -127,18 +128,18 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
     // 2. Les crédits — la source du numéro utilisé par la relance.
     await essayer("crédits", () => supabase.from("credits")
       .update({ client: nom, client_phone: phone })
-      .eq("boutique_id", boutiqueId).ilike("client", ancien));
+      .eq("boutique_id", boutiqueId).ilike("client", echapperLike(ancien)));
 
     // 3. Factures, reçus et devis déjà émis
     await essayer("documents", () => supabase.from("documents")
       .update({ client: nom, client_phone: phone })
-      .eq("boutique_id", boutiqueId).ilike("client", ancien));
+      .eq("boutique_id", boutiqueId).ilike("client", echapperLike(ancien)));
 
     // 4. Notes internes (rattachées au nom)
     if (norm(nom) !== norm(ancien)) {
       await essayer("notes", () => supabase.from("notes_client")
         .update({ client: nom })
-        .eq("boutique_id", boutiqueId).ilike("client", ancien));
+        .eq("boutique_id", boutiqueId).ilike("client", echapperLike(ancien)));
     }
 
     // 5. L'historique garde le client dans un champ JSON : on reprend ligne par ligne.
@@ -249,7 +250,13 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   // Plafonds de crédit
   const chargerPlafonds = useCallback(async () => {
     if (!boutiqueId) { setPlafonds({}); return; }
-    const { data } = await supabase.from("plafonds").select("*").eq("boutique_id", boutiqueId);
+    const { data, error } = await supabase.from("plafonds").select("*").eq("boutique_id", boutiqueId);
+    /* UNE PANNE N'EST PAS UNE ABSENCE. L'erreur était ignorée : réseau
+       coupé, `data` vide, et l'écran affichait « aucun plafond » pour
+       tous les clients. Le commerçant pouvait croire qu'il n'en avait
+       jamais posé, et en reposer un plus haut. On garde les plafonds
+       déjà connus et on dit que la lecture a raté. */
+    if (error) { onStatut?.("⚠️ Plafonds illisibles (réseau ?). Ceux affichés peuvent être incomplets."); return; }
     const map = {}; (data || []).forEach(p => { map[p.client.toLowerCase()] = p.plafond; });
     setPlafonds(map);
   }, [boutiqueId]);
@@ -323,7 +330,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   const chargerNotes = useCallback(async () => {
     if (!clientSel || !boutiqueId) { setNotes([]); return; }
     const { data } = await supabase.from("notes_client").select("*")
-      .eq("boutique_id", boutiqueId).ilike("client", clientSel.nom).order("created_at");
+      .eq("boutique_id", boutiqueId).ilike("client", echapperLike(clientSel.nom)).order("created_at");
     setNotes(data || []);
   }, [clientSel, boutiqueId]);
   useEffect(() => { chargerNotes(); }, [chargerNotes]);

@@ -5,6 +5,7 @@ import { supabase } from "../supabase";
 import ProduitSelect from "./ProduitSelect";
 import { msgErreur } from "../erreurs";
 import { estIndisponible, estLocal, lireLocal, ajouterLocal, majLocal, fusionnerLocal } from "../fallback";
+import { echapperLike } from "../like";
 
 // Bons de commande d'achat : en-tête (fournisseur, prévu le) + lignes (article, qté, prix),
 // avec réception (totale ou partielle) qui ajoute au stock.
@@ -84,7 +85,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
       const l = b.lignes[i];
       const recu = Math.min(parseInt(recQtes[i]) || 0, (l.qte || 0) - (l.qte_recue || 0));
       if (recu > 0) {
-        const { data: prod } = await supabase.from("produits").select("id, stock").eq("boutique_id", boutiqueId).ilike("nom", l.nom).maybeSingle();
+        const { data: prod } = await supabase.from("produits").select("id, stock").eq("boutique_id", boutiqueId).ilike("nom", echapperLike(l.nom)).maybeSingle();
         if (prod) await supabase.from("produits").update({ stock: (prod.stock || 0) + recu, ...(l.prix ? { prix_achat: l.prix } : {}) }).eq("id", prod.id);
         else await supabase.from("produits").insert({ boutique_id: boutiqueId, nom: l.nom, prix_achat: l.prix || 0, prix_vente: 0, stock: recu });
       }

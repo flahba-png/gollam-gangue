@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, today , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
+import { lireTout } from "../pagination";
 import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
 import { imprimerDocument, envoyerDocumentWhatsApp, envoyerDocumentSMS, LIBELLE_DOC, texteDocument } from "../documents";
 import { t } from "../i18n";
@@ -51,7 +52,9 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
 
   const charger = useCallback(async () => {
     if (!boutiqueActive) return;
-    const { data } = await supabase.from("documents").select("*").eq("boutique_id", boutiqueActive.id).order("created_at", { ascending: false });
+    const { data, error } = await supabase.from("documents").select("*").eq("boutique_id", boutiqueActive.id).order("created_at", { ascending: false });
+    // Une liste vide par panne réseau se lisait comme « aucun document ».
+    if (error) { onStatut("⚠️ Documents illisibles (réseau ?). La liste peut être incomplète."); return; }
     setDocs(data || []);
   }, [boutiqueActive]);
 
@@ -87,30 +90,102 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
 
   // Numérotation conforme : séquence continue par type, jamais réutilisée
   // (même après suppression), avec l'année. Ex : FA-2026-0012.
+  /* TROIS TROUS DANS CETTE FONCTION, ET ELLE FABRIQUE UN JUSTIFICATIF
+     DE VENTE. Elle lisait TOUS les numéros du type, puis en cherchait le
+     plus grand côté téléphone :
+
+       1. L'erreur était ignorée. Réseau faible — le quotidien ici — et
+          `data` arrivait vide : le maximum tombait à 0 et le numéro
+          REPARTAIT À 0001, sur un document déjà émis.
+       2. Aucune borne. PostgREST coupe à 1 000 lignes : au-delà de
+          1 000 documents, le maximum était cherché dans 1 000 lignes
+          arbitraires, donc plus bas que le vrai.
+       3. Rien en base. `numero text`, sans contrainte d'unicité : la
+          base acceptait deux fois le même numéro sans broncher.
+
+     Deux « BON DE VENTE » au même numéro, c'est une comptabilité fausse
+     et un justificatif qui ne prouve plus rien.
+
+     Le tri et la limite se font maintenant EN BASE : une seule ligne
+     revient, le plafond des 1 000 ne s'applique plus, et c'est moins de
+     données sur le réseau. Le tri est alphabétique sur un numéro à
+     chiffres cadrés sur quatre positions (0001 … 9999), donc l'ordre du
+     texte suit l'ordre des nombres. Au-delà de 9999 il cesserait de le
+     suivre : on retombe alors sur la lecture complète, bornée.
+
+     Et SURTOUT : en cas d'erreur, on ne devine pas. On refuse. */
   const prochainNumero = async (t) => {
-    const { data } = await supabase.from("documents").select("numero").eq("boutique_id", boutiqueActive.id).eq("type", t);
-    const max = (data || []).reduce((m, d) => {
-      const n = parseInt(String(d.numero || "").match(/(\d+)\s*$/)?.[1] || "0", 10);
-      return n > m ? n : m;
-    }, 0);
-    return `${PREFIX[t]}-${new Date().getFullYear()}-${String(max + 1).padStart(4, "0")}`;
+    const prefixe = `${PREFIX[t]}-${new Date().getFullYear()}`;
+    const numeroDe = (v) => parseInt(String(v || "").match(/(\d+)\s*$/)?.[1] || "0", 10);
+
+    const { data, error } = await supabase.from("documents").select("numero")
+      .eq("boutique_id", boutiqueActive.id).eq("type", t)
+      .order("numero", { ascending: false }).limit(1);
+
+    // Pas de numéro inventé sur une lecture ratée : l'appelant renonce.
+    if (error) return null;
+
+    const dernier = numeroDe(data?.[0]?.numero);
+    if (dernier < 9999) {
+      return `${prefixe}-${String(dernier + 1).padStart(4, "0")}`;
+    }
+
+    /* Passé 9999, le tri texte ne suit plus les nombres (« 10000 » se
+       classe avant « 9999 »). On relit tout, par tranches. */
+    const r = await lireTout(() => supabase.from("documents").select("numero")
+      .eq("boutique_id", boutiqueActive.id).eq("type", t).order("numero"));
+    if (r.error) return null;
+    const max = (r.data || []).reduce((m, d) => Math.max(m, numeroDe(d.numero)), 0);
+    return `${prefixe}-${String(max + 1).padStart(4, "0")}`;
   };
 
   const enregistrer = async () => {
     if (lignes.length === 0) { onStatut("⚠️ Ajoute au moins une ligne."); return; }
     setEnCours(true);
     const numero = await prochainNumero(type);
-    const { data } = await supabase.from("documents").insert({
-      boutique_id: boutiqueActive.id, type, numero,
+    /* Mieux vaut un document non créé qu'un document au numéro d'un
+       autre : le commerçant réessaie, il ne découvre pas un doublon
+       dans sa comptabilité six mois plus tard. */
+    if (!numero) {
+      setEnCours(false);
+      onStatut("❌ Numéro introuvable (réseau ?). Rien n'a été enregistré — réessaie.");
+      return;
+    }
+    /* L'ERREUR DE L'INSERTION ÉTAIT IGNORÉE, et l'écran annonçait
+       « ✅ créé » quoi qu'il arrive. Réseau coupé : le commerçant
+       rangeait son téléphone, convaincu d'avoir son justificatif, et le
+       document n'existait nulle part.
+
+       LE CODE 23505 EST LE REFUS DE LA CONTRAINTE D'UNICITÉ (migration
+       57). Il signifie que quelqu'un d'autre a pris ce numéro entre
+       notre lecture et notre écriture — deux caisses au même instant.
+       Ce n'est pas une panne : il suffit de redemander un numéro. On
+       réessaie une fois, puis on renonce en le disant, pour ne pas
+       boucler si le refus vient d'autre chose. */
+    const ecrire = (num) => supabase.from("documents").insert({
+      boutique_id: boutiqueActive.id, type, numero: num,
       client: client.trim() || "Client", client_phone: clientPhone.trim(),
       lignes, remise: remiseF, taux_tva: tauxTva,
       total_ht: ht, total_ttc: ttc,
       statut: type === "devis" ? "en_attente" : type === "facture" ? "impayee" : "a_livrer",
       date: today(), validite: validite || null, notes: notes.trim() || null,
     }).select().single();
+
+    let num = numero;
+    let { data, error } = await ecrire(num);
+
+    if (error?.code === "23505") {
+      const autre = await prochainNumero(type);
+      if (autre) { num = autre; ({ data, error } = await ecrire(num)); }
+    }
+
     setEnCours(false);
+    if (error) {
+      onStatut(`❌ ${LIBELLE_DOC[type]} NON enregistré (${error.message}). Rien n'a été écrit — réessaie.`);
+      return;
+    }
     reset(); setCreation(false);
-    onStatut(`✅ ${LIBELLE_DOC[type]} ${numero} créé.`);
+    onStatut(`✅ ${LIBELLE_DOC[type]} ${num} créé.`);
     charger();
     if (data) ouvrir(data);
   };

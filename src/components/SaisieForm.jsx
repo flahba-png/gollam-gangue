@@ -139,7 +139,17 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
       if (!nom) return;
       // Conversion carton → pièces si réception en cartons
       const facteur = (uniteSaisie === "carton" && produitSel?.unites_par_carton > 1) ? produitSel.unites_par_carton : 1;
-      const qteBase = (parseInt(quantite) || 1) * facteur;
+      /* BORNÉE À 1. `min="1"` sur le champ n'est qu'une indication du
+         navigateur : la valeur saisie arrive quand même dans l'état, et
+         parseInt("-5") vaut -5, qui est vrai — le repli « || 1 » ne
+         rattrapait donc rien.
+
+         Une entrée de stock négative BAISSAIT le stock, sous une ligne
+         verte « 🟢 Reçu +-5x » au journal. C'est exactement ce que le
+         journal et la surveillance sont censés attraper, et ça passait
+         dessous : un vendeur pouvait couvrir un manquant en déclarant
+         une réception. */
+      const qteBase = Math.max(1, parseInt(quantite) || 1) * facteur;
       onSubmit({ dateOp, action: "ajout", nom, quantite: qteBase, prixAchat: parseInt(prixAchat) || 0, prixVente: parseInt(prixUnit) || 0, montantDepense: 0, isCredit: false, client: "", avance: 0, modePaiement: "especes", clientPhone: "", fournisseurId: fournisseurId || null });
       resetTout();
       return;

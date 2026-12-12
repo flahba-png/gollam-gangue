@@ -5,6 +5,7 @@ import { Icone } from "../icones";
 import { t } from "../i18n";
 import { aReassortir, seuilDe } from "../reassort";
 import { supabase } from "../supabase";
+import { echapperLike } from "../like";
 
 export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onStatut, boutique }) {
   const [fournisseurs, setFournisseurs] = useState([]);
@@ -117,7 +118,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
     const rates = [];
     for (const l of cmd.lignes) {
       const { data: existant } = await supabase.from("produits")
-        .select("*").eq("boutique_id", boutiqueActive.id).ilike("nom", l.nom).maybeSingle();
+        .select("*").eq("boutique_id", boutiqueActive.id).ilike("nom", echapperLike(l.nom)).maybeSingle();
       const { error } = existant
         ? await supabase.from("produits").update({ stock: (existant.stock || 0) + l.quantite }).eq("id", existant.id)
         : await supabase.from("produits").insert({ boutique_id: boutiqueActive.id, nom: l.nom, prix_achat: l.prix_achat || 0, prix_vente: 0, stock: l.quantite });

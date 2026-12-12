@@ -15,7 +15,9 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
 
   const charger = useCallback(async () => {
     if (!boutiqueActive) return;
-    const { data } = await supabase.from("clotures").select("*").eq("boutique_id", boutiqueActive.id).order("created_at", { ascending: false }).limit(10);
+    const { data, error } = await supabase.from("clotures").select("*").eq("boutique_id", boutiqueActive.id).order("created_at", { ascending: false }).limit(10);
+    // Une panne réseau ne doit pas se lire comme une liste vide.
+    if (error) { onStatut?.("⚠️ Clôtures illisibles (réseau ?). La liste peut être incomplète."); return; }
     setPassees(data || []);
   }, [boutiqueActive]);
 

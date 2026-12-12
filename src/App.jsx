@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { supabase, protegerStockageLocal } from "./supabase";
 import { construireSauvegarde, messageSauvegarde } from "./sauvegarde";
+import { lireTout } from "./pagination";
+import { echapperLike } from "./like";
 import { preparerInsertions, resumeRestauration, TABLES_RESTAURATION, norm } from "./restauration";
 import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE } from "./theme";
 import { Icone, Pastille } from "./icones";
@@ -596,9 +598,14 @@ export default function App() {
   // avec le catalogue : elles ne servent que dans l'onglet Stock, qui va les
   // chercher lui-même. Sinon chaque ouverture de l'app télécharge des Mo inutiles.
   const chargerProduitsSansPhoto = async (ids) => {
-    const r = await supabase.from("produits").select(COLS_PRODUIT).in("boutique_id", ids).order("nom");
+    /* Par tranches : trié par nom et plafonné à 1 000 lignes par
+       PostgREST, un catalogue de plus de 1 000 articles perdait en
+       silence tout ce qui vient après la lettre « P ». */
+    const r = await lireTout(() =>
+      supabase.from("produits").select(COLS_PRODUIT).in("boutique_id", ids).order("nom"));
     // Repli si une colonne récente (marque, tarifs gros…) n'existe pas encore en base
-    if (r.error) return await supabase.from("produits").select("*").in("boutique_id", ids).order("nom");
+    if (r.error) return await lireTout(() =>
+      supabase.from("produits").select("*").in("boutique_id", ids).order("nom"));
     return r;
   };
 
@@ -622,9 +629,9 @@ export default function App() {
     };
 
     try {
-      const [{ data: prods }, { data: histo }, { data: creds }, { data: transf }] = await Promise.all([
+      const lectures = await Promise.all([
         chargerProduitsSansPhoto(ids),
-        (() => {
+        lireTout(() => {
           const q = supabase.from("historique").select("*").in("boutique_id", ids)
             .order("created_at", { ascending: false });
           if (toutHistorique) return q;
@@ -636,14 +643,32 @@ export default function App() {
           // et peut manquer sur d'anciennes lignes. Filtrer sur un champ qui
           // peut être vide ferait disparaître ces opérations de l'écran.
           return q.gte("created_at", depuis.toISOString());
-        })(),
-        supabase.from("credits").select("*").in("boutique_id", ids),
-        supabase.from("transferts").select("*").eq("proprietaire_id", session.user.id).order("created_at", { ascending: false }),
+        }),
+        /* Les crédits n'avaient AUCUN tri : le plafond rendait donc
+           1 000 dettes au hasard, et une créance pouvait disparaître de
+           l'écran. On trie pour que les tranches soient stables — sans
+           ordre, deux tranches peuvent se recouper ou s'oublier. */
+        lireTout(() => supabase.from("credits").select("*").in("boutique_id", ids).order("id")),
+        lireTout(() => supabase.from("transferts").select("*")
+          .eq("proprietaire_id", session.user.id).order("created_at", { ascending: false })),
       ]);
+      const [{ data: prods }, { data: histo }, { data: creds }, { data: transf }] = lectures;
+
+      /* SI ON A COUPÉ, ON LE DIT. Tout le défaut qu'on vient de réparer
+         était le silence de PostgREST. Garder une borne haute et se
+         taire quand on l'atteint, ce serait refaire le même bug avec un
+         autre nombre. Un commerçant averti peut filtrer sa période ;
+         un commerçant trompé croit ses chiffres. */
+      const tronquees = ["articles", "opérations", "crédits", "transferts"]
+        .filter((_, i) => lectures[i]?.tronque);
+      if (tronquees.length > 0) {
+        setStatut(`⚠️ Trop de données pour tout charger (${tronquees.join(", ")}). Les plus anciennes ne sont pas affichées : tes totaux sont incomplets.`);
+      }
 
       let fourn = [];
       if (!vueGlobale && boutiqueActive) {
-        const r = await supabase.from("fournisseurs").select("*").eq("boutique_id", boutiqueActive.id).order("nom");
+        const r = await lireTout(() =>
+          supabase.from("fournisseurs").select("*").eq("boutique_id", boutiqueActive.id).order("nom"));
         fourn = r.data || [];
       }
 
@@ -654,8 +679,18 @@ export default function App() {
       setFournisseurs(fourn);
       setKpi(calcKpi(histo, creds));
 
-      // Instantané pour consultation hors-ligne
-      sauverCache(scope, { produits: prods || [], historique: histo || [], credits: creds || [], transferts: transf || [], fournisseurs: fourn });
+      /* Instantané pour consultation hors-ligne. Les totaux y sont
+         rangés calculés sur la TOTALITÉ des lignes : le cache écourte
+         l'historique affiché (quota de localStorage), et un recalcul
+         hors ligne sur les lignes gardées donnerait un chiffre
+         d'affaires amputé. */
+      const ecrit = sauverCache(scope, {
+        produits: prods || [], historique: histo || [], credits: creds || [],
+        transferts: transf || [], fournisseurs: fourn, kpi: calcKpi(histo, creds),
+      });
+      if (!ecrit) {
+        setStatut("⚠️ Mémoire du téléphone pleine : la consultation hors-ligne n'est plus à jour.");
+      }
     } catch {
       // Hors-ligne (ou erreur réseau) : on affiche le dernier instantané connu
       const c = lireCache(scope);
@@ -665,8 +700,12 @@ export default function App() {
         setCredits(c.credits || []);
         setTransferts(c.transferts || []);
         setFournisseurs(c.fournisseurs || []);
-        setKpi(calcKpi(c.historique, c.credits));
-        setStatut(`📴 Hors-ligne — données ${ageCache(c._ts)}.`);
+        // Les totaux rangés dans le cache ont été calculés sur toutes
+        // les lignes. `calcKpi` ne sert plus que pour un ancien cache,
+        // écrit avant que les totaux n'y soient stockés.
+        setKpi(c.kpi || calcKpi(c.historique, c.credits));
+        const partiel = c._ecourte ? ` (${c._ecourte} opérations, les plus récentes affichées)` : "";
+        setStatut(`📴 Hors-ligne — données ${ageCache(c._ts)}${partiel}.`);
       } else {
         setStatut("📴 Hors-ligne — aucune donnée en cache pour cette boutique.");
       }
@@ -762,7 +801,7 @@ export default function App() {
     let refundBrut = 0, margeRendue = 0;
     for (const l of lignesRetour) {
       if (!l.qte) continue;
-      const { data: prod } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", l.nom).maybeSingle();
+      const { data: prod } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
       if (prod) await supabase.from("produits").update({ stock: (prod.stock || 0) + l.qte }).eq("id", prod.id);
       else await supabase.from("produits").insert({ boutique_id: uid, nom: l.nom, prix_achat: 0, prix_vente: l.pu || 0, stock: l.qte });
       refundBrut += (l.pu || 0) * l.qte;
@@ -784,7 +823,7 @@ export default function App() {
     const fichesRatees = [];
     const clientOrig = venteLog.details_facture?.client;
     if (venteLog.details_facture?.type === "Vente à Crédit" && clientOrig) {
-      const { data: fiches } = await supabase.from("credits").select("*").eq("boutique_id", uid).ilike("client", clientOrig);
+      const { data: fiches } = await supabase.from("credits").select("*").eq("boutique_id", uid).ilike("client", echapperLike(clientOrig));
       const ouvertes = (fiches || []).filter(f => (f.reste_a_payer || 0) > 0)
         .sort((a, b) => new Date(a.created_at || a.date || 0) - new Date(b.created_at || b.date || 0));
       let aDeduire = refund;
@@ -882,7 +921,7 @@ export default function App() {
         }
         const effet = sens === "sortie" ? +1 : -1; // +1 = ré-ajoute, -1 = retire
         if (nom && qte) {
-          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", nom).maybeSingle();
+          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(nom)).maybeSingle();
           if (p) await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) + effet * qte) }).eq("id", p.id);
 
           // Cohérence : on repasse la fiche transfert liée en "annulé"
@@ -891,7 +930,7 @@ export default function App() {
             const champLieu = sens === "sortie" ? "source_id" : "dest_id";
             const statutsActifs = sens === "sortie" ? ["en_attente", "recu"] : ["recu"];
             const { data: fiches } = await supabase.from("transferts")
-              .select("id").eq(champLieu, uid).ilike("produit_nom", nom).eq("quantite", qte)
+              .select("id").eq(champLieu, uid).ilike("produit_nom", echapperLike(nom)).eq("quantite", qte)
               .in("statut", statutsActifs).order("date_envoi", { ascending: false }).limit(1);
             if (fiches && fiches[0]) {
               await supabase.from("transferts").update({ statut: "annule" }).eq("id", fiches[0].id);
@@ -901,17 +940,17 @@ export default function App() {
       } else if (h.type === "vente") {
         // La vente avait décrémenté le stock → on le ré-ajoute
         for (const l of (h.details_facture?.lignes || [])) {
-          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", l.nom).maybeSingle();
+          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
           if (p) await supabase.from("produits").update({ stock: (p.stock || 0) + (l.qte || 0) }).eq("id", p.id);
         }
         // Si vente à crédit, on retire la créance liée (meilleur effort)
         if ((h.details_facture?.type || "").includes("Crédit") && h.details_facture?.client) {
-          await supabase.from("credits").delete().eq("boutique_id", uid).ilike("client", h.details_facture.client).eq("article", h.details_facture.article || "");
+          await supabase.from("credits").delete().eq("boutique_id", uid).ilike("client", echapperLike(h.details_facture.client)).eq("article", h.details_facture.article || "");
         }
       } else if (h.type === "retour") {
         // Le retour avait ré-ajouté le stock → on le retire
         for (const l of (h.details_facture?.lignes || [])) {
-          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", l.nom).maybeSingle();
+          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
           if (p) await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) - (l.qte || 0)) }).eq("id", p.id);
         }
       } else if (h.type === "ajout") {
@@ -919,7 +958,7 @@ export default function App() {
         const m = /\+(\d+)x\s+(.+)$/.exec(h.texte || "");
         if (m) {
           const qte = parseInt(m[1]) || 0;
-          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", m[2].trim()).maybeSingle();
+          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(m[2].trim())).maybeSingle();
           if (p) await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) - qte) }).eq("id", p.id);
         }
       }

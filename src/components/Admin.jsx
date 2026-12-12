@@ -30,7 +30,9 @@ export default function Admin({ onStatut }) {
   const [activiteErreur, setActiviteErreur] = useState("");
 
   const charger = useCallback(async () => {
-    const { data } = await supabase.from("abonnements").select("*").order("date_fin");
+    const { data, error } = await supabase.from("abonnements").select("*").order("date_fin");
+    // Une panne réseau ne doit pas se lire comme une liste vide.
+    if (error) { onStatut?.("⚠️ Abonnements illisibles (réseau ?). La liste peut être incomplète."); return; }
     setAbos(data || []);
   }, []);
 

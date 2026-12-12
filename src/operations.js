@@ -2,6 +2,7 @@ import { supabase } from "./supabase";
 import { fmt, todayISO, heure, isoVersFr } from "./theme";
 import { noterEtape, etapeFaite, oublierOperation } from "./idempotence";
 import { estPanneReseau } from "./reseau";
+import { echapperLike } from "./like";
 
 // Date métier d'une opération : celle que la boutique a saisie si elle est
 // valide et pas dans le futur, sinon aujourd'hui. On ne fait jamais confiance
@@ -97,7 +98,7 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
     // 1. Validation : on résout et vérifie TOUT le stock avant d'écrire quoi que ce soit
     const resolues = [];
     for (const l of lignesEntree) {
-      const { data: produit } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", l.nom).maybeSingle();
+      const { data: produit } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
       if (!produit) return { ok: false, err: `"${l.nom}" introuvable dans le stock.` };
       if ((produit.stock || 0) < l.quantite) return { ok: false, err: `Stock insuffisant pour ${l.nom} (${produit.stock} dispo).` };
       const pu = l.prixVente || produit.prix_vente || 0;
@@ -115,12 +116,32 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
     const nbArticles = resolues.length;
     const reste = totalVente - avance;
 
-    // 2. Plafond de crédit : on vérifie AVANT de toucher au stock
+    /* 2. Plafond de crédit : on vérifie AVANT de toucher au stock.
+
+       CE CONTRÔLE ÉCHOUAIT OUVERT. L'erreur des deux lectures était
+       ignorée : réseau faible — le quotidien ici — et `pl` arrivait
+       null, donc plafond 0, donc le contrôle était SAUTÉ EN ENTIER. La
+       vente à crédit passait quel que soit le plafond posé. Même chose
+       pour la dette en cours : lecture ratée, dette comptée à 0, et un
+       client déjà au plafond pouvait racheter.
+
+       Un garde-fou qui protège de l'argent doit échouer FERMÉ. On
+       refuse la vente à crédit et on dit pourquoi : le commerçant peut
+       encaisser comptant, ou réessayer. Il décide en connaissance de
+       cause, au lieu d'accorder un crédit qu'il croyait impossible. */
     if (isCredit) {
-      const { data: pl } = await supabase.from("plafonds").select("plafond").eq("boutique_id", uid).ilike("client", client).maybeSingle();
+      const { data: pl, error: ePlafond } = await supabase.from("plafonds")
+        .select("plafond").eq("boutique_id", uid).ilike("client", echapperLike(client)).maybeSingle();
+      if (ePlafond) {
+        return { ok: false, err: "Plafond de crédit illisible (réseau ?). Vente à crédit refusée par prudence — réessaie, ou encaisse comptant." };
+      }
       const plafond = pl?.plafond || 0;
       if (plafond > 0) {
-        const { data: dettes } = await supabase.from("credits").select("reste_a_payer").eq("boutique_id", uid).ilike("client", client);
+        const { data: dettes, error: eDettes } = await supabase.from("credits")
+          .select("reste_a_payer").eq("boutique_id", uid).ilike("client", echapperLike(client));
+        if (eDettes) {
+          return { ok: false, err: "Dette en cours illisible (réseau ?). Vente à crédit refusée par prudence — réessaie, ou encaisse comptant." };
+        }
         const detteActuelle = (dettes || []).reduce((s, c) => s + (c.reste_a_payer || 0), 0);
         if (detteActuelle + reste > plafond) {
           return { ok: false, err: `Plafond dépassé pour ${client} : max ${fmt(plafond)}, déjà ${fmt(detteActuelle)} dû.` };
@@ -181,8 +202,16 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
     log.montant = (prixVente || 0) * quantite;
 
   } else {
+    /* DEUXIÈME VERROU, CÔTÉ ÉCRITURE. Borner dans l'écran ne suffit
+       pas : cette fonction est aussi appelée par la synchronisation des
+       filets hors-ligne, qui rejoue des opérations enregistrées plus
+       tôt — y compris celles saisies avant ce correctif. Une quantité
+       négative ici retirerait du stock en annonçant une réception. */
+    if (!(quantite > 0)) {
+      return { ok: false, err: "Quantité invalide : une entrée de stock doit être positive." };
+    }
     const fId = donnees.fournisseurId || null;
-    const { data: existant } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", nom).maybeSingle();
+    const { data: existant } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", echapperLike(nom)).maybeSingle();
     if (existant) {
       await supabase.from("produits").update({
         stock: (existant.stock || 0) + quantite,

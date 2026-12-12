@@ -3,6 +3,7 @@ import { C, today, heure, todayISO , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
+import { echapperLike } from "../like";
 
 // Enregistre un mouvement de stock dans l'historique d'un lieu.
 // `details` = { sens, produit_nom, qte } pour permettre une réintégration
@@ -78,7 +79,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
   // Valider la réception : ajoute le stock à la destination
   const valider = async (t) => {
     const { data: existant } = await supabase.from("produits")
-      .select("*").eq("boutique_id", t.dest_id).ilike("nom", t.produit_nom).maybeSingle();
+      .select("*").eq("boutique_id", t.dest_id).ilike("nom", echapperLike(t.produit_nom)).maybeSingle();
 
     const { error: errEntree } = existant
       ? await supabase.from("produits").update({ stock: (existant.stock || 0) + t.quantite }).eq("id", existant.id)
@@ -109,7 +110,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
   const refuser = async (t) => {
     if (!confirm(`Refuser le transfert de ${t.quantite}x ${t.produit_nom} ? Le stock sera rendu à l'expéditeur.`)) return;
     const { data: source } = await supabase.from("produits")
-      .select("*").eq("boutique_id", t.source_id).ilike("nom", t.produit_nom).maybeSingle();
+      .select("*").eq("boutique_id", t.source_id).ilike("nom", echapperLike(t.produit_nom)).maybeSingle();
     const { error: errRetour } = source
       ? await supabase.from("produits").update({ stock: (source.stock || 0) + t.quantite }).eq("id", source.id)
       : await supabase.from("produits").insert({
