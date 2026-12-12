@@ -3,6 +3,7 @@ import { supabase, protegerStockageLocal } from "./supabase";
 import { construireSauvegarde, messageSauvegarde } from "./sauvegarde";
 import { lireTout } from "./pagination";
 import { echapperLike } from "./like";
+import { sessionDeSecours } from "./session";
 import { preparerInsertions, resumeRestauration, TABLES_RESTAURATION, norm } from "./restauration";
 import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE } from "./theme";
 import { Icone, Pastille } from "./icones";
@@ -457,13 +458,27 @@ export default function App() {
     nettoyerVieillesEtapes();
 
     supabase.auth.getSession()
-      .then(({ data: { session } }) => setSession(session))
+      .then(({ data: { session }, error }) => {
+        if (session) { setSession(session); return; }
+        // Pas de session, mais peut-être seulement pas de réseau : le jeton
+        // d'accès expire en une heure et son renouvellement passe par le
+        // serveur. Sans données, la librairie répond `null` alors que la
+        // session est toujours sur l'appareil. On la reprend, sinon le
+        // commerçant retombe sur l'écran de connexion et son cache
+        // hors-ligne devient inatteignable — précisément quand il sert.
+        const secours = sessionDeSecours(error);
+        if (secours) setSession(secours);
+      })
       // Même si la lecture échoue, on doit décider : rester sur l'écran
       // d'attente indéfiniment serait pire qu'un écran de connexion.
       .catch(() => {})
       .finally(() => setSessionVerifiee(true));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      setSession(session);
+      // `INITIAL_SESSION` est aussi notifié hors ligne, avec `null` : écrire
+      // ce `null` effacerait la session de secours reprise juste au-dessus et
+      // ramènerait l'écran de connexion. Seule une déconnexion vraie coupe.
+      if (session) setSession(session);
+      else if (event === "SIGNED_OUT" || event === "USER_DELETED") setSession(null);
       setSessionVerifiee(true);
       if (event === "PASSWORD_RECOVERY") setRecovery(true);
       // Supabase fait tourner le jeton toutes les heures. Si on ne rechiffre
