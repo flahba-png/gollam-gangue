@@ -7,6 +7,12 @@ on:
     branches: [main, master]
   pull_request:
 
+# Deux poussées coup sur coup : la première course est abandonnée. Sans ça,
+# on attend six minutes le résultat d'un code déjà remplacé.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-test:
     runs-on: ubuntu-latest
@@ -15,8 +21,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install
-      - run: npm test
+          # Garde les paquets d'une course à l'autre : l'installation passe
+          # de minutes à secondes.
+          cache: npm
+      # `npm ci` et pas `npm install` : il installe EXACTEMENT les versions
+      # du package-lock.json. `install` peut prendre une version plus récente
+      # d'une dépendance et faire passer ici du code qui échouerait ailleurs
+      # — ou l'inverse, plus vicieux : échouer ici sur un code sain.
+      - run: npm ci
+      # La machine de GitHub a deux cœurs, comme celle d'en face.
+      - run: npm test -- --pool=forks --maxWorkers=2
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

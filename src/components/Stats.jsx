@@ -1,7 +1,6 @@
-import React, { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { C, fmt, todayISO , styleCarte} from "../theme";
 import { t } from "../i18n";
-import { supabase } from "../supabase";
 import { ventesParProduit, stocksDormants, caMensuel, exporterAnalyseCSV, exporterAnalysePDF, exporterJournalComptable } from "../analytics";
 import { exporterSYSCOHADA } from "../compta";
 import { imprimerRapportMensuel, envoyerRapportWhatsApp } from "../rapport";
@@ -32,8 +31,7 @@ const BarChart = ({ data, label }) => {
   );
 };
 
-export default function Stats({ kpi, historique, produits, credits = [], dettesFournisseurs = 0, boutique, boutiqueActive, vueGlobale, onRefresh, onStatut }) {
-  const [tauxEdit, setTauxEdit] = useState(String(boutiqueActive?.taux_tva ?? 0));
+export default function Stats({ kpi, historique, produits, credits = [], dettesFournisseurs = 0, boutique, boutiqueActive, vueGlobale }) {
   const taux = parseFloat(boutiqueActive?.taux_tva) || 0;
 
   // TVA du mois courant (prix considérés TTC)
@@ -43,15 +41,6 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
     .reduce((s, h) => s + (h.type === "retour" ? -(h.montant || 0) : (h.montant || 0)), 0);
   const baseHT = taux > 0 ? Math.round(caTTCmois / (1 + taux / 100)) : caTTCmois;
   const tvaCollectee = caTTCmois - baseHT;
-
-  const enregistrerTaux = async () => {
-    if (!boutiqueActive) return;
-    // Un taux de TVA qu'on croit enregistré mais qui ne l'est pas, ce sont
-    // des factures entières calculées faux.
-    const { error } = await supabase.from("boutiques").update({ taux_tva: parseFloat(tauxEdit) || 0 }).eq("id", boutiqueActive.id);
-    if (error) { onStatut && onStatut(`❌ Le taux de TVA n'a pas été enregistré (${error.message}). L'ancien taux s'applique toujours.`); return; }
-    onRefresh && onRefresh();
-  };
 
   const exporterFiscal = () => {
     const lignes = [
@@ -217,12 +206,12 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
       {/* TVA / FISCALITÉ */}
       <div style={{ ...styleCarte(), padding: 14, marginTop: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>💶 TVA & FISCALITÉ</div>
+        {/* Le RÉGLAGE du taux est parti dans Réglages → Identité sur tes
+            documents, à côté du RCCM et du NCC : on ne règle pas sa TVA en
+            consultant ses résultats du mois. Cet écran garde les chiffres. */}
         {!vueGlobale && (
-          <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 12 }}>
-            <span style={{ color: C.muted, fontSize: 12, flex: 1 }}>Taux de TVA (%)</span>
-            <input type="number" inputMode="decimal" value={tauxEdit} onChange={e => setTauxEdit(e.target.value)} placeholder="0"
-              style={{ width: 70, padding: "6px 8px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "right" }} />
-            <button onClick={enregistrerTaux} style={{ padding: "6px 12px", background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>OK</button>
+          <div style={{ color: C.muted, fontSize: 11, marginBottom: 12, fontStyle: "italic" }}>
+            Le taux se règle dans Réglages → Identité sur tes documents.
           </div>
         )}
         {taux > 0 ? (

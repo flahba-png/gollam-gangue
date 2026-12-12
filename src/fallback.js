@@ -6,6 +6,19 @@
 // Vrai si l'erreur signifie "indisponible côté base" : table/colonne absente, ou réseau.
 export const estIndisponible = (e) => {
   const m = (e?.message || String(e || "")).toLowerCase();
+  // L'ABANDON AU BOUT DE 15 SECONDES. Ajouté le 13 décembre 2026.
+  //
+  // Le cas le plus courant sur le terrain n'est pas le réseau absent, c'est
+  // le réseau qui répond sans rien laisser passer (voir reseau.js). La
+  // requête est alors abandonnée au bout de 15 s, et l'erreur produite ne
+  // contient ni « fetch » ni « network » : le nom est `AbortError`.
+  //
+  // Sans cette ligne, l'écran ne basculait PAS sur le stockage local — il
+  // affichait une liste vide. Un commerçant en 2G voyait « aucun bon de
+  // commande » alors que les siens existaient, et pouvait en recréer un.
+  const nom = String(e?.name || "");
+  if (nom === "AbortError" || nom === "TimeoutError") return true;
+  if (/abort|signal|timeout|délai|temps/.test(m)) return true;
   return (
     m.includes("schema cache") ||
     m.includes("does not exist") ||

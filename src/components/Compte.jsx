@@ -60,6 +60,34 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   const [siege, setSiege] = useState(boutiqueActive?.siege || "");
   const [infosPaiement, setInfosPaiement] = useState(boutiqueActive?.infos_paiement || "");
 
+  // ---- Taux de TVA ----
+  // Il vivait dans l'écran Stats, au milieu des chiffres du mois. On ne
+  // règle pas la TVA en consultant ses résultats : on la règle une fois,
+  // quand on se formalise, au même endroit que le RCCM et le NCC.
+  //
+  // Sauvegarde séparée des mentions légales, pour la même raison que le nom
+  // de la boutique : `taux_tva` existe depuis toujours, les mentions
+  // s'appuient sur des colonnes ajoutées tard. Les mettre dans le même
+  // envoi ferait échouer l'un à cause de l'autre.
+  const [tauxTva, setTauxTva] = useState(String(boutiqueActive?.taux_tva ?? 0));
+  const [tvaEnCours, setTvaEnCours] = useState(false);
+  const sauverTva = async () => {
+    if (!boutiqueActive) return;
+    const valeur = parseFloat(String(tauxTva).replace(",", ".")) || 0;
+    // Un taux négatif ou délirant, ce sont des factures entières calculées
+    // faux — et on ne s'en aperçoit qu'au contrôle.
+    if (valeur < 0 || valeur > 100) {
+      onStatut("❌ Le taux de TVA doit être compris entre 0 et 100.");
+      return;
+    }
+    setTvaEnCours(true);
+    const { error } = await supabase.from("boutiques").update({ taux_tva: valeur }).eq("id", boutiqueActive.id);
+    setTvaEnCours(false);
+    if (error) { onStatut(`❌ Le taux de TVA n'a pas été enregistré (${msgErreur(error)}). L'ancien taux s'applique toujours.`); return; }
+    onBoutiqueUpdated && onBoutiqueUpdated({ ...boutiqueActive, taux_tva: valeur });
+    onStatut(valeur > 0 ? `✅ TVA réglée à ${valeur} %.` : "✅ TVA désactivée.");
+  };
+
   /* Le nom de l'entreprise n'était modifiable nulle part : une faute de
      frappe à la création restait sur tous les reçus et factures, et le
      patron devait vivre avec. Signalé le 9 déc. 2026.
@@ -340,6 +368,23 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
                   style={{ width: "100%", padding: "9px 0", background: C.green + "18", color: C.green, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                   Enregistrer les mentions
                 </button>
+
+                {/* TAUX DE TVA — déplacé depuis l'écran Stats le 13 déc. 2026 */}
+                <div style={{ marginTop: ESP.md, paddingTop: ESP.md, borderTop: `1px solid ${C.border}` }}>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <span style={{ color: C.text, fontSize: 12, fontWeight: 600, flex: 1 }}>Taux de TVA (%)</span>
+                    <input type="text" inputMode="decimal" value={tauxTva} aria-label="Taux de TVA (%)"
+                      onChange={e => setTauxTva(e.target.value)} placeholder="0"
+                      style={{ width: 76, padding: "9px 12px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13, textAlign: "right" }} />
+                    <button onClick={sauverTva} disabled={tvaEnCours}
+                      style={{ padding: "9px 14px", background: C.green + "18", color: C.green, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                      {tvaEnCours ? "..." : "OK"}
+                    </button>
+                  </div>
+                  <div style={{ color: C.muted, fontSize: 11, marginTop: 6 }}>
+                    0 = pas de TVA. Les montants de tes ventes sont considérés TTC. Le détail du mois reste dans Stats.
+                  </div>
+                </div>
             </div>
           </Bloc>
         )}
