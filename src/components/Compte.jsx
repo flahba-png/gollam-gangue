@@ -145,6 +145,54 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   const [voir, setVoir] = useState(false);
   const [enCours, setEnCours] = useState(false);
 
+  // ---- Téléphone du patron, pour que Gollam puisse le joindre ----
+  // La colonne `abonnements.telephone` existait depuis la migration 21 et
+  // l'écran Admin savait l'afficher, mais AUCUN écran ne l'écrivait : elle
+  // était vide pour tout le monde. Conséquence : à l'approche d'une
+  // échéance, impossible de relancer un commerçant depuis l'app.
+  //
+  // C'est le patron qui saisit son propre numéro : il ne se trompe pas
+  // dessus, là où quelqu'un qui le recopie de mémoire, oui.
+  const [tel, setTel] = useState("");
+  const [telInitial, setTelInitial] = useState("");
+  const [telEnCours, setTelEnCours] = useState(false);
+  useEffect(() => {
+    // Un employé n'a pas d'abonnement : rien à montrer, rien à écrire.
+    if (!estPatron || !proprietaireId) return;
+    let vivant = true;
+    supabase.from("abonnements").select("telephone").eq("proprietaire_id", proprietaireId).maybeSingle()
+      .then(({ data, error }) => {
+        // Sur erreur, on ne touche à rien. En pratique PostgREST renvoie
+        // aussi `data` à null, donc le champ serait vide de toute façon et
+        // le bouton resterait inactif : rien ne partirait en base. Ce
+        // `error` est une ceinture, pas le garde-fou — le vrai garde-fou
+        // est que le bouton ne s'active que si la valeur a changé.
+        if (!vivant || error) return;
+        setTel(data?.telephone || "");
+        setTelInitial(data?.telephone || "");
+      });
+    return () => { vivant = false; };
+  }, [estPatron, proprietaireId]);
+
+  const enregistrerTel = async () => {
+    const net = tel.trim();
+    // Au moins 8 chiffres : c'est la longueur du plus court numéro des pays
+    // servis (Mali, Burkina, Niger, Togo). En dessous, c'est une faute de
+    // frappe, et un numéro faux est pire que pas de numéro — on croirait
+    // pouvoir joindre quelqu'un.
+    if (net && net.replace(/[^\d]/g, "").length < 8) {
+      onStatut("❌ Numéro trop court. Mets-le en entier, par exemple 07 00 00 00 00.");
+      return;
+    }
+    setTelEnCours(true);
+    const { error } = await supabase.from("abonnements")
+      .update({ telephone: net || null }).eq("proprietaire_id", proprietaireId);
+    setTelEnCours(false);
+    if (error) { onStatut(`❌ ${msgErreur(error)}`); return; }
+    setTelInitial(net);
+    onStatut(net ? "✅ Numéro enregistré." : "✅ Numéro retiré.");
+  };
+
   const changer = async () => {
     if ((nouveau || "").length < 6) { onStatut("⚠️ Mot de passe trop court (min 6)."); return; }
     setEnCours(true);
@@ -299,6 +347,24 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
         <Bloc icone="email" titre="Mon compte" apercu={email}>
           <Libelle>Email</Libelle>
           <div style={{ background: C.surface2, borderRadius: R.petit, padding: "10px 12px", color: C.text, fontSize: 13, marginBottom: ESP.lg }}>{email}</div>
+
+          {estPatron && (
+            <>
+              <Libelle>Téléphone</Libelle>
+              <div style={{ display: "flex", gap: ESP.sm, marginBottom: ESP.xs }}>
+                <input type="tel" inputMode="tel" value={tel} onChange={e => setTel(e.target.value)}
+                  placeholder="07 00 00 00 00" aria-label="Téléphone"
+                  style={{ flex: 1, minWidth: 0, padding: "11px 14px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text, fontSize: 13, boxSizing: "border-box", outline: "none" }} />
+                <button onClick={enregistrerTel} disabled={telEnCours || tel.trim() === telInitial.trim()}
+                  style={{ padding: "11px 16px", background: (telEnCours || tel.trim() === telInitial.trim()) ? C.surface2 : C.green, color: (telEnCours || tel.trim() === telInitial.trim()) ? C.muted : "#fff", border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", whiteSpace: "nowrap" }}>
+                  {telEnCours ? "..." : "Enregistrer"}
+                </button>
+              </div>
+              <div style={{ fontSize: TAILLES.petit, color: C.muted, lineHeight: 1.5, marginBottom: ESP.lg }}>
+                Pour que Gollam puisse vous joindre au sujet de votre abonnement.
+              </div>
+            </>
+          )}
 
           <Libelle>Changer le mot de passe</Libelle>
           <div style={{ position: "relative", marginBottom: 10 }}>

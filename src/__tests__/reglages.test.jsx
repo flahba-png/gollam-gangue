@@ -11,6 +11,9 @@ vi.mock("../supabase", () => ({
       const b = {};
       b.update = () => b;
       b.eq = async () => ({ error: null });
+      // Mon compte lit le téléphone de l'abonnement à l'ouverture. Ce stub
+      // répond « aucun numéro » : ces tests-là parlent d'autre chose.
+      b.select = () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) });
       return b;
     },
     auth: { updateUser: async () => ({ error: null }), signOut: async () => ({}) },
