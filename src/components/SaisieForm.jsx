@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import ClientSelect from "./ClientSelect";
 import { C, fmt, MODES_PAIEMENT, styleCarte, R, todayISO, isoVersFr } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
@@ -405,10 +406,9 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
                 <div>
                   <label style={labelStyle}>CLIENT</label>
-                  <input value={client} list="clients-saisie" placeholder="Nom du client"
-                    onChange={e => { const v = e.target.value; setClient(v); const k = v.trim().toLowerCase(); const trouve = clientsConnus.find(c => c.nom.toLowerCase() === k); if (trouve && trouve.phone && !clientPhone) setClientPhone(trouve.phone); }}
-                    style={inputStyle} />
-                  <datalist id="clients-saisie">{clientsConnus.map((c, i) => <option key={i} value={c.nom} />)}</datalist>
+                  <ClientSelect value={client} clients={clientsConnus} style={inputStyle}
+                    onChange={v => { setClient(v); const k = v.trim().toLowerCase(); const trouve = clientsConnus.find(c => c.nom.toLowerCase() === k); if (trouve && trouve.phone && !clientPhone) setClientPhone(trouve.phone); }}
+                    onPhone={p => setClientPhone(p)} />
                 </div>
                 <div><label style={labelStyle}>TÉLÉPHONE</label><input type="tel" value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="07 00 00 00 00" style={inputStyle} /></div>
               </div>

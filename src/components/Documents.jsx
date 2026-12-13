@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import ClientSelect from "./ClientSelect";
 import { C, fmt, today , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
@@ -283,12 +284,10 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
         <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
           <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>NOUVEAU {LIBELLE_DOC[type]}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
-            <input list="doc-clients" value={client}
-              onChange={e => { const v = e.target.value; setClient(v); const k = clientsConnus.find(c => c.nom.toLowerCase() === v.toLowerCase()); if (k && k.phone) setClientPhone(k.phone); }}
-              placeholder="Client (choisir ou taper)" style={inp} />
-            <datalist id="doc-clients">
-              {clientsConnus.map(c => <option key={c.nom} value={c.nom}>{c.phone ? `📱 ${c.phone}` : ""}</option>)}
-            </datalist>
+            <ClientSelect value={client} clients={clientsConnus} style={inp}
+              placeholder="Client (choisir ou taper)"
+              onChange={v => { setClient(v); const k = clientsConnus.find(c => c.nom.toLowerCase() === v.toLowerCase()); if (k && k.phone) setClientPhone(k.phone); }}
+              onPhone={p => setClientPhone(p)} />
             <input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="Téléphone" type="tel" style={inp} />
           </div>
 
