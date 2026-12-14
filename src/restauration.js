@@ -37,6 +37,25 @@ export const TABLES_RESTAURATION = [
   { table: "promotions", cle: ["date_debut", "date_fin", "pourcentage"] },
   { table: "clotures", cle: ["vendeur_nom", "date"], texte: ["vendeur_nom"] },
 
+  /* L'ÉQUIPE. `user_id` est vidé à la restauration, et ce n'est pas une
+     précaution : c'est le mécanisme. Un employé est rattaché à son compte
+     par un `user_id`, qui ne veut plus rien dire sur une autre base. En le
+     laissant vide, la ligne redevient une invitation en attente, et
+     l'employé la réclame tout seul à sa prochaine connexion — l'app relie
+     par l'email (App.jsx, « Réclamer les invitations en attente »). Ses
+     permissions, elles, reviennent telles quelles. */
+  { table: "membres", cle: ["email"], texte: ["email"], vider: ["user_id"] },
+
+  /* LA TRACE. Deux journaux que rien ne reconstitue : qui a fait un
+     retour, qui a modifié ou supprimé un mouvement. L'empreinte inclut
+     `created_at` parce que c'est le seul champ qui distingue deux actions
+     identiques faites à deux moments. Ces deux tables gardent donc leur
+     `created_at` à l'insertion (`garderDate`), sans quoi une trace de
+     septembre reviendrait datée d'aujourd'hui et une deuxième
+     restauration dupliquerait tout. */
+  { table: "journal_audit", cle: ["created_at", "action", "user_nom"], texte: ["user_nom"], garderDate: true },
+  { table: "logs_modifications", cle: ["created_at", "table_cible", "cible_id", "action"], garderDate: true },
+
   // Celles-ci pointent vers un fournisseur par son identifiant : il
   // change à la restauration, donc il faut le recâbler.
   { table: "dettes_fournisseurs", cle: ["fournisseur_nom", "description", "total", "date"], texte: ["fournisseur_nom"], recabler: { fournisseur_id: "fournisseurs" } },
@@ -57,10 +76,16 @@ export const signature = (table, ligne, bid) => {
   return [bid, ...champs].join("|");
 };
 
-const sansId = (ligne) => {
+/* On retire l'identifiant, que la base redonnera. La date de création
+   aussi, SAUF pour les journaux d'audit : là, la date EST la donnée. Une
+   trace qui dit « retour fait aujourd'hui » alors que l'action date de
+   septembre n'est plus une trace, c'est un faux. Et comme l'empreinte
+   anti-doublon de ces tables est bâtie sur `created_at`, la garder est
+   aussi ce qui empêche une deuxième restauration de tout dupliquer. */
+const sansId = (ligne, garderDate = false) => {
   const copie = { ...ligne };
   delete copie.id;
-  delete copie.created_at;
+  if (!garderDate) delete copie.created_at;
   return copie;
 };
 
@@ -75,7 +100,7 @@ export const preparerInsertions = ({ data, mapBoutiques, existants = {}, mapPare
   const aImporter = {};
   const ignorees = {};
 
-  for (const { table, recabler } of TABLES_RESTAURATION) {
+  for (const { table, recabler, vider, garderDate } of TABLES_RESTAURATION) {
     const lignes = Array.isArray(data?.[table]) ? data[table] : [];
     const deja = new Set((existants[table] || []).map(r => signature(table, r, r.boutique_id)));
     const sorties = [];
@@ -88,7 +113,7 @@ export const preparerInsertions = ({ data, mapBoutiques, existants = {}, mapPare
       if (deja.has(sig)) { doublons++; continue; }
       deja.add(sig);                            // doublons DANS le fichier aussi
 
-      const prete = { ...sansId(ligne), boutique_id: bid };
+      const prete = { ...sansId(ligne, garderDate), boutique_id: bid };
 
       for (const [champ, tableParent] of Object.entries(recabler || {})) {
         /* L'ancien identifiant ne veut plus rien dire. On retrouve le
@@ -99,6 +124,9 @@ export const preparerInsertions = ({ data, mapBoutiques, existants = {}, mapPare
         const nom = norm(ligne?.[tableParent === "fournisseurs" ? "fournisseur_nom" : "nom"]);
         prete[champ] = (mapParents[tableParent] || {})[`${bid}|${nom}`] ?? null;
       }
+      // Champs qui ne veulent plus rien dire sur une autre base.
+      for (const champ of (vider || [])) prete[champ] = null;
+
       sorties.push(prete);
     }
     if (sorties.length) aImporter[table] = sorties;

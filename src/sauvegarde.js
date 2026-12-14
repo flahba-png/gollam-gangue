@@ -9,11 +9,30 @@ import { supabase } from "./supabase";
    Sorti de App.jsx pour être éprouvé : il n'était couvert par aucun
    test, alors que c'est le dernier rempart avant la perte sèche. */
 
-// Toutes les tables rattachées à une boutique. Il en manquait onze.
+/* Toutes les tables rattachées à une boutique. Il en manquait onze, puis
+   trois encore, ajoutées le 14 décembre 2026 après recomptage :
+
+   · `membres` — L'ÉQUIPE. C'était le manque le plus coûteux. Sans elle,
+     sur un nouveau téléphone le patron doit recréer chaque employé ET
+     refaire toutes ses permissions une par une. Or les permissions sont
+     le seul garde-fou qui empêche un vendeur de voir les prix d'achat et
+     les bénéfices : les refaire de mémoire, c'est en oublier.
+   · `journal_audit` et `logs_modifications` — LA TRACE. Qui a fait un
+     retour, qui a modifié ou supprimé un mouvement. Si un employé
+     conteste, c'est tout ce que le patron a. Perdue, elle ne se
+     reconstitue par rien.
+
+   Restent volontairement dehors : `abonnements` (c'est la facturation,
+   elle appartient à l'administration, pas au commerçant), `transferts`
+   (rattachée au propriétaire et non à une boutique — elle ne passe pas
+   par le même filtre, et ses effets sur le stock sont déjà dans
+   `produits` et `historique`), `codes_activation` (valable un instant),
+   `chat`, `messages` et `erreurs` (aucune valeur comptable). */
 export const TABLES_SAUVEGARDE = [
   "produits", "historique", "credits", "documents", "clients",
   "fournisseurs", "notes_client", "dettes_fournisseurs", "commandes",
   "bons_commande", "promotions", "fidelite_rachats", "clotures", "plafonds",
+  "membres", "journal_audit", "logs_modifications",
 ];
 
 /* PostgREST plafonne chaque requête à 1 000 lignes et NE LE DIT PAS.
