@@ -1799,7 +1799,7 @@ export default function App() {
             <DettesFournisseurs boutiqueId={boutiqueActive?.id} boutique={boutiqueActive} fournisseurs={fournisseurs} monNom={monNom} onStatut={setStatut} />
           )
         )}
-        {onglet === "credits" && <Credits credits={credits} kpi={kpi} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onStatut={setStatut} boutique={boutique} />}
+        {onglet === "credits" && <Credits credits={credits} kpi={kpi} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onStatut={setStatut} boutique={boutique} clientsConnus={clientsConnus} monNom={monNom} />}
         {onglet === "documents" && ouvert("documents") && (
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>

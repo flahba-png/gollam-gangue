@@ -6,6 +6,7 @@ import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { messageRelance as buildRelance, relancerWhatsApp, relancerSMS as relanceSMS } from "../relance";
+import DetteAvant from "./DetteAvant";
 
 // Part déjà remboursée, bornée et sans NaN si le total est à zéro.
 const pourcentRembourse = (c) => {
@@ -14,7 +15,9 @@ const pourcentRembourse = (c) => {
   return Math.max(0, Math.min(100, Math.round(((c.avance || 0) / total) * 100)));
 };
 
-export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut, boutique }) {
+export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut, boutique, clientsConnus = [], monNom = "Patron" }) {
+  // Saisie d'une dette contractée avant l'installation de l'application.
+  const [detteAvant, setDetteAvant] = useState(false);
   const infosDe = (c) => ({ nom: c.client, phone: c.client_phone, article: c.article, total: c.total, avance: c.avance, reste: c.reste_a_payer });
   // Sans numéro enregistré, WhatsApp ouvre son carnet d'adresses et demande
   // de choisir la personne à la main. Ce n'est pas une panne, mais il faut
@@ -141,6 +144,19 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
+      {detteAvant && (
+        <DetteAvant boutiqueId={boutiqueId} credits={credits} clientsConnus={clientsConnus} monNom={monNom}
+          onFait={onRefresh} onStatut={onStatut} onClose={() => setDetteAvant(false)} />
+      )}
+
+      {/* FAIRE ENTRER LE CARNET PAPIER. Placé tout en haut et visible même
+          quand la liste est vide : c'est précisément quand un commerçant
+          découvre Gollam, avec zéro crédit dedans et un carnet plein à
+          côté, qu'il a besoin de ce bouton. */}
+      <button type="button" onClick={() => setDetteAvant(true)}
+        style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, width: "100%", boxSizing: "border-box", padding: 11, marginBottom: 10, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
+        <Icone nom="credits" taille={15} />Dette d'avant Gollam
+      </button>
       {/* DATE DES VERSEMENTS — repliée tant qu'on encaisse aujourd'hui */}
       <div style={{ marginBottom: 10 }}>
         {!versAutreJour && !dateOuverte ? (
