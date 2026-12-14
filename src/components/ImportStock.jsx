@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import * as XLSX from "xlsx";
 import { C, fmt , styleCarte} from "../theme";
 import { Icone } from "../icones";
@@ -42,6 +42,9 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
   const [modeDoublon, setModeDoublon] = useState("ignorer"); // ignorer | maj
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState("");
+  // Même raison que partout ailleurs : un label n'ouvre pas de façon
+  // fiable un champ caché dans une PWA Android. On clique le champ.
+  const refFichier = useRef(null);
 
   const nomsExistants = useMemo(
     () => new Set(produits.map(p => norm(p.nom))),
@@ -227,14 +230,17 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
               Choisis ton fichier <b style={{ color: C.text }}>.xlsx</b>, <b style={{ color: C.text }}>.xls</b> ou <b style={{ color: C.text }}>.csv</b>.<br />
               La 1ʳᵉ ligne doit contenir les titres de colonnes (ex : Nom, Prix achat, Prix vente, Quantité).
             </div>
-            <label style={{ display: "block", padding: "26px 16px", border: `2px dashed ${C.border}`, borderRadius: 10, textAlign: "center", cursor: "pointer", color: C.green, fontWeight: "bold" }}>
+            {/* Les types MIME sont listés EN PLUS des extensions, avec le
+                joker en dernier recours : un fichier reçu par WhatsApp arrive
+                souvent sans type reconnu par Android, et le sélecteur le
+                grisait — impossible alors de choisir son propre fichier. */}
+            <input ref={refFichier} type="file" style={{ display: "none" }}
+              onChange={e => e.target.files[0] && lireFichier(e.target.files[0])}
+              accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,*/*" />
+            <button type="button" onClick={() => refFichier.current?.click()}
+              style={{ display: "block", width: "100%", boxSizing: "border-box", padding: "26px 16px", background: "transparent", border: `2px dashed ${C.border}`, borderRadius: 10, textAlign: "center", cursor: "pointer", color: C.green, fontWeight: "bold", fontSize: 14 }}>
               📂 Choisir un fichier
-              {/* Les types MIME sont listés EN PLUS des extensions : un
-                  fichier reçu par WhatsApp arrive souvent sans extension
-                  reconnue par Android, et le sélecteur le grisait. */}
-              <input type="file" onChange={e => e.target.files[0] && lireFichier(e.target.files[0])} style={{ display: "none" }}
-                accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" />
-            </label>
+            </button>
             <a href="/modele-import-stock.xlsx" download
               style={{ display: "block", textAlign: "center", marginTop: 12, fontSize: 12, color: C.blue, textDecoration: "none" }}>
               ⬇️ Pas de fichier ? Télécharge le modèle Excel à remplir

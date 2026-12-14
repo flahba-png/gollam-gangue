@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { C, DEVISES, PAYS_DISPO, R, TAILLES, OMBRE, ESP, styleCarte } from "../theme";
 import { autorisationNotifs, demanderNotifications } from "../notifications";
 import { Icone, Pastille } from "../icones";
@@ -41,6 +41,18 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   pays = "CI", onPays,
   boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee , onCreerCode, onRetirerCode, codePose = false,
   comptesAppareil = [], onChangerPersonne}) {
+  // LES CHAMPS FICHIER PASSENT PAR UNE RÉFÉRENCE, PAS PAR UN LABEL.
+  //
+  // Même cause que l'appareil photo du stock, corrigé le 14 décembre 2026 :
+  // dans une PWA installée sur Android, cliquer un `<label>` n'ouvre pas de
+  // façon fiable un `<input type="file">` caché en `display: none`. Le
+  // sélecteur ne s'ouvre pas, et le bouton a l'air mort.
+  //
+  // Ici c'était plus grave qu'ailleurs : « Restaurer une sauvegarde » est le
+  // bouton dont on a besoin le jour où tout est perdu. Un bouton qui n'ouvre
+  // rien ce jour-là rend la sauvegarde inutile.
+  const refLogo = useRef(null);
+  const refRestaure = useRef(null);
   // Tant que ce panneau est ouvert, la page du fond ne défile plus.
   useBloquerFond(true);
   const [notifs, setNotifs] = useState(autorisationNotifs());
@@ -313,10 +325,12 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                  <label style={{ flex: 1, textAlign: "center", padding: "8px 0", background: C.green + "18", color: C.green, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                  <input ref={refLogo} type="file" accept="image/*" style={{ display: "none" }}
+                    onChange={e => { const f = e.target.files[0]; e.target.value = ""; changerLogo(f); }} />
+                  <button type="button" onClick={() => refLogo.current?.click()} disabled={logoEnCours}
+                    style={{ flex: 1, textAlign: "center", padding: "8px 0", background: C.green + "18", color: C.green, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: logoEnCours ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
                     {logoEnCours ? "..." : (boutiqueActive.logo ? "Changer" : <><Icone nom="photo" taille={14} />Ajouter un logo</>)}
-                    <input type="file" accept="image/*" onChange={e => { const f = e.target.files[0]; e.target.value = ""; changerLogo(f); }} style={{ display: "none" }} />
-                  </label>
+                  </button>
                   {boutiqueActive.logo && (
                     <button onClick={retirerLogo}
                       style={{ padding: "8px 12px", background: C.red + "18", color: C.red, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Retirer</button>
@@ -489,10 +503,19 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
               </button>
             )}
             {onRestaurer && (
-              <label style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", boxSizing: "border-box", padding: 12, background: C.green + "18", color: C.green, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", marginBottom: ESP.sm }}>
-                <Icone nom="restaurer" taille={16} />Restaurer une sauvegarde
-                <input type="file" accept=".json,application/json" onChange={e => { const f = e.target.files[0]; e.target.value = ""; if (f) onRestaurer(f); }} style={{ display: "none" }} />
-              </label>
+              <>
+                {/* `accept` inclut le type MIME ET une porte de sortie : un
+                    .json reçu par WhatsApp ou rangé par un gestionnaire de
+                    fichiers arrive souvent sans type reconnu, et Android le
+                    grisait — la sauvegarde devenait impossible à rouvrir. */}
+                <input ref={refRestaure} type="file" style={{ display: "none" }}
+                  accept=".json,application/json,text/plain,*/*"
+                  onChange={e => { const f = e.target.files[0]; e.target.value = ""; if (f) onRestaurer(f); }} />
+                <button type="button" onClick={() => refRestaure.current?.click()}
+                  style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", boxSizing: "border-box", padding: 12, background: C.green + "18", color: C.green, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer", marginBottom: ESP.sm }}>
+                  <Icone nom="restaurer" taille={16} />Restaurer une sauvegarde
+                </button>
+              </>
             )}
             {onRestaurer && (
               <div style={{ fontSize: TAILLES.petit, color: C.muted, lineHeight: 1.45 }}>
