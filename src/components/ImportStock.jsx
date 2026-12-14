@@ -6,6 +6,7 @@ import { supabase } from "../supabase";
 import { useBloquerFond } from "../defilement";
 import { msgErreur } from "../erreurs";
 import { estIndisponible } from "../fallback";
+import { decouper, memesColonnes } from "../import-feuilles";
 
 // Import de stock en masse depuis un fichier Excel (.xlsx/.xls) ou CSV.
 // Étapes : 1) fichier → 2) mappage colonnes → 3) aperçu + doublons → 4) import.
@@ -34,8 +35,9 @@ const toNum = (v) => {
 export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut, onClose }) {
   // Tant que ce panneau est ouvert, la page du fond ne défile plus.
   useBloquerFond(true);
-  const [lignesBrutes, setLignesBrutes] = useState([]);   // tableaux de tableaux
-  const [entetes, setEntetes] = useState([]);             // noms de colonnes
+  // Toutes les feuilles du classeur : [{ nom, entetes, lignes, ligneEntete }]
+  const [feuilles, setFeuilles] = useState([]);
+  const [choix, setChoix] = useState(0);                  // index de feuille, ou "toutes"
   const [mapping, setMapping] = useState({});             // champId -> index colonne
   const [modeDoublon, setModeDoublon] = useState("ignorer"); // ignorer | maj
   const [enCours, setEnCours] = useState(false);
@@ -46,29 +48,57 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
     [produits]
   );
 
+  // Associe automatiquement les colonnes d'après leurs titres.
+  const autoMapper = (head) => {
+    const auto = {};
+    CHAMPS.forEach(ch => {
+      // Première colonne ENCORE LIBRE qui correspond (évite que "demi-gros" vole la colonne "gros")
+      const idx = head.findIndex((h, i) => !Object.values(auto).includes(i) && ch.mots.some(m => norm(h).includes(m)));
+      if (idx >= 0) auto[ch.id] = idx;
+    });
+    return auto;
+  };
+
   const lireFichier = async (file) => {
     setErreur("");
     try {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: "array" });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: false, defval: "" });
-      if (rows.length < 2) { setErreur("Le fichier semble vide ou sans données."); return; }
-      const head = rows[0].map(h => String(h).trim());
-      const data = rows.slice(1).filter(r => r.some(c => String(c).trim() !== ""));
-      setEntetes(head);
-      setLignesBrutes(data);
-      // Auto-mappage par nom de colonne
-      const auto = {};
-      CHAMPS.forEach(ch => {
-        // Première colonne ENCORE LIBRE qui correspond (évite que "demi-gros" vole la colonne "gros")
-        const idx = head.findIndex((h, i) => !Object.values(auto).includes(i) && ch.mots.some(m => norm(h).includes(m)));
-        if (idx >= 0) auto[ch.id] = idx;
-      });
-      setMapping(auto);
+      // TOUTES les feuilles, pas seulement la première. Une feuille sans
+      // la moindre ligne de données est écartée (onglet « Notes », etc.),
+      // mais on ne jette jamais une feuille qui contient des produits.
+      const lues = wb.SheetNames.map(nom => {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[nom], { header: 1, blankrows: false, defval: "" });
+        return { nom, ...decouper(rows) };
+      }).filter(f => f.lignes.length > 0);
+      if (lues.length === 0) { setErreur("Le fichier semble vide ou sans données."); return; }
+      setFeuilles(lues);
+      // Quand toutes les feuilles ont les mêmes colonnes, on part sur
+      // « toutes » : c'est ce que le commerçant attend d'un classeur
+      // rangé par marque. Sinon on reste sur la première et il choisit.
+      setChoix(memesColonnes(lues) ? "toutes" : 0);
+      setMapping(autoMapper(lues[0].entetes));
     } catch (e) {
       setErreur("Impossible de lire ce fichier : " + e.message);
     }
+  };
+
+  // La feuille (ou l'ensemble des feuilles) sur laquelle on travaille.
+  const entetes = useMemo(() => {
+    if (feuilles.length === 0) return [];
+    return choix === "toutes" ? feuilles[0].entetes : (feuilles[choix]?.entetes || []);
+  }, [feuilles, choix]);
+
+  const lignesBrutes = useMemo(() => {
+    if (feuilles.length === 0) return [];
+    if (choix === "toutes") return feuilles.flatMap(f => f.lignes);
+    return feuilles[choix]?.lignes || [];
+  }, [feuilles, choix]);
+
+  const changerFeuille = (v) => {
+    setChoix(v);
+    const head = v === "toutes" ? feuilles[0].entetes : feuilles[v].entetes;
+    setMapping(autoMapper(head));
   };
 
   // Construit les produits prêts à importer (dédoublonnés par nom dans le fichier)
@@ -191,7 +221,7 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
         </div>
 
         {/* ÉTAPE 1 : FICHIER */}
-        {lignesBrutes.length === 0 ? (
+        {feuilles.length === 0 ? (
           <div>
             <div style={{ fontSize: 13, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>
               Choisis ton fichier <b style={{ color: C.text }}>.xlsx</b>, <b style={{ color: C.text }}>.xls</b> ou <b style={{ color: C.text }}>.csv</b>.<br />
@@ -199,7 +229,11 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
             </div>
             <label style={{ display: "block", padding: "26px 16px", border: `2px dashed ${C.border}`, borderRadius: 10, textAlign: "center", cursor: "pointer", color: C.green, fontWeight: "bold" }}>
               📂 Choisir un fichier
-              <input type="file" accept=".xlsx,.xls,.csv" onChange={e => e.target.files[0] && lireFichier(e.target.files[0])} style={{ display: "none" }} />
+              {/* Les types MIME sont listés EN PLUS des extensions : un
+                  fichier reçu par WhatsApp arrive souvent sans extension
+                  reconnue par Android, et le sélecteur le grisait. */}
+              <input type="file" onChange={e => e.target.files[0] && lireFichier(e.target.files[0])} style={{ display: "none" }}
+                accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" />
             </label>
             <a href="/modele-import-stock.xlsx" download
               style={{ display: "block", textAlign: "center", marginTop: 12, fontSize: 12, color: C.blue, textDecoration: "none" }}>
@@ -209,6 +243,37 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
         ) : (
           <>
             {/* ÉTAPE 2 : MAPPAGE */}
+            {/* FEUILLES DU CLASSEUR. Affiché dès qu'il y en a plus d'une :
+                avant, les feuilles 2 et suivantes étaient ignorées sans
+                un mot, et le commerçant croyait son stock complet. */}
+            {feuilles.length > 1 && (
+              <div style={{ background: C.yellow + "18", border: `1px solid ${C.yellow}55`, borderRadius: 8, padding: 10, marginBottom: 12 }}>
+                <div style={{ fontSize: 12, color: C.text, fontWeight: 600, marginBottom: 6 }}>
+                  Ce fichier contient {feuilles.length} feuilles.
+                </div>
+                <select value={String(choix)} aria-label="Feuille à importer"
+                  onChange={e => changerFeuille(e.target.value === "toutes" ? "toutes" : parseInt(e.target.value))}
+                  style={{ width: "100%", padding: "8px 10px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12 }}>
+                  {memesColonnes(feuilles) && (
+                    <option value="toutes">Toutes les feuilles ({feuilles.reduce((n, f) => n + f.lignes.length, 0)} lignes)</option>
+                  )}
+                  {feuilles.map((f, i) => <option key={i} value={i}>{f.nom} ({f.lignes.length} lignes)</option>)}
+                </select>
+                {!memesColonnes(feuilles) && (
+                  <div style={{ fontSize: 11, color: C.muted, marginTop: 6, lineHeight: 1.4 }}>
+                    Les feuilles n'ont pas les mêmes colonnes : importe-les une par une, sinon les prix iraient dans la colonne du stock.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Si on a sauté des lignes de décor avant les titres, on le dit. */}
+            {choix !== "toutes" && feuilles[choix]?.ligneEntete > 0 && (
+              <div style={{ fontSize: 11, color: C.muted, marginBottom: 8, fontStyle: "italic" }}>
+                Les {feuilles[choix].ligneEntete} première(s) ligne(s) ont été sautées : les titres de colonnes ont été trouvés à la ligne {feuilles[choix].ligneEntete + 1}.
+              </div>
+            )}
+
             <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 8 }}>1. ASSOCIE TES COLONNES ({lignesBrutes.length} lignes détectées)</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}>
               {CHAMPS.map(ch => (
@@ -261,7 +326,7 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
             {erreur && <div style={{ color: C.red, fontSize: 12, marginBottom: 10 }}>{erreur}</div>}
 
             <div style={{ display: "flex", gap: 8 }}>
-              <button onClick={() => { setLignesBrutes([]); setEntetes([]); setMapping({}); }}
+              <button onClick={() => { setFeuilles([]); setChoix(0); setMapping({}); }}
                 style={{ padding: "10px 14px", background: C.surface2, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 13, cursor: "pointer" }}>
                 ← Autre fichier
               </button>
@@ -273,7 +338,7 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
           </>
         )}
 
-        {erreur && lignesBrutes.length === 0 && <div style={{ color: C.red, fontSize: 12, marginTop: 10 }}>{erreur}</div>}
+        {erreur && feuilles.length === 0 && <div style={{ color: C.red, fontSize: 12, marginTop: 10 }}>{erreur}</div>}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, lazy, Suspense } from "react";
+import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from "react";
 import { C, fmt, styleCarte, R, isoVersFr, ageEnJours } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
@@ -49,6 +49,23 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   const [recherche, setRecherche] = useState("");
   const [editId, setEditId] = useState(null);
   const [editData, setEditData] = useState({});
+
+  // Photo de l'article : un champ pour l'appareil photo, un pour la galerie.
+  const refAppareil = useRef(null);
+  const refGalerie = useRef(null);
+  const recevoirPhoto = async (e) => {
+    const f = e.target.files[0];
+    // On vide le champ TOUT DE SUITE : sinon reprendre deux fois la même
+    // photo ne déclenche aucun changement et le bouton paraît mort.
+    e.target.value = "";
+    if (!f) return;
+    try {
+      const d = await compresserPhoto(f);
+      setEditData(x => ({ ...x, photo: d }));
+    } catch {
+      onStatut && onStatut("❌ Photo illisible. Reprends-la, ou choisis-en une dans la galerie.");
+    }
+  };
   const [sauvegarde, setSauvegarde] = useState(false);
   const [scanOuvert, setScanOuvert] = useState(false);
   const [importOuvert, setImportOuvert] = useState(false);
@@ -381,16 +398,40 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                       ? <img src={editData.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                       : <span style={{ color: C.muted, display: "flex" }}><Icone nom="stock" taille={20} /></span>}
                   </div>
-                  <label style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, flex: 1, padding: "10px 0", background: C.blue + "18", color: C.blue, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-                    <Icone nom="photo" taille={14} />{editData.photo ? "Changer la photo" : "Photo de l'article"}
-                    <input type="file" accept="image/*" style={{ display: "none" }}
-                      onChange={async e => {
-                        const f = e.target.files[0]; e.target.value = "";
-                        if (!f) return;
-                        try { const d = await compresserPhoto(f); setEditData(x => ({ ...x, photo: d })); }
-                        catch { onStatut && onStatut("Photo illisible."); }
-                      }} />
-                  </label>
+                  {/* DEUX BOUTONS, PAS UN.
+
+                      Signalé le 14 décembre 2026 : un commerçant n'arrivait
+                      pas à atteindre son appareil photo depuis cet écran.
+                      Il y avait un seul bouton, et c'était un `<label>`
+                      enveloppant un `<input type="file">` caché en
+                      `display: none`. Deux défauts cumulés :
+
+                      · dans une PWA installée sur Android, le clic sur un
+                        label n'ouvre pas de façon fiable un champ caché en
+                        `display: none` — le reste de l'application utilise
+                        une référence et un `.click()`, qui lui marche ;
+                      · `accept="image/*"` seul laisse le téléphone décider
+                        s'il propose l'appareil photo. Selon la marque et
+                        les applications installées, il ouvre directement la
+                        galerie et la caméra n'apparaît jamais.
+
+                      `capture="environment"` lance la caméra arrière sans
+                      passer par un menu. On garde la galerie à côté, parce
+                      qu'une photo d'article est souvent déjà prise. */}
+                  <div style={{ display: "flex", gap: 6, flex: 1, minWidth: 0 }}>
+                    <input ref={refAppareil} type="file" accept="image/*" capture="environment"
+                      style={{ display: "none" }} onChange={recevoirPhoto} />
+                    <input ref={refGalerie} type="file" accept="image/*"
+                      style={{ display: "none" }} onChange={recevoirPhoto} />
+                    <button type="button" onClick={() => refAppareil.current?.click()}
+                      style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flex: 1, minWidth: 0, padding: "10px 0", background: C.blue + "18", color: C.blue, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                      <Icone nom="photo" taille={14} />Appareil photo
+                    </button>
+                    <button type="button" onClick={() => refGalerie.current?.click()}
+                      style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flex: 1, minWidth: 0, padding: "10px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                      <Icone nom="stock" taille={14} />Galerie
+                    </button>
+                  </div>
                   {editData.photo && (
                     <button type="button" onClick={() => setEditData(x => ({ ...x, photo: "" }))}
                       style={{ padding: "9px 12px", background: C.red + "18", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 8, fontSize: 12, cursor: "pointer" }}>Retirer</button>
