@@ -39,11 +39,17 @@ const ecrire = async (s, w, h, nom) => {
 // ---------- CARTE DE VISITE (85 x 55 mm, 300 dpi = 1004 x 650) ----------
 const CARTE_W = 1004, CARTE_H = 650;
 
+/* Même traitement que le dos du t-shirt : la ligne de métier commence
+   sous le « o » de ollam et finit sous le « m ». « ollam » rendu à 118
+   fait 288 px — mesuré, pas estimé — et textLength force l'interlettrage
+   à remplir exactement cette largeur. Le filet d'or disparaît : il
+   séparait le mot de sa ligne alors que le travail de cette ligne est
+   justement de le signer. */
+const X_OLLAM = 300 + 102 * 1.5;
 const carteRecto = svg(CARTE_W, CARTE_H, VERT, `
   ${verrou(BLANC, 300, 210, 1.5, 118)}
-  <rect x="300" y="430" width="404" height="3" fill="${OR}"/>
-  <text x="502" y="482" text-anchor="middle" font-family="${P}" font-size="26"
-        font-weight="600" letter-spacing="7" fill="${OR}">GESTION COMMERCIALE</text>`);
+  <text x="${X_OLLAM}" y="374" textLength="288" lengthAdjust="spacing"
+        font-family="${P}" font-size="24" font-weight="600" fill="${OR}">GESTION COMMERCIALE</text>`);
 
 const carteVerso = svg(CARTE_W, CARTE_H, "#FFFFFF", `
   ${sym(VERT, 72, 62, 0.62)}
@@ -108,6 +114,31 @@ const campagneStatut = svg(1080, 1920, VERT, `
   <text x="150" y="1200" font-family="${P}" font-size="40" fill="#CFDAD5">chaque avance, chaque client.</text>
   <text x="150" y="1700" font-family="${P}" font-size="34" font-weight="700" fill="${BLANC}">gollam-gangue.flahba.workers.dev</text>`);
 
+// ---------- FONDS D'ÉCRAN ----------
+/* Filigrane MONOCHROME, pas le symbole bicolore réduit en opacité : à 10 %,
+   l'or vire au kaki sale sur le vert et salit tout le fond. Ici le motif
+   est d'une seule couleur, et il reste un motif. */
+const symMono = (c, x, y, k, op) => `
+  <g transform="translate(${x} ${y}) scale(${k})" opacity="${op}" fill="${c}">
+    <path d="${TRACES.anneau}"/>
+    <path d="${TRACES.barre}" clip-path="url(#dansLeRond)"/>
+    <path d="${TRACES.or}"/>
+  </g>`;
+
+/* Le symbole DÉBORDE volontairement des bords : un motif coupé par le cadre
+   se lit comme un choix, un motif flottant au milieu se lit comme une tache.
+   Il est ancré en bas, donc le haut reste libre pour l'heure, la date et les
+   notifications — c'est la seule contrainte non négociable d'un fond d'écran.
+   La première version avait le symbole centré, petit, et le nom posé par
+   dessus : les deux se chevauchaient. */
+const fondTelephone = (avecNom) => svg(1170, 2532, VERT, `
+  ${symMono(BLANC, -250, 1430, 15, 0.09)}
+  ${avecNom ? verrou(BLANC, 270, 870, 2.1, 162) : ""}`);
+
+const fondBureau = svg(2560, 1440, VERT, `
+  ${symMono(BLANC, 1680, -180, 17, 0.07)}
+  ${verrou(BLANC, 190, 560, 2.4, 188)}`);
+
 fs.mkdirSync("marque", { recursive: true });
 await ecrire(carteRecto, CARTE_W, CARTE_H, "marque/carte-recto.png");
 await ecrire(carteVerso, CARTE_W, CARTE_H, "marque/carte-verso.png");
@@ -116,3 +147,6 @@ await ecrire(tshirt(VERT, BLANC, true), 800, 800, "marque/tshirt-vert-dos.png");
 await ecrire(tshirt("#FFFFFF", VERT, false), 800, 800, "marque/tshirt-blanc-devant.png");
 await ecrire(campagneCarre, 1080, 1080, "marque/campagne-carre.png");
 await ecrire(campagneStatut, 1080, 1920, "marque/campagne-statut.png");
+await ecrire(fondTelephone(false), 1170, 2532, "marque/fond-telephone.png");
+await ecrire(fondTelephone(true), 1170, 2532, "marque/fond-telephone-nom.png");
+await ecrire(fondBureau, 2560, 1440, "marque/fond-bureau.png");
