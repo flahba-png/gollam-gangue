@@ -7,10 +7,10 @@ const CLAIR = {
   // surface2 = conteneur neutre (champs, lignes, puces). Volontairement GRIS :
   // le vert reste un signal, jamais un fond.
   bg: "#F5F7F6", surface: "#FFFFFF", surface2: "#F0F2F1", border: "#E8EBE9",
-  green: "#0B5D3B",          // vert principal (marque, actions)
+  green: "#0B3A31",          // vert principal (marque, actions) = LE VERT DU LOGO
   vertClair: "#E6F4EC",      // pastilles, éléments actifs
-  positif: "#1E8A5A", red: "#D93838", yellow: "#E0A100", blue: "#0B5D3B",
-  text: "#1A1A1A", muted: "#8A8F8C", purple: "#0B5D3B",
+  positif: "#1E8A5A", red: "#D93838", yellow: "#E0A100", blue: "#0B3A31",
+  text: "#1A1A1A", muted: "#8A8F8C", purple: "#0B3A31",
 };
 // Thème sombre (toujours disponible via Mon compte)
 const SOMBRE = {
@@ -22,7 +22,15 @@ const SOMBRE = {
 };
 
 // Dégradé des en-têtes
-export const DEGRADE = "linear-gradient(135deg, #0B5D3B 0%, #1E8A5A 100%)";
+/* Dégradé des en-têtes. La fin est #14624A, pas #1E8A5A, et ce n'est pas
+   une question de goût : les en-têtes portent du TEXTE BLANC, et blanc sur
+   #1E8A5A ne donne que 4,34 de contraste — sous le seuil de lisibilité de
+   4,5. Le bord droit de chaque en-tête était donc légèrement illisible,
+   depuis toujours, et c'est précisément la zone qui se délave au soleil
+   devant une boutique. Avec #14624A le pire point remonte à 7,30.
+   Le saut de clarté reste à x2,8, contre x2,3 avant : personne ne verra
+   de rupture, le dégradé est juste plus profond. */
+export const DEGRADE = "linear-gradient(135deg, #0B3A31 0%, #14624A 100%)";
 
 // Arrondis, ombres et espacements — une seule échelle pour toute l'app
 export const R = { petit: 8, carte: 16, bouton: 12, pastille: 999, champ: 12 };
@@ -32,7 +40,7 @@ export const OMBRE = {
   douce: "0 4px 12px rgba(0,0,0,0.06)",
   carte: "0 4px 12px rgba(0,0,0,0.06)",
   haut: "0 -4px 12px rgba(0,0,0,0.06)",
-  header: "0 4px 16px rgba(11,93,59,0.18)",
+  header: "0 4px 16px rgba(11,58,49,0.18)",
 };
 export const ESP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
 

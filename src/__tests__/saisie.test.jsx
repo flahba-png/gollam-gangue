@@ -87,8 +87,8 @@ describe("Saisie — panier", () => {
     await choisirProduit(user, "Casque SONLINK");
 
     const msg = screen.getByText(/Casque SONLINK ajouté/i);
-    // vert de la charte (#0B5D3B) — surtout pas le rouge d'erreur
-    expect(msg).toHaveStyle({ color: "rgb(11, 93, 59)" });
+    // vert de la charte (#0B3A31, le vert du logo) — surtout pas le rouge d'erreur
+    expect(msg).toHaveStyle({ color: "rgb(11, 58, 49)" });
   });
 
   it("calcule le total du panier", async () => {

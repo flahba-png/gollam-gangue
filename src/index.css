@@ -33,7 +33,7 @@
 
 /* Variables de couleur — thème clair par défaut (identité principale) */
 :root, [data-theme="clair"] {
-  --accent: #0B5D3B;
+  --accent: #0B3A31;
   --vert-clair: #E6F4EC;
   --bg: #F5F7F6;
   --surface: #FFFFFF;
@@ -44,7 +44,7 @@
   --positif: #1E8A5A;
   --negatif: #D93838;
   --avertissement: #E0A100;
-  --degrade: linear-gradient(135deg, #0B5D3B 0%, #1E8A5A 100%);
+  --degrade: linear-gradient(135deg, #0B3A31 0%, #14624A 100%);
   --ombre-douce: 0 4px 12px rgba(0, 0, 0, 0.06);
   --r-carte: 16px;
   --r-bouton: 12px;

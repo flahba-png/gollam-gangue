@@ -1157,7 +1157,7 @@ export default function App() {
   // d'accueil de index.html — même dégradé, aucune rupture visible.
   if (!sessionVerifiee) {
     return (
-      <div style={{ position: "fixed", inset: 0, background: "linear-gradient(135deg,#0B5D3B 0%,#1E8A5A 100%)",
+      <div style={{ position: "fixed", inset: 0, background: "linear-gradient(135deg,#0B3A31 0%,#14624A 100%)",
         display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ color: "rgba(255,255,255,0.9)", fontSize: 22, fontWeight: 700, letterSpacing: -0.3 }}>Gollam</div>
       </div>
