@@ -2,6 +2,18 @@ import { fmt, today, modePaiement, envoyerWhatsApp, PAYS } from "./theme";
 import { esc, escImage } from "./securite";
 
 // Libellé du paiement : « Espèces » ou, si mixte, « Espèces 1 000 + Wave 1 000 »
+/* Repli du nom de boutique. Surtout PAS « GOLLAM » : le reçu part au client
+   du commerçant, et Gollam n'a rien à faire sur le papier d'une autre
+   entreprise — c'est son enseigne à lui, ou rien. Un commerçant qui n'avait
+   pas encore rempli son nom voyait la marque de son logiciel s'imprimer à
+   la place de la sienne. « Ma Boutique » est aussi le repli d'affiche.js :
+   une seule formulation partout.
+
+   Au niveau du module, et pas dans une fonction : les DEUX reçus en ont
+   besoin, celui qu'on envoie en texte et celui qu'on imprime, et ils sont
+   dans deux fonctions séparées. */
+const nomDeBoutique = (boutique) => (boutique?.nom || "Ma Boutique").toUpperCase();
+
 const libellePaiement = (log) => {
   if (log.paiements && typeof log.paiements === "object" && Object.keys(log.paiements).length > 1) {
     return Object.entries(log.paiements).map(([k, v]) => `${modePaiement(k).label} ${fmt(v)}`).join(" + ");
@@ -16,7 +28,7 @@ export const genererTexteRecu = (log, boutique) => {
   const num = (log.id ?? "").toString().slice(-6).toUpperCase();
 
   const lignes = [
-    `*${(boutique?.nom || "GOLLAM").toUpperCase()}*`,
+    `*${nomDeBoutique(boutique)}*`,
     // Le pays vient du réglage de la boutique, plus de « Côte d'Ivoire » en dur :
     // un reçu malien annonçait le mauvais pays à ses propres clients.
     boutique?.ville ? `${boutique.ville} — ${PAYS.nom}` : PAYS.nom,
@@ -90,7 +102,7 @@ export const imprimerFacture = (log, boutique) => {
       <button onclick="window.close()">← Retour</button>
       <button onclick="window.print()">🖨️ Imprimer</button>
     </div>
-    <div class="h">${escImage(boutique?.logo) ? `<img src="${escImage(boutique.logo)}" alt="logo" style="max-width:120px;max-height:60px;object-fit:contain;margin:0 auto 6px;display:block" />` : `<div class="logo">${esc((boutique?.nom || "G").charAt(0).toUpperCase())}</div>`}<div class="t">${esc((boutique?.nom || "GOLLAM").toUpperCase())}</div>
+    <div class="h">${escImage(boutique?.logo) ? `<img src="${escImage(boutique.logo)}" alt="logo" style="max-width:120px;max-height:60px;object-fit:contain;margin:0 auto 6px;display:block" />` : `<div class="logo">${esc(nomDeBoutique(boutique).charAt(0))}</div>`}<div class="t">${esc(nomDeBoutique(boutique))}</div>
     <div class="i">${esc(boutique?.siege || boutique?.ville || "")}${(boutique?.siege || boutique?.ville) ? " — " : ""}${esc(PAYS.nom)}</div>
     <div class="i">${esc(today())} à ${esc(log.heure)}</div>
     <div class="i">Reçu N° ${esc((log.id ?? "").toString().slice(-6).toUpperCase())}</div></div>
