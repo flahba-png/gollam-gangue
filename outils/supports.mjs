@@ -47,13 +47,12 @@ const carteRecto = svg(CARTE_W, CARTE_H, VERT, `
 
 const carteVerso = svg(CARTE_W, CARTE_H, "#FFFFFF", `
   ${sym(VERT, 72, 62, 0.62)}
-  <text x="72" y="250" font-family="${P}" font-size="40" font-weight="700" fill="${VERT}">Votre nom</text>
-  <text x="72" y="292" font-family="${P}" font-size="25" font-weight="600" fill="${OR}">VOTRE FONCTION</text>
-  <rect x="72" y="330" width="120" height="3" fill="${OR}"/>
-  <text x="72" y="400" font-family="${P}" font-size="24" fill="#3A4541">+225 00 00 00 00 00</text>
-  <text x="72" y="444" font-family="${P}" font-size="24" fill="#3A4541">votre@email.com</text>
-  <text x="72" y="488" font-family="${P}" font-size="24" fill="#3A4541">gollam-gangue.flahba.workers.dev</text>
-  <text x="72" y="560" font-family="${P}" font-size="21" fill="#8A8F8C">Tenez votre boutique sur votre téléphone.</text>`);
+  <text x="72" y="252" font-family="${P}" font-size="44" font-weight="700" fill="${VERT}">Amadou Gangue</text>
+  <text x="72" y="296" font-family="${P}" font-size="25" font-weight="600" letter-spacing="3" fill="${OR}">FONDATEUR</text>
+  <rect x="72" y="336" width="120" height="3" fill="${OR}"/>
+  <text x="72" y="412" font-family="${P}" font-size="27" font-weight="600" fill="#3A4541">07 69 69 14 15</text>
+  <text x="72" y="462" font-family="${P}" font-size="24" fill="#3A4541">gollam-gangue.flahba.workers.dev</text>
+  <text x="72" y="562" font-family="${P}" font-size="21" fill="#8A8F8C">Tenez votre boutique sur votre téléphone.</text>`);
 
 // ---------- T-SHIRT ----------
 const tshirt = (fondTissu, marqueCouleur, dos) => {
