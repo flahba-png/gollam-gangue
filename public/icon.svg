@@ -1,8 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="112" fill="#0C1016"/>
-  <rect x="40" y="40" width="432" height="432" rx="88" fill="#11161E"/>
-  <circle cx="256" cy="256" r="150" fill="none" stroke="#1FD08A" stroke-width="26" opacity="0.25"/>
-  <text x="50%" y="50%" dy="0.36em" text-anchor="middle"
-        font-family="-apple-system, 'Segoe UI', Roboto, sans-serif"
-        font-size="248" font-weight="800" fill="#1FD08A">G</text>
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs><clipPath id="dansLeRond"><circle cx="50" cy="50" r="42"/></clipPath></defs>
+  <rect width="100" height="100" rx="22" fill="#0B3A31"/>
+  <g transform="translate(50 50) scale(0.70) translate(-50 -50)">
+    <path d="
+  M 50 8
+  A 42 42 0 1 0 92 50
+  L 76.6 50
+  A 26.6 26.6 0 1 1 50 23.4
+  Z" fill="#FFFFFF"/>
+    <path d="M 50 50 H 92 V 64 H 50 Z" fill="#FFFFFF" clip-path="url(#dansLeRond)"/>
+    <path d="
+  M 58.6 41.4
+  H 89.47404210364071
+  A 40.4 40.4 0 0 0 58.6 10.525957896359287
+  Z" fill="#BAA501"/>
+  </g>
 </svg>
