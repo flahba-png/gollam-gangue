@@ -1,6 +1,5 @@
-import React from "react";
 import { describe, it, expect, vi } from "vitest";
-import { render, cleanup } from "@testing-library/react";
+import { render } from "@testing-library/react";
 
 vi.mock("../supabase", () => ({
   supabase: {

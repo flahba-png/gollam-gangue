@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { C, fmt, envoyerWhatsApp, styleCarte, R } from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";

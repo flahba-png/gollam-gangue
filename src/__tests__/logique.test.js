@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { permsDe, PERMS_VENDEUR, PERMS_GERANT } from "../permissions";
+import { permsDe, PERMS_GERANT } from "../permissions";
 import { ageEnJours, nb, fmt } from "../theme";
 import { ventesParProduit, stocksDormants, caMensuel } from "../analytics";
 import { msgErreur } from "../erreurs";

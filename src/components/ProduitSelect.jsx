@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useRef, useEffect } from "react";
-import { C, fmt } from "../theme";
+import { useState, useMemo, useRef, useEffect } from "react";
+import { C } from "../theme";
 import { Icone } from "../icones";
 
 // Sélecteur de produit dynamique (autocomplete / combobox).

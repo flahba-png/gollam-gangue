@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { C } from "../theme";
 import { Icone } from "../icones";
 import Chat from "./Chat";

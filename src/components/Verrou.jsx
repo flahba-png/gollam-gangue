@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { C, ESP, R, TAILLES, DEGRADE } from "../theme";
 import { Icone } from "../icones";
 import { LONGUEUR_CODE, ESSAIS_AVANT_BLOCAGE } from "../verrou";

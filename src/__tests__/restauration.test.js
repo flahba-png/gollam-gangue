@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import {
-  preparerInsertions, resumeRestauration, signature, norm,
+  preparerInsertions, resumeRestauration, signature,
   TABLES_RESTAURATION, CONFIG,
 } from "../restauration";
 

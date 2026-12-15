@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { C, fmt, MODES_PAIEMENT, todayISO, ageEnJours, SEUIL_RETARD, repartitionPaiement, R, OMBRE, TAILLES, styleCarte as carte } from "../theme";
 import { t } from "../i18n";
 import { Icone, Pastille } from "../icones";

@@ -1,4 +1,3 @@
-import React from "react";
 import { C, fmt, styleCarte } from "../theme";
 import { Icone } from "../icones";
 import { FONCTIONS, prixMensuel, tarifConnu } from "../plans";

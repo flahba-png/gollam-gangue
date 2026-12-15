@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { supabase } from "../supabase";
 import { C, styleCarte, themeActuel } from "../theme";
 import { t } from "../i18n";

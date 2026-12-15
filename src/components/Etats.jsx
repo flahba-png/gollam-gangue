@@ -1,4 +1,3 @@
-import React from "react";
 import { C, ESP, R, TAILLES } from "../theme";
 import { Icone } from "../icones";
 

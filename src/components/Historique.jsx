@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { C, fmt , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
@@ -20,7 +20,7 @@ const exporterCSV = (historique) => {
   URL.revokeObjectURL(url);
 };
 
-export default function Historique({ historique, produits, boutiqueId, onRefresh, onImprimer, onWhatsApp, onRetour, voirBenefice = true, peutRetourner = true, peutModifier = false, onSupprimer, joursCharges = 0, toutCharge = false, onToutCharger, onStatut }) {
+export default function Historique({ historique, boutiqueId, onRefresh, onImprimer, onWhatsApp, onRetour, voirBenefice = true, peutRetourner = true, peutModifier = false, onSupprimer, joursCharges = 0, toutCharge = false, onToutCharger, onStatut }) {
   const [filtreDate, setFiltreDate] = useState("");
   const [filtreType, setFiltreType] = useState("tous");
   const [showReset, setShowReset] = useState(false);

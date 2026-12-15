@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { C, fmt, heure, todayISO, isoVersFr, envoyerWhatsApp, ageEnJours, SEUIL_RETARD, R, TAILLES } from "../theme";
 import { dateMetier } from "../operations";
 import { EtatVide } from "./Etats";

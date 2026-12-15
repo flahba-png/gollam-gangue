@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import ClientSelect from "./ClientSelect";
 import { C, fmt, today , styleCarte} from "../theme";
 import { Icone } from "../icones";

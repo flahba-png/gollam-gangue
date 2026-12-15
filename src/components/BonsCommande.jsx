@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { C, fmt, today, todayISO , styleCarte} from "../theme";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { C, fmt, todayISO, styleCarte } from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import ProduitSelect from "./ProduitSelect";

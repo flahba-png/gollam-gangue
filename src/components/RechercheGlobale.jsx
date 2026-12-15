@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { C, fmt , styleCarte} from "../theme";
 import { useBloquerFond } from "../defilement";
 import { Icone } from "../icones";

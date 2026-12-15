@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { C } from "../theme";
 import { useBloquerFond } from "../defilement";
 import { t } from "../i18n";

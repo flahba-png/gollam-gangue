@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useMemo, useEffect, useRef, lazy, Suspense } from "react";
 import { C, fmt, styleCarte, R, isoVersFr, ageEnJours } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";

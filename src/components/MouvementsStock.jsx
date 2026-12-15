@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { C, fmt, heure, todayISO , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";

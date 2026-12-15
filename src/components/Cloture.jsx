@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, todayISO, MODES_PAIEMENT, repartitionPaiement , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";

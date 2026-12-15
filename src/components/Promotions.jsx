@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { C, todayISO, envoyerWhatsApp , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { partagerAffiche } from "../affiche";

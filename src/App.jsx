@@ -5,7 +5,7 @@ import { lireTout } from "./pagination";
 import { echapperLike } from "./like";
 import { sessionDeSecours } from "./session";
 import { preparerInsertions, resumeRestauration, TABLES_RESTAURATION, norm } from "./restauration";
-import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE } from "./theme";
+import { C, fmt, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE } from "./theme";
 import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
 import { permsDe } from "./permissions";
@@ -56,7 +56,7 @@ import { ecrireOperation } from "./operations";
 import { Squelette, SqueletteKpi } from "./components/Etats";
 import Verrou from "./components/Verrou";
 import {
-  verrouPose, verrouPossible, lireVerrou, retirerVerrou, poserVerrou,
+  verrouPose, verrouPossible, retirerVerrou, poserVerrou,
   listeComptes, retirerCompte, compteActif, oublierCompteActif,
   ouvrirVerrou, rafraichirVerrou, memoriserCode, oublierCode, codeMemorise,
   DELAI_REVERROUILLAGE_MS,

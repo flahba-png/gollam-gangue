@@ -156,7 +156,7 @@ export const exporterJournalComptable = (historique, boutique, periode = "") => 
 
 // Export PDF (via fenêtre d'impression) d'un rapport complet
 export const exporterAnalysePDF = (data, boutique) => {
-  const { kpi, palmares, dormants, mois, txMarge, capitalDormantTotal } = data;
+  const { kpi, palmares, dormants, txMarge, capitalDormantTotal } = data;
   const w = window.open("", "_blank", "width=800,height=900");
   // Pop-up refusée par le navigateur, ou mémoire pleine : sans ce contrôle
   // l'app plantait sur un écran blanc au lieu de l'expliquer.

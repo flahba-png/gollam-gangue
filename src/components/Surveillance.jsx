@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { C , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";

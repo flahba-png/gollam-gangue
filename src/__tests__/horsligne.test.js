@@ -9,7 +9,7 @@ vi.mock("../supabase", () => ({
 import { lireOutbox, ajouterOutbox, retirerOutbox, tailleOutbox } from "../outbox";
 import { sauverCache, lireCache, ageCache } from "../cache";
 import {
-  lireLocal, ecrireLocal, ajouterLocal, supprimerLocal, majLocal,
+  lireLocal, ajouterLocal, supprimerLocal, majLocal,
   fusionnerLocal, tailleFilet, synchroniserTable,
 } from "../fallback";
 

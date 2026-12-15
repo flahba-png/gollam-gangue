@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import ClientSelect from "./ClientSelect";
 import { C, fmt, MODES_PAIEMENT, styleCarte, R, todayISO, isoVersFr } from "../theme";
 import { Icone } from "../icones";
@@ -36,7 +36,6 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
   const [client, setClient] = useState("");
   const [clientPhone, setClientPhone] = useState("");
   const [avance, setAvance] = useState("");
-  const [remise, setRemise] = useState("");
   const [description, setDescription] = useState("");
   const [beneficiaire, setBeneficiaire] = useState(""); // qui a pris / reçu l'argent (dépense)
   const [modePaiement, setModePaiement] = useState("especes");
@@ -63,7 +62,7 @@ export default function SaisieForm({ produits, onSubmit, chargement, estEntrepot
 
   const resetTout = () => {
     setProduitId(""); setNouveauNom(""); setQuantite("1"); setPrixUnit(""); setPrixAchat("");
-    setPanier([]); setClient(""); setClientPhone(""); setAvance(""); setRemise(""); setDescription(""); setBeneficiaire("");
+    setPanier([]); setClient(""); setClientPhone(""); setAvance(""); setDescription(""); setBeneficiaire("");
     setModePaiement("especes"); setMixte(false); setRepart({}); setUniteSaisie("piece"); setFournisseurId("");
   };
 

@@ -1,4 +1,3 @@
-import React from "react";
 import {
   Home, Plus, Package, BookOpen, MoreHorizontal, ArrowLeftRight, History,
   Truck, ClipboardList, Wallet, Tag, FileText, MessageCircle, Users, Lock,
