@@ -139,6 +139,32 @@ const fondBureau = svg(2560, 1440, VERT, `
   ${symMono(BLANC, 1680, -180, 17, 0.07)}
   ${verrou(BLANC, 190, 560, 2.4, 188)}`);
 
+// ---------- PHOTO DE PROFIL ----------
+/* WhatsApp, Facebook et les autres RECADRENT EN CERCLE : les quatre coins
+   sont perdus d'avance.
+
+   PIÈGE DE GÉOMÉTRIE, dans lequel je suis tombé : le symbole est dessiné
+   dans une boîte de 100 unités, mais son DISQUE ne fait que 84 (rayon 42).
+   Mettre l'échelle à 0,54 du côté donnait un disque à 91 % du cadre : le
+   recadrage circulaire venait mordre l'anneau du logo, et le cercle de la
+   photo se confondait avec le cercle du symbole. On calcule donc sur le
+   disque visible, pas sur la boîte.
+
+   Et la taille qui décide n'est pas celle du fichier : dans une liste de
+   discussions WhatsApp, la photo fait environ 48 px. C'est là qu'elle doit
+   tenir. */
+const COTE = 1000;
+const profil = (fond, couleurG, partDuDisque = 0.56) => {
+  const k = (COTE * partDuDisque) / 84;      // 84 = diamètre réel du symbole
+  const d = COTE / 2 - 50 * k;               // (50,50) = centre du symbole
+  return svg(COTE, COTE, fond, `
+    <g transform="translate(${d} ${d}) scale(${k})">
+      <path d="${TRACES.anneau}" fill="${couleurG}"/>
+      <path d="${TRACES.barre}" fill="${couleurG}" clip-path="url(#dansLeRond)"/>
+      <path d="${TRACES.or}" fill="${OR}"/>
+    </g>`);
+};
+
 fs.mkdirSync("marque", { recursive: true });
 await ecrire(carteRecto, CARTE_W, CARTE_H, "marque/carte-recto.png");
 await ecrire(carteVerso, CARTE_W, CARTE_H, "marque/carte-verso.png");
@@ -150,3 +176,5 @@ await ecrire(campagneStatut, 1080, 1920, "marque/campagne-statut.png");
 await ecrire(fondTelephone(false), 1170, 2532, "marque/fond-telephone.png");
 await ecrire(fondTelephone(true), 1170, 2532, "marque/fond-telephone-nom.png");
 await ecrire(fondBureau, 2560, 1440, "marque/fond-bureau.png");
+await ecrire(profil(VERT, BLANC), 1000, 1000, "marque/profil-vert.png");
+await ecrire(profil(BLANC, VERT), 1000, 1000, "marque/profil-blanc.png");
