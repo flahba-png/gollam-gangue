@@ -5,15 +5,48 @@ import { marqueVerte, marqueBlanche, icone, TRACES, VERT, OR } from "./marque.mj
 const OR_SOMBRE = OR;          // l'or de la marque, partout le même
 const POLICE = "Segoe UI, Inter, Arial, sans-serif";
 
-// Verrou : un symbole, le nom, la ligne de métier. Comme la planche.
+/* DEUX VERROUS, PAS UN.
+
+   Le verrou empilé (symbole, nom, ligne de métier) marche sur une carte
+   ou une enseigne. Dans l'application, il est affiché à 106x72 pixels :
+   à cette taille « GESTION COMMERCIALE » fait 4 pixels de haut — pas
+   petit, absent, une bavure grise qui salit le logo — et le symbole
+   tombe à 26 pixels, écrasé par le texte.
+
+   D'où un verrou HORIZONTAL pour les écrans : à hauteur égale, le
+   symbole passe de 26 à 72 pixels et le nom devient franchement
+   lisible. Même encombrement, trois fois plus de présence.
+   L'empilé reste fabriqué, pour l'imprimé. */
+const symbole = (couleur, tx, ty, k) => `
+  <g transform="translate(${tx} ${ty}) scale(${k})">
+    <path d="${TRACES.anneau}" fill="${couleur}"/>
+    <path d="${TRACES.barre}" fill="${couleur}" clip-path="url(#dansLeRond)"/>
+    <path d="${TRACES.or}" fill="${OR}"/>
+  </g>`;
+
+/* Pour les écrans : LE SYMBOLE EST LE G.
+
+   Posé simplement à gauche du mot « Gollam », il faisait doublon — on
+   lisait « G Gollam », et ça se voit au premier coup d'œil. Ici il ne se
+   répète plus, il travaille : il devient la première lettre. Le mot se
+   lit d'un seul tenant et le camembert est dedans.
+
+   Contrepartie assumée : le symbole doit rester lisible SEUL, là où
+   aucun mot ne l'entoure — l'icône de l'écran d'accueil. Il l'est, et
+   c'est exactement ce qui est généré pour les icônes. */
+const verrouLarge = (couleurMarque, couleurNom) => `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 110">
+  <defs>${TRACES.clip}</defs>
+  ${symbole(couleurMarque, 2, 5, 1.0)}
+  <text x="104" y="80" font-family="${POLICE}" font-size="78"
+        font-weight="700" letter-spacing="-2" fill="${couleurNom}">ollam</text>
+</svg>`;
+
+// Pour l'imprimé : empilé, avec la ligne de métier.
 const verrou = (couleurMarque, couleurNom, couleurLigne) => `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 300">
   <defs>${TRACES.clip}</defs>
-  <g transform="translate(150 20) scale(1.4)">
-    <path d="${TRACES.anneau}" fill="${couleurMarque}"/>
-    <path d="${TRACES.barre}" fill="${couleurMarque}" clip-path="url(#dansLeRond)"/>
-    <path d="${TRACES.or}" fill="${OR}"/>
-  </g>
+  ${symbole(couleurMarque, 150, 20, 1.4)}
   <text x="220" y="232" text-anchor="middle" font-family="${POLICE}" font-size="62"
         font-weight="700" letter-spacing="-1.5" fill="${couleurNom}">Gollam</text>
   <text x="220" y="268" text-anchor="middle" font-family="${POLICE}" font-size="16"
@@ -47,13 +80,17 @@ const run = async () => {
   await ecrire(iconeMasquable, 512, 512, "public/icon-maskable-512.png");
   await ecrire(iconePleine, 180, 180, "public/apple-touch-icon.png");
 
-  // --- Verrous (écran de connexion)
-  await ecrire(verrou(VERT, VERT, OR), 440, 300, "public/logo-gollam.png");
-  await ecrire(verrou("#FFFFFF", "#FFFFFF", OR_SOMBRE), 440, 300, "public/logo-gollam-dark.png");
+  // --- Verrous des ÉCRANS : horizontaux (connexion, démarrage)
+  await ecrire(verrouLarge(VERT, VERT), 600, 220, "public/logo-gollam.png");
+  await ecrire(verrouLarge("#FFFFFF", "#FFFFFF"), 600, 220, "public/logo-gollam-dark.png");
+
+  // --- Verrous de L'IMPRIMÉ : empilés, avec la ligne de métier
+  await ecrire(verrou(VERT, VERT, OR), 880, 600, "public/logo-gollam-complet.png");
+  await ecrire(verrou("#FFFFFF", "#FFFFFF", OR_SOMBRE), 880, 600, "public/logo-gollam-complet-dark.png");
 
   // --- Splash (base64 dans index.html) : fond vert, donc version blanche
-  const splash = await sharp(Buffer.from(verrou("#FFFFFF", "#FFFFFF", OR_SOMBRE)))
-    .resize(440, 300, { fit: "contain", background: { r:0,g:0,b:0,alpha:0 } }).png().toBuffer();
+  const splash = await sharp(Buffer.from(verrouLarge("#FFFFFF", "#FFFFFF")))
+    .resize(600, 220, { fit: "contain", background: { r:0,g:0,b:0,alpha:0 } }).png().toBuffer();
   fs.writeFileSync("outils/splash.b64", splash.toString("base64"));
   console.log("splash base64 prêt :", splash.length, "octets");
 };
