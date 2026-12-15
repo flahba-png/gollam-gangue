@@ -65,11 +65,21 @@ const tshirt = (fondTissu, marqueCouleur, dos) => {
   const col = dos
     ? `<path d="M 330 85 Q 400 128 470 85" fill="none" stroke="rgba(0,0,0,0.20)" stroke-width="7"/>`
     : `<path d="M 330 85 Q 400 170 470 85" fill="none" stroke="rgba(0,0,0,0.20)" stroke-width="7"/>`;
-  // k=0.80 : le verrou fait 240 de large, il tient dans les 290 du torse.
+  /* k=0.80 : le verrou fait 240 de large, il tient dans les 290 du torse.
+
+     La ligne de métier est CALÉE SUR LE MOT, pas centrée sur le verrou :
+     elle commence sous le « o » de ollam et finit sous le « m ». Sa
+     largeur n'est pas devinée, elle est mesurée — « ollam » rendu à 62
+     fait 152 px — et `textLength` force l'interlettrage à remplir
+     exactement cette largeur. Avant, elle était centrée sous l'ensemble
+     symbole+mot, donc décalée à gauche et trop loin en dessous : elle
+     flottait au lieu de signer le mot. */
+  const xOllam = 282 + 102 * 0.80;   // là où commence « ollam »
   const dedans = dos
     ? `${verrou(marqueCouleur, 282, 300, 0.80, 62)}
-       <text x="400" y="440" text-anchor="middle" font-family="${P}" font-size="17"
-             font-weight="600" letter-spacing="3.5" fill="${OR}">GESTION COMMERCIALE</text>`
+       <text x="${xOllam}" y="385" textLength="152" lengthAdjust="spacing"
+             font-family="${P}" font-size="13" font-weight="600"
+             fill="${OR}">GESTION COMMERCIALE</text>`
     : `${sym(marqueCouleur, 352, 232, 0.96)}`;
   return svg(800, 800, "#EFF2F0", `
     <path d="${T}" fill="${fondTissu}" stroke="rgba(0,0,0,0.12)" stroke-width="3"/>
