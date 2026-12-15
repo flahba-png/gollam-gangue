@@ -84,9 +84,16 @@ const run = async () => {
   await ecrire(verrouLarge(VERT, VERT), 600, 220, "public/logo-gollam.png");
   await ecrire(verrouLarge("#FFFFFF", "#FFFFFF"), 600, 220, "public/logo-gollam-dark.png");
 
-  // --- Verrous de L'IMPRIMÉ : empilés, avec la ligne de métier
-  await ecrire(verrou(VERT, VERT, OR), 880, 600, "public/logo-gollam-complet.png");
-  await ecrire(verrou("#FFFFFF", "#FFFFFF", OR_SOMBRE), 880, 600, "public/logo-gollam-complet-dark.png");
+  /* --- Verrous de L'IMPRIMÉ : empilés, avec la ligne de métier.
+
+     Écrits dans `marque/`, PAS dans `public/`. Mis dans `public/`, ils
+     partaient dans le dossier servi, donc dans le cache hors-ligne du
+     service worker : 37 Ko téléchargés chez chaque commerçant à chaque
+     mise à jour, pour deux images que l'application n'affiche jamais.
+     Elles servent à la carte de visite et à l'enseigne, pas à l'écran. */
+  fs.mkdirSync("marque", { recursive: true });
+  await ecrire(verrou(VERT, VERT, OR), 880, 600, "marque/logo-gollam-complet.png");
+  await ecrire(verrou("#FFFFFF", "#FFFFFF", OR_SOMBRE), 880, 600, "marque/logo-gollam-complet-dark.png");
 
   // --- Splash (base64 dans index.html) : fond vert, donc version blanche
   const splash = await sharp(Buffer.from(verrouLarge("#FFFFFF", "#FFFFFF")))
