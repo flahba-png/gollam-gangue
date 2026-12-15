@@ -15,7 +15,20 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'],
+      /* Pas d'includeAssets : ces cinq icônes vivent dans public/, donc
+         elles sont déjà copiées dans dist/ et déjà ramassées par les
+         globPatterns ci-dessous. Les redéclarer ici les faisait figurer
+         DEUX FOIS dans le manifeste de précache.
+
+         Ça ne coûtait rien en téléchargement — Workbox regroupe deux
+         entrées de même adresse et même empreinte (PrecacheController :
+         il ne lève une erreur que si les empreintes DIFFÈRENT). Mais
+         c'est précisément là qu'était le risque : le jour où les deux
+         sources auraient calculé une empreinte différente pour la même
+         icône, le service worker aurait levé
+         add-to-cache-list-conflicting-entries À L'INSTALLATION, et le
+         mode hors-ligne serait mort d'un coup — chez tous les
+         commerçants à la fois. Une seule source, plus de piège. */
       manifest: {
         name: 'Gollam Platform',
         short_name: 'Gollam',
