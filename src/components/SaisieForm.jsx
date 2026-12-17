@@ -409,8 +409,28 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
                     onChange={v => { setClient(v); const k = v.trim().toLowerCase(); const trouve = clientsConnus.find(c => c.nom.toLowerCase() === k); if (trouve && trouve.phone && !clientPhone) setClientPhone(trouve.phone); }}
                     onPhone={p => setClientPhone(p)} />
                 </div>
-                <div><label style={labelStyle}>TÉLÉPHONE</label><input type="tel" value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="07 00 00 00 00" style={inputStyle} /></div>
+                <div>
+                  <label style={labelStyle}>TÉLÉPHONE</label>
+                  <input type="tel" value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="07 00 00 00 00" style={inputStyle} />
+                </div>
               </div>
+              {/* UN CRÉDIT SANS NUMÉRO EST UNE DETTE QU'ON NE PEUT PAS SUIVRE.
+                  On le dit ici, pendant que le client est encore devant le
+                  comptoir et que taper son numéro coûte une seconde — pas au
+                  moment de la relance, trois semaines plus tard, quand il est
+                  trop tard. On ne bloque rien : une vente ne s'empêche pas,
+                  et un commerçant qui n'a pas le numéro doit pouvoir
+                  enregistrer quand même. */}
+              {!clientPhone.trim() && (
+                <div style={{ display: "flex", gap: 6, alignItems: "flex-start", marginBottom: 10,
+                  background: C.yellow + "14", border: `1px solid ${C.yellow}44`, borderRadius: 10, padding: "8px 10px" }}>
+                  <span style={{ flexShrink: 0 }}>⚠️</span>
+                  <span style={{ fontSize: 11, color: C.text, lineHeight: 1.35 }}>
+                    Sans numéro, tu ne pourras pas le relancer par WhatsApp, et ses
+                    dettes ne se regrouperont pas avec ses autres achats.
+                  </span>
+                </div>
+              )}
               <div style={{ marginBottom: 10 }}>
                 <label style={labelStyle}>AVANCE VERSÉE (F)</label>
                 <input type="number" inputMode="numeric" value={avance} onChange={e => setAvance(e.target.value)} placeholder="0" style={inputStyle} />
