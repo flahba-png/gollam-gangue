@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { supabase, protegerStockageLocal } from "./supabase";
+import { fusionnerParTel } from "./clients";
 import { construireSauvegarde, messageSauvegarde } from "./sauvegarde";
 import { lireTout } from "./pagination";
 import { echapperLike } from "./like";
@@ -834,7 +835,22 @@ export default function App() {
     credits.forEach(c => add(c.client, c.client_phone));
     historique.forEach(h => add(h.details_facture?.client, h.details_facture?.clientPhone));
     clientsManuels.forEach(c => add(c.nom, c.phone));
-    return [...map.values()].sort((a, b) => a.nom.localeCompare(b.nom));
+
+    /* UN NUMÉRO, UNE SEULE ENTRÉE. Cette liste était rangée par nom, et
+       trois écrans s'en servent. La même personne notée « Ahmad » un jour
+       et « Flaba » le lendemain y figurait deux fois, avec le même numéro.
+       Les dégâts n'étaient pas cosmétiques :
+       - l'écran Promotions envoie son annonce WhatsApp à cette liste, une
+         ligne par entrée, avec sa propre marque « Envoyé ». La personne
+         recevait DEUX FOIS le même message, et cocher une ligne ne cochait
+         pas l'autre ;
+       - dans le champ client d'un crédit, choisir l'orthographe qui n'avait
+         pas le numéro créait une fiche de plus, sans numéro, qui ne se
+         regroupait avec rien.
+       Même règle que le Suivi Client et le Carnet : le numéro fait foi.
+       Chaque entrée garde ses autres orthographes, pour qu'on la retrouve
+       en tapant celle d'avant. */
+    return fusionnerParTel([...map.values()]).sort((a, b) => a.nom.localeCompare(b.nom));
   }, [credits, historique, clientsManuels]);
 
   // Au retour de la connexion, on resynchronise les données

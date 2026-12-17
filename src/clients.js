@@ -34,3 +34,19 @@ export const cleClient = (nom, phone) => {
    l'identité : les écrans l'interrogent, ils ne la réécrivent pas. */
 export const nomsDe = (c) => (c && c.noms && c.noms.length ? c.noms : [c && c.nom].filter(Boolean));
 export const estLui = (c, nom) => nomsDe(c).some(n => normNom(n) === normNom(nom));
+
+/* Regroupe une liste de { nom, phone } : une entrée par numéro, les autres
+   orthographes conservées dans `noms`. Sortie d'App.jsx pour être testable
+   seule — une règle qu'on ne peut pas éprouver n'est pas une règle, c'est
+   une intention. Les entrées sans numéro ne se rejoignent jamais : rien ne
+   dit que ce sont les mêmes gens. */
+export const fusionnerParTel = (entrees) => {
+  const sortie = [];
+  for (const e of entrees || []) {
+    const tel = chiffresTel(e && e.phone);
+    const jumeau = tel && sortie.find(g => chiffresTel(g.phone) === tel);
+    if (!jumeau) { sortie.push({ ...e, noms: [e.nom] }); continue; }
+    if (!jumeau.noms.some(n => normNom(n) === normNom(e.nom))) jumeau.noms.push(e.nom);
+  }
+  return sortie;
+};

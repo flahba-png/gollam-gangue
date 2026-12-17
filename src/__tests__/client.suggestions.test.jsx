@@ -101,3 +101,36 @@ describe("Champ client : les clients existants sortent", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
+
+/* Les entrées de cette liste sont maintenant regroupées par numéro : une
+   personne notée « Ahmad » puis « Flaba » n'apparaît qu'une fois, sous une
+   seule orthographe. Si la recherche ne portait que sur celle-là, regrouper
+   reviendrait à CACHER un client qu'on sait pourtant retrouver — le
+   commerçant taperait le nom qu'il a écrit l'an dernier et ne trouverait
+   rien, exactement la plainte qui avait fait remplacer le datalist. */
+describe("Champ client : on retrouve une ancienne orthographe", () => {
+  const REGROUPE = [
+    { nom: "Flaba", phone: "0700000001", noms: ["Flaba", "Ahmad"] },
+    { nom: "Awa Traoré", phone: "0700000002", noms: ["Awa Traoré"] },
+  ];
+
+  it("trouve le contact en tapant le nom qui ne s'affiche plus", () => {
+    render(<Champ clients={REGROUPE} />);
+    fireEvent.change(screen.getByLabelText("Client"), { target: { value: "ahmad" } });
+    expect(screen.getByText("Flaba")).toBeTruthy();
+  });
+
+  it("ne confond pas pour autant deux personnes différentes", () => {
+    render(<Champ clients={REGROUPE} />);
+    fireEvent.change(screen.getByLabelText("Client"), { target: { value: "ahmad" } });
+    expect(screen.queryByText("Awa Traoré")).toBeNull();
+  });
+
+  it("marche encore sans la liste d'orthographes", () => {
+    // Les anciens appels passent des entrées sans `noms` : elles ne doivent
+    // pas faire tomber le champ.
+    render(<Champ clients={[{ nom: "Awa Traoré", phone: "0700000002" }]} />);
+    fireEvent.change(screen.getByLabelText("Client"), { target: { value: "awa" } });
+    expect(screen.getByText("Awa Traoré")).toBeTruthy();
+  });
+});

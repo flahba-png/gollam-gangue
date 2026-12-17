@@ -40,8 +40,13 @@ export default function ClientSelect({
   const filtres = useMemo(() => {
     const s = nu(value);
     if (!s) return clients.slice(0, 20);
+    // On cherche aussi dans les AUTRES orthographes de la personne. Les
+    // entrées sont maintenant regroupées par numéro : taper « Ahmad » doit
+    // retrouver le contact même s'il s'affiche « Flaba », sinon regrouper
+    // reviendrait à cacher un client qu'on sait pourtant retrouver.
     const trouves = clients.filter(c =>
-      nu(c.nom).includes(s) || (c.phone || "").replace(/\D/g, "").includes(s)
+      nu(c.nom).includes(s) || (c.phone || "").replace(/\D/g, "").includes(s) ||
+      (c.noms || []).some(n => nu(n).includes(s))
     );
     // Le nom tapé est déjà écrit EXACTEMENT comme celui d'un client, et
     // c'est le seul qui corresponde : la liste resterait ouverte sur une
