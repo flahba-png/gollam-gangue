@@ -124,6 +124,11 @@ export default function App() {
   // alors que son patron paie — défaut signalé le 10 déc. 2026.
   const [planBoutique, setPlanBoutique] = useState(null);
   const [produits, setProduits] = useState([]);
+  /* Vignettes des articles (id -> petite image). Volontairement HORS du
+     chargement du catalogue : une requête à part, lancée après, dont l'échec
+     ne prive de rien d'autre que des images. Le catalogue doit arriver vite
+     même quand le réseau est mauvais — c'est lui qui permet de vendre. */
+  const [vignettes, setVignettes] = useState({});
   const [historique, setHistorique] = useState([]);
   const [credits, setCredits] = useState([]);
   const [transferts, setTransferts] = useState([]);
@@ -612,6 +617,22 @@ export default function App() {
   // Les photos produits sont lourdes (stockées en base). On ne les charge PAS
   // avec le catalogue : elles ne servent que dans l'onglet Stock, qui va les
   // chercher lui-même. Sinon chaque ouverture de l'app télécharge des Mo inutiles.
+  /* Les vignettes arrivent à part, et en dernier. ~2 Ko par article
+     photographié, contre ~50 Ko pour la photo pleine : c'est ce rapport qui
+     rend la vente en images possible sur un téléphone en réseau faible.
+     Aucun `await` depuis l'appelant : l'application reste utilisable pendant
+     que les images arrivent, et s'en passe si elles n'arrivent jamais. */
+  const chargerVignettes = (ids) => {
+    supabase.from("produits").select("id, photo_min").in("boutique_id", ids)
+      .not("photo_min", "is", null)
+      .then(({ data, error }) => {
+        if (error) return; // base sans la migration 60 : on vend sans images
+        const map = {};
+        (data || []).forEach(p => { if (p.photo_min) map[p.id] = p.photo_min; });
+        setVignettes(map);
+      });
+  };
+
   const chargerProduitsSansPhoto = async (ids) => {
     /* Par tranches : trié par nom et plafonné à 1 000 lignes par
        PostgREST, un catalogue de plus de 1 000 articles perdait en
@@ -688,6 +709,7 @@ export default function App() {
       }
 
       setProduits(prods || []);
+      chargerVignettes(ids);
       setHistorique(histo || []);
       setCredits(creds || []);
       setTransferts(transf || []);
@@ -1746,7 +1768,7 @@ export default function App() {
                 🌍 Vue globale active.<br />Choisis une boutique précise en haut pour enregistrer une opération.
               </div>
             ) : (
-              <SaisieForm produits={produits} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} />
+              <SaisieForm produits={produits} vignettes={vignettes} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} />
             )}
           </div>
         )}

@@ -9,11 +9,24 @@ import { Icone } from "../icones";
 //   - onSelect(p): appelé avec l'objet produit choisi (ou null si effacé)
 //   - autoriserNouveau : si true, propose "Nouveau produit" quand rien ne correspond
 //   - onNouveau(nom)   : appelé quand l'utilisateur valide un nouveau nom
+const CLE_MODE = "gangue_vente_images";
+
 export default function ProduitSelect({
   produits, value, onSelect, placeholder = "Rechercher un produit...",
-  autoriserNouveau = false, onNouveau,
+  autoriserNouveau = false, onNouveau, vignettes = {},
 }) {
   const [q, setQ] = useState("");
+  /* Mode images : une grille de photos au lieu d'une liste de noms. Pensé
+     pour les commerçants qui lisent mal — mais reconnaître une image va
+     aussi plus vite que lire quarante noms quand on lit très bien. Le choix
+     est gardé : on ne le redemande pas à chaque vente. */
+  const [modeImages, setModeImages] = useState(() => {
+    try { return localStorage.getItem(CLE_MODE) === "1"; } catch { return false; }
+  });
+  const basculerMode = () => setModeImages(v => {
+    try { localStorage.setItem(CLE_MODE, v ? "0" : "1"); } catch { /* navigation privée */ }
+    return !v;
+  });
   const [ouvert, setOuvert] = useState(false);
   const [surbrillance, setSurbrillance] = useState(0);
   const boxRef = useRef(null);
@@ -48,6 +61,15 @@ export default function ProduitSelect({
       (g.compatibilite || "").toLowerCase().includes(s)
     ).slice(0, 30);
   }, [groupes, q]);
+
+  /* Un groupe rassemble plusieurs lignes de stock du même nom : la vignette
+     est celle du premier de ses articles qui en a une. */
+  const vignetteDe = (g) => {
+    for (const id of (g.ids || [g.id])) if (vignettes[id]) return vignettes[id];
+    return "";
+  };
+  // Le bouton « images » n'a de sens que s'il y a des images à montrer.
+  const desImages = useMemo(() => filtres.some(g => vignetteDe(g)), [filtres, vignettes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ferme au clic extérieur
   useEffect(() => {
@@ -107,15 +129,55 @@ export default function ProduitSelect({
         <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, zIndex: 50,
           background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, maxHeight: 240, overflowY: "auto",
           boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}>
+          {desImages && (
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); basculerMode(); }}
+              aria-pressed={modeImages}
+              style={{ width: "100%", padding: "7px 12px", background: C.surface2, border: "none",
+                borderBottom: `1px solid ${C.border}`, color: C.green, fontSize: 12, fontWeight: "bold",
+                cursor: "pointer", textAlign: "left" }}>
+              {modeImages ? "☰  Voir la liste" : "▦  Voir les images"}
+            </button>
+          )}
           {filtres.length === 0 && !autoriserNouveau && (
             <div style={{ padding: "10px 12px", color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun produit trouvé.</div>
           )}
-          {filtres.map((g, i) => {
+          {modeImages && desImages && (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, padding: 6 }}>
+              {filtres.map((g, i) => {
+                const rupture = (g.stockTotal || 0) <= 0;
+                const img = vignetteDe(g);
+                return (
+                  <div key={g.nom} onMouseEnter={() => setSurbrillance(i)}
+                    onMouseDown={(e) => { e.preventDefault(); choisir(g); }}
+                    style={{ cursor: "pointer", borderRadius: 10, overflow: "hidden", textAlign: "center",
+                      border: `1px solid ${i === surbrillance ? C.green : C.border}`,
+                      background: i === surbrillance ? C.surface2 : "transparent", padding: 6,
+                      opacity: rupture ? 0.55 : 1 }}>
+                    {img
+                      ? <img src={img} alt="" style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "cover", borderRadius: 8, display: "block" }} />
+                      : <div style={{ width: "100%", aspectRatio: "1 / 1", borderRadius: 8, background: C.surface2,
+                          display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 20 }}>?</div>}
+                    <div style={{ color: C.text, fontSize: 12, marginTop: 5, overflow: "hidden",
+                      textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.nom}</div>
+                    <div style={{ fontSize: 11, fontWeight: "bold", color: rupture ? C.red : C.green }}>
+                      {rupture ? "rupture" : `stock ${g.stockTotal}`}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {!(modeImages && desImages) && filtres.map((g, i) => {
             const rupture = (g.stockTotal || 0) <= 0;
             return (
               <div key={g.nom} onMouseEnter={() => setSurbrillance(i)} onMouseDown={(e) => { e.preventDefault(); choisir(g); }}
                 style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 12px", cursor: "pointer",
                   background: i === surbrillance ? C.surface2 : "transparent", borderBottom: `1px solid ${C.border}` }}>
+                {desImages && (
+                  vignetteDe(g)
+                    ? <img src={vignetteDe(g)} alt="" style={{ width: 34, height: 34, borderRadius: 6, objectFit: "cover", marginRight: 9, flexShrink: 0 }} />
+                    : <div style={{ width: 34, height: 34, borderRadius: 6, background: C.surface2, marginRight: 9, flexShrink: 0 }} />
+                )}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ color: C.text, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.nom}</div>
                   {g.reference_oem && <div style={{ color: C.blue, fontSize: 11 }}>réf. {g.reference_oem}</div>}
