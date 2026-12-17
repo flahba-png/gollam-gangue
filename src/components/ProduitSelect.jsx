@@ -25,10 +25,12 @@ export default function ProduitSelect({
   const [modeImages, setModeImages] = useState(() => {
     try { return localStorage.getItem(CLE_MODE) === "1"; } catch { return false; }
   });
-  const basculerMode = () => setModeImages(v => {
-    try { localStorage.setItem(CLE_MODE, v ? "0" : "1"); } catch { /* navigation privée */ }
-    return !v;
-  });
+  /* Images imposées par une recherche vocale.
+     Répondre par une liste de noms à quelqu'un qui vient de PARLER annule
+     tout l'intérêt : s'il a parlé, c'est souvent parce qu'il ne lit pas.
+     On montre donc les photos, mais sans réécrire sa préférence rangée —
+     un geste explicite reste le seul à la changer. */
+  const [imagesForcees, setImagesForcees] = useState(false);
   /* RECHERCHE VOCALE — le commerçant dit le nom, la liste se réduit.
      On ne transcrit pas pour transcrire : on rapproche ce qui a été entendu
      des noms DÉJÀ ÉCRITS du catalogue. Le nom écrit ne bouge pas, donc le
@@ -36,7 +38,7 @@ export default function ProduitSelect({
   const [dit, setDit] = useState("");        // ce qu'on a compris, montré au patron
   const [nomsVocaux, setNomsVocaux] = useState([]); // noms retenus, du plus proche au moins
   const [msgVocal, setMsgVocal] = useState("");
-  const oublierVocal = () => { setDit(""); setNomsVocaux([]); setMsgVocal(""); };
+  const oublierVocal = () => { setDit(""); setNomsVocaux([]); setMsgVocal(""); setImagesForcees(false); };
   const [ouvert, setOuvert] = useState(false);
   const [surbrillance, setSurbrillance] = useState(0);
   const boxRef = useRef(null);
@@ -129,6 +131,7 @@ export default function ProduitSelect({
     setDit(meilleur.dite);
     setNomsVocaux(meilleur.trouves);
     setQ(""); // parler est l'action la plus récente : elle remplace la frappe
+    setImagesForcees(meilleur.trouves.length > 0);
     setOuvert(true);
     setSurbrillance(0);
     setMsgVocal(meilleur.trouves.length
@@ -138,6 +141,18 @@ export default function ProduitSelect({
 
   // Le bouton « images » n'a de sens que s'il y a des images à montrer.
   const desImages = useMemo(() => filtres.some(g => vignetteDe(g)), [filtres, vignettes]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ce qui est RÉELLEMENT à l'écran : la préférence rangée, ou les images
+  // imposées par une recherche vocale.
+  const enImages = (modeImages || imagesForcees) && desImages;
+  /* La bascule agit sur ce qu'on voit, pas sur la préférence en coulisse :
+     après une recherche vocale, « Voir la liste » doit vraiment rendre la
+     liste, sinon le bouton ment. */
+  const basculerMode = () => {
+    const versImages = !enImages;
+    setImagesForcees(false);
+    setModeImages(versImages);
+    try { localStorage.setItem(CLE_MODE, versImages ? "1" : "0"); } catch { /* navigation privée */ }
+  };
 
   // Ferme au clic extérieur
   useEffect(() => {
@@ -222,17 +237,17 @@ export default function ProduitSelect({
           boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}>
           {desImages && (
             <button type="button" onMouseDown={(e) => { e.preventDefault(); basculerMode(); }}
-              aria-pressed={modeImages}
+              aria-pressed={enImages}
               style={{ width: "100%", padding: "7px 12px", background: C.surface2, border: "none",
                 borderBottom: `1px solid ${C.border}`, color: C.green, fontSize: 12, fontWeight: "bold",
                 cursor: "pointer", textAlign: "left" }}>
-              {modeImages ? "☰  Voir la liste" : "▦  Voir les images"}
+              {enImages ? "☰  Voir la liste" : "▦  Voir les images"}
             </button>
           )}
           {filtres.length === 0 && !autoriserNouveau && (
             <div style={{ padding: "10px 12px", color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun produit trouvé.</div>
           )}
-          {modeImages && desImages && (
+          {enImages && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, padding: 6 }}>
               {filtres.map((g, i) => {
                 const rupture = (g.stockTotal || 0) <= 0;
@@ -267,7 +282,7 @@ export default function ProduitSelect({
               })}
             </div>
           )}
-          {!(modeImages && desImages) && filtres.map((g, i) => {
+          {!enImages && filtres.map((g, i) => {
             const rupture = (g.stockTotal || 0) <= 0;
             return (
               <div key={g.nom} onMouseEnter={() => setSurbrillance(i)} onMouseDown={(e) => { e.preventDefault(); choisir(g); }}

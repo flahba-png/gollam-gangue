@@ -14,6 +14,9 @@ import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ProduitSelect from "../components/ProduitSelect";
 
+// Vignettes : sans elles, la grille d'images n'a rien à montrer.
+const VIGNETTES = { 1: "data:image/jpeg;base64,CASQUE", 2: "data:image/jpeg;base64,PNEU" };
+
 const PRODUITS = [
   { id: 1, nom: "CASQUE INTEGRAL", stock: 4, prix_vente: 25000 },
   { id: 2, nom: "PNEU AVANT 2.75", stock: 12, prix_vente: 18000 },
@@ -44,6 +47,9 @@ const ouvrirListe = async (user) => {
   await waitFor(() => expect(screen.getByText("CASQUE INTEGRAL")).toBeTruthy());
 };
 const micro = () => screen.queryByLabelText(/Dire le nom de l'article/i);
+// La grille se reconnaît à ses deux colonnes. Le nom de l'article s'affiche
+// dans les deux vues, donc le texte seul ne dit pas laquelle est à l'écran.
+const grille = () => document.querySelector('[style*="grid-template-columns: 1fr 1fr"]');
 const noms = () => PRODUITS.map(p => p.nom).filter(n => screen.queryByText(n));
 
 beforeEach(() => {
@@ -137,6 +143,51 @@ describe("Recherche vocale : un chemin de plus, jamais le seul", () => {
     instances[0].dire("casque integral");
     await waitFor(() => expect(noms()).toEqual(["CASQUE INTEGRAL"]));
     expect(screen.getByPlaceholderText(/Rechercher/i).value).toBe("");
+  });
+
+  it("répond en IMAGES à qui a parlé, même s'il était en mode liste", async () => {
+    /* Répondre par une liste de noms écrits à quelqu'un qui vient de parler
+       annule tout l'intérêt : s'il a parlé, c'est souvent parce qu'il ne
+       lit pas. */
+    const { user } = poser({ vignettes: VIGNETTES });
+    await ouvrirListe(user);
+    /* On s'appuie sur l'intitulé du bouton, pas sur un comptage d'images :
+       le mode liste affiche déjà de petites vignettes dans ses rangées. Ce
+       bouton propose toujours l'AUTRE vue, donc « Voir les images » prouve
+       qu'on est en liste. */
+    expect(screen.getByText(/Voir les images/i)).toBeTruthy();
+    await user.click(micro());
+    await waitFor(() => expect(instances).toHaveLength(1));
+    instances[0].dire("casque integral");
+    await waitFor(() => expect(screen.getByText(/Voir la liste/i)).toBeTruthy());
+    expect(grille()).toBeTruthy();
+  });
+
+  it("mais « Voir la liste » rend vraiment la liste après une recherche vocale", async () => {
+    // Sinon le bouton ment : il dit « liste » et laisse les images.
+    const { user } = poser({ vignettes: VIGNETTES });
+    await ouvrirListe(user);
+    await user.click(micro());
+    await waitFor(() => expect(instances).toHaveLength(1));
+    instances[0].dire("casque integral");
+    await waitFor(() => expect(screen.getByText(/Voir la liste/i)).toBeTruthy());
+    await user.click(screen.getByText(/Voir la liste/i));
+    await waitFor(() => expect(screen.getByText(/Voir les images/i)).toBeTruthy());
+  });
+
+  it("ne force pas les images quand il n'y en a aucune à montrer", async () => {
+    const { user } = poser(); // aucune vignette
+    await ouvrirListe(user);
+    await user.click(micro());
+    await waitFor(() => expect(instances).toHaveLength(1));
+    instances[0].dire("casque integral");
+    await waitFor(() => expect(noms()).toEqual(["CASQUE INTEGRAL"]));
+    // Sans vignette, pas même le bouton de bascule : rien à montrer.
+    expect(screen.queryByText(/Voir la liste/i)).toBeNull();
+    expect(screen.queryByText(/Voir les images/i)).toBeNull();
+    /* Et surtout pas une grille de cases vides, qui serait pire qu'une
+       liste : on n'y reconnaîtrait rien du tout. */
+    expect(grille()).toBeNull();
   });
 
   it("dit ce qui marche encore quand le réseau manque", async () => {
