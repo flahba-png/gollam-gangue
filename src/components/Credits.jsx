@@ -26,9 +26,15 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
   // On ne charge que les vignettes, et jamais en bloquant : si le réseau ne
   // suit pas, l'écran s'affiche sans les photos. Les dettes passent avant
   // les images — c'est pour les dettes qu'on ouvre cet écran.
-  const [photosClients, setPhotosClients] = useState({});
+  /* On range la boutique AVEC les photos plutôt que de vider l'état quand
+     elle change. Appeler setState directement dans un effet est à la fois
+     interdit par la règle des hooks et inutile ici : il suffit d'ignorer des
+     photos qui ne sont pas celles de la boutique affichée. Sans ça, changer
+     de boutique montrerait brièvement les visages de la précédente en face
+     des noms de la nouvelle. */
+  const [photosClients, setPhotosClients] = useState({ bid: null, map: {} });
   useEffect(() => {
-    if (!boutiqueId) { setPhotosClients({}); return undefined; }
+    if (!boutiqueId) return undefined;
     let vivant = true;
     /* Pas de .not("photo_min","is",null) ici : le tri se fait juste en
        dessous, en JavaScript. Écarter les valeurs nulles côté base ne
@@ -46,12 +52,16 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
         data.forEach(cl => {
           if (cl.nom && cl.photo_min) m[String(cl.nom).trim().toLowerCase()] = cl.photo_min;
         });
-        setPhotosClients(m);
+        setPhotosClients({ bid: boutiqueId, map: m });
       })
       .catch(() => {});
     return () => { vivant = false; };
   }, [boutiqueId]);
-  const photoDuClient = (nom) => photosClients[String(nom || "").trim().toLowerCase()] || "";
+  const photoDuClient = (nom) => (
+    photosClients.bid === boutiqueId
+      ? photosClients.map[String(nom || "").trim().toLowerCase()] || ""
+      : ""
+  );
 
   // Saisie d'une dette contractée avant l'installation de l'application.
   const [detteAvant, setDetteAvant] = useState(false);
@@ -69,6 +79,25 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
     if (!c.client_phone) { onStatut(`⚠️ ${c.client} n'a pas de numéro : impossible d'envoyer un SMS.`); return; }
     relanceSMS(infosDe(c), boutique);
   };
+
+  /* UN CONTACT, UNE CARTE.
+     Trois crédits d'Amadou faisaient trois cartes « Amadou » empilées. Ce
+     n'est pas qu'encombrant : ça empêche de voir ce qu'une personne doit AU
+     TOTAL, qui est la seule question qu'on se pose devant ce carnet. On
+     regroupe par personne et on garde les lignes à l'intérieur —
+     l'encaissement se fait par crédit, pas par personne. */
+  const groupesClients = useMemo(() => {
+    const map = new Map();
+    credits.forEach(c => {
+      const cle = String(c.client || "").trim().toLowerCase() || "(sans nom)";
+      if (!map.has(cle)) map.set(cle, { cle, nom: c.client || "(sans nom)", total: 0, lignes: [] });
+      const g = map.get(cle);
+      g.total += c.reste_a_payer || 0;
+      g.lignes.push(c);
+    });
+    // Le plus endetté d'abord : c'est par lui qu'on commence une tournée.
+    return [...map.values()].sort((x, y) => y.total - x.total);
+  }, [credits]);
 
   const [montantsRembours, setMontantsRembours] = useState({});
   // Date des versements saisis sur cet écran. Un versement est de l'argent qui
@@ -292,7 +321,7 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 13 }}>📒 {t("carnet_credits").toUpperCase()}</div>
           <span style={{ background: C.yellow + "22", color: C.yellow, border: `1px solid ${C.yellow}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
-            {credits.length} client(s) · {fmt(kpi.dettes)}
+            {groupesClients.length} client(s) · {fmt(kpi.dettes)}
           </span>
         </div>
 
@@ -301,21 +330,37 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
             detail="Les crédits apparaissent ici dès qu'une vente est enregistrée en crédit." />
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {credits.map(c => (
-              <div key={c.id} style={{ background: C.surface2, padding: 14, borderRadius: R.carte, border: `1px solid ${C.border}` }}>
-                {/* EN-TÊTE : qui, et combien il reste. Rien d'autre à cette taille. */}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-                  <AvatarClient photo={photoDuClient(c.client)} nom={c.client} taille={38} />
-                  <div style={{ fontWeight: 700, color: C.text, fontSize: TAILLES.moyen, flex: 1, minWidth: 0,
-                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.client}</div>
+            {groupesClients.map(gc => (
+              <div key={gc.cle} style={{ background: C.surface2, padding: 14, borderRadius: R.carte, border: `1px solid ${C.border}` }}>
+                {/* EN-TÊTE DU CONTACT : le visage, le nom, et ce qu'il doit EN
+                    TOUT. C'est la question qu'on se pose devant ce carnet,
+                    donc elle est en haut et en gros. */}
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <AvatarClient photo={photoDuClient(gc.nom)} nom={gc.nom} taille={44} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, color: C.text, fontSize: TAILLES.moyen,
+                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{gc.nom}</div>
+                    <div style={{ color: C.muted, fontSize: TAILLES.texte }}>
+                      {gc.lignes.length} crédit{gc.lignes.length > 1 ? "s" : ""}
+                    </div>
+                  </div>
                   <div style={{ color: C.red, fontWeight: 700, fontSize: TAILLES.gros, flexShrink: 0, whiteSpace: "nowrap" }}>
-                    {fmt(c.reste_a_payer)}
+                    {fmt(gc.total)}
                   </div>
                 </div>
 
-                {/* LIGNE DE DÉTAIL : l'article, puis la date et le retard. */}
-                <div style={{ fontSize: TAILLES.texte, color: C.muted, marginTop: 3,
-                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.article}</div>
+                {/* SES CRÉDITS, un par un : c'est à ce niveau que l'argent
+                    s'encaisse, pas au niveau du contact. */}
+                {gc.lignes.map(c => (
+              <div key={c.id} style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, marginTop: 10 }}>
+                {/* L'ARTICLE, ET CE QUI RESTE SUR CE CRÉDIT-LÀ. */}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+                  <div style={{ fontSize: TAILLES.texte, color: C.muted, flex: 1, minWidth: 0,
+                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.article}</div>
+                  <div style={{ color: C.red, fontWeight: 700, fontSize: TAILLES.moyen, flexShrink: 0, whiteSpace: "nowrap" }}>
+                    {fmt(c.reste_a_payer)}
+                  </div>
+                </div>
                 <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
                   {c.date && (
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: TAILLES.texte, color: C.muted }}>
@@ -375,6 +420,8 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
                     📩 SMS
                   </button>
                 </div>
+              </div>
+                ))}
               </div>
             ))}
           </div>

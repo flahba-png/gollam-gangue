@@ -45,9 +45,21 @@ const rendre = () => render(
     onStatut={vi.fn()} onRefresh={() => {}} boutique={{ nom: "Boutique Test" }} />
 );
 
+/* Remonte depuis le nom jusqu'à l'ancêtre qui porte le visage.
+
+   Les crédits sont regroupés par personne : le nom et l'avatar ne sont plus
+   dans la même rangée, le nom vit dans un bloc avec « N crédit(s) ». On
+   grimpe donc de quelques niveaux au lieu de supposer un parent direct —
+   sinon ce test casse au premier remaniement d'affichage sans qu'aucune
+   photo ait cessé de s'afficher. */
 const imageDe = (nom) => {
-  const ligne = [...document.querySelectorAll("div")].find(d => d.textContent?.trim() === nom);
-  return ligne?.parentElement?.querySelector("img") || null;
+  let n = [...document.querySelectorAll("div")].find(d => d.textContent?.trim() === nom);
+  for (let i = 0; n && i < 4; i++) {
+    const img = n.querySelector("img");
+    if (img) return img;
+    n = n.parentElement;
+  }
+  return null;
 };
 
 beforeEach(() => { reponseClients = { data: [], error: null }; selectsDemandes = []; });
