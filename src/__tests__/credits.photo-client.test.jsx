@@ -34,8 +34,11 @@ vi.mock("../supabase", () => ({
 import Credits from "../components/Credits";
 
 const PHOTO = "data:image/jpeg;base64,VISAGE";
+// Un numéro par personne : c'est lui qui fait foi pour regrouper, donc un
+// numéro partagé ferait d'Amadou et de Fatou un seul contact.
+const TELS = { Amadou: "2250700000001", Fatou: "2250700000002" };
 const fiche = (id, client, reste) => ({
-  id, client, client_phone: "2250700000001", article: "1x Batterie",
+  id, client, client_phone: TELS[client] || "2250700000009", article: "1x Batterie",
   total: reste, avance: 0, reste_a_payer: reste, date: "08/12/2026",
 });
 const CREDITS = [fiche("c1", "Amadou", 25000), fiche("c2", "Fatou", 12000)];

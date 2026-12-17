@@ -10,11 +10,14 @@ import { ouvrirImpression, BLOQUEE } from "../impression";
 import { echapperLike } from "../like";
 import { compresserPhoto } from "../affiche";
 import AvatarClient from "./AvatarClient";
+import { chiffresTel, cleClient, nomsDe, estLui } from "../clients";
 
 // Suivi Client : ergonomie type messagerie (liste de discussions + fil par client).
 // Le fil mélange : transactions/reçus (historique), alerte "reste à payer" (crédits)
 // et notes texte internes (table notes_client).
 const norm = (s) => String(s || "").trim().toLowerCase();
+
+
 
 // Même arithmétique que pour les articles : une vignette pèse un ordre de
 // grandeur de moins qu'une photo, et c'est ce rapport-là qui rend une liste
@@ -353,40 +356,97 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   // Agrège les clients depuis crédits + historique (ventes nominatives)
   const clients = useMemo(() => {
     const map = new Map();
-    const getC = (nom) => {
-      const k = norm(nom);
-      if (!map.has(k)) map.set(k, { nom: nom.trim(), phone: "", dette: 0, totalAchats: 0, dernierTs: 0, apercu: "" });
-      return map.get(k);
+    /* On range par NUMÉRO quand il y en a un, par nom sinon.
+       Regrouper par le nom seul avait deux défauts symétriques, et le second
+       était déjà là avant qu'on touche à quoi que ce soit :
+       - « Ahmad » et « Flaba » au même numéro faisaient deux contacts ;
+       - deux « Amadou » à des numéros DIFFÉRENTS n'en faisaient qu'un, et
+         leurs dettes se mélangeaient. C'est le plus grave des deux. */
+    const getC = (nom, phone) => {
+      const k = cleClient(nom, phone);
+      if (!map.has(k)) map.set(k, { nom: String(nom || "").trim(), phone: phone || "", noms: [], dette: 0, totalAchats: 0, dernierTs: 0, apercu: "" });
+      const c = map.get(k);
+      if (phone && !c.phone) c.phone = phone;
+      /* On collecte ICI chaque orthographe rencontrée. C'est le seul endroit
+         où elles passent : une fois rangées sous le même numéro, « Ahmad »
+         et « Flaba » tombent dans la même fiche et la seconde serait perdue
+         sans retour — or c'est par ces noms-là que le fil, les notes et les
+         crédits retrouvent les transactions d'avant. */
+      const n = String(nom || "").trim();
+      if (n && !c.noms.some(x => norm(x) === norm(n))) c.noms.push(n);
+      return c;
     };
     credits.forEach(cr => {
       if (!cr.client) return;
-      const c = getC(cr.client);
+      const c = getC(cr.client, cr.client_phone);
       c.dette += cr.reste_a_payer || 0;
-      if (cr.client_phone && !c.phone) c.phone = cr.client_phone;
       const ts = new Date(cr.created_at || cr.date || 0).getTime();
-      if (ts > c.dernierTs) { c.dernierTs = ts; c.apercu = `📒 Crédit : ${cr.article || ""}`; }
+      if (ts > c.dernierTs) { c.dernierTs = ts; c.apercu = `📒 Crédit : ${cr.article || ""}`; if (cr.client) c.nom = String(cr.client).trim(); }
     });
     historique.forEach(h => {
       const nom = h.details_facture?.client;
       if (!nom || nom === "Client Comptoir") return;
-      const c = getC(nom);
+      const c = getC(nom, h.details_facture?.clientPhone);
       c.totalAchats += h.montant || 0;
-      if (h.details_facture?.clientPhone && !c.phone) c.phone = h.details_facture.clientPhone;
       const ts = new Date(h.created_at || `${h.date_iso}T${h.heure || "00:00"}`).getTime();
-      if (ts > c.dernierTs) { c.dernierTs = ts; c.apercu = h.texte || ""; }
+      if (ts > c.dernierTs) { c.dernierTs = ts; c.apercu = h.texte || ""; c.nom = String(nom).trim(); }
     });
     // Clients ajoutés manuellement (apparaissent même sans achat)
     clientsManuels.forEach(cl => {
       if (!cl.nom) return;
-      const c = getC(cl.nom);
-      if (cl.phone && !c.phone) c.phone = cl.phone;
+      const c = getC(cl.nom, cl.phone);
       if (cl.photo_min && !c.photo_min) c.photo_min = cl.photo_min;
       if (!c.apercu) c.apercu = "Nouveau client";
     });
-    return [...map.values()].sort((a, b) => b.dernierTs - a.dernierTs);
+    /* FUSION DES FICHES D'UNE MÊME PERSONNE — LE NUMÉRO FAIT FOI.
+
+       Décision du patron, prise sur le terrain contre la prudence
+       théorique : « Ahmad » et « Flaba » au même numéro étaient le même
+       client, et rien dans les deux noms ne permettait de le deviner. Il
+       note le surnom, le prénom, parfois le quartier, mais il compose
+       toujours le même numéro.
+
+       Contrepartie assumée : un téléphone partagé (un mari et sa femme)
+       réunira deux personnes et additionnera leurs dettes. La fiche affiche
+       pour cette raison les autres orthographes sous le nom.
+
+       Chaque fiche fusionnée GARDE toutes ses orthographes dans `noms` : le
+       fil, les notes et les crédits sont retrouvés par le nom tel qu'il a
+       été écrit à l'époque. Sans ça, fusionner ferait disparaître de
+       l'écran les achats enregistrés sous l'ancienne orthographe — ce qui
+       serait pire que le doublon qu'on corrige. */
+    /* Une même personne peut tout de même arriver en deux morceaux : notée
+       avec son numéro sur un crédit, sans numéro sur une vente. On rattache
+       donc les fiches SANS numéro à celle qui en a un et qui porte le même
+       nom. Deux fiches sans numéro, elles, ne se rejoignent jamais : elles
+       n'ont aucun repère commun. */
+    const fiches = [...map.values()].map(c => ({ ...c, noms: c.noms.length ? [...c.noms] : [c.nom] }));
+    const avecTel = fiches.filter(f => chiffresTel(f.phone));
+    const fusionnees = [];
+    for (const f of fiches) {
+      const tel = chiffresTel(f.phone);
+      const jumeau = tel
+        ? fusionnees.find(g => chiffresTel(g.phone) === tel)
+        : avecTel.find(g => norm(g.nom) === norm(f.nom)) && fusionnees.find(g => norm(g.nom) === norm(f.nom) && chiffresTel(g.phone));
+      if (!jumeau) { fusionnees.push(f); continue; }
+      jumeau.dette += f.dette;
+      jumeau.totalAchats += f.totalAchats;
+      if (!jumeau.photo_min && f.photo_min) jumeau.photo_min = f.photo_min;
+      // L'orthographe retenue est la plus récente : celle que le patron
+      // écrit aujourd'hui, donc celle qu'il reconnaîtra.
+      if (f.dernierTs > jumeau.dernierTs) {
+        jumeau.dernierTs = f.dernierTs; jumeau.apercu = f.apercu; jumeau.nom = f.nom;
+      }
+      f.noms.forEach(n => { if (!jumeau.noms.some(x => norm(x) === norm(n))) jumeau.noms.push(n); });
+    }
+    return fusionnees.sort((a, b) => b.dernierTs - a.dernierTs);
   }, [credits, historique, clientsManuels]);
 
-  const filtres = clients.filter(c => !archives.includes(norm(c.nom)) && (!recherche || norm(c.nom).includes(norm(recherche))));
+
+  // La recherche porte sur toutes les orthographes : taper « Ahmad » doit
+  // retrouver le contact même s'il s'affiche « Flaba ».
+  const filtres = clients.filter(c => !archives.includes(norm(c.nom)) &&
+    (!recherche || nomsDe(c).some(n => norm(n).includes(norm(recherche)))));
 
   // Clients endormis : pas d'achat depuis 60 jours (et joignables) → à relancer
   const SEUIL_INACTIF_JOURS = 60;
@@ -407,7 +467,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   const chargerNotes = useCallback(async () => {
     if (!clientSel || !boutiqueId) { setNotes([]); return; }
     const { data } = await supabase.from("notes_client").select("*")
-      .eq("boutique_id", boutiqueId).ilike("client", echapperLike(clientSel.nom)).order("created_at");
+      .eq("boutique_id", boutiqueId).in("client", nomsDe(clientSel)).order("created_at");
     setNotes(data || []);
   }, [clientSel, boutiqueId]);
   useEffect(() => { chargerNotes(); }, [chargerNotes]);
@@ -417,7 +477,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
     if (!clientSel) return [];
     const items = [];
     historique.forEach(h => {
-      if (norm(h.details_facture?.client) !== norm(clientSel.nom)) return;
+      if (!estLui(clientSel, h.details_facture?.client)) return;
       const ts = new Date(h.created_at || `${h.date_iso}T${h.heure || "00:00"}`).getTime();
       const estVersement = ["Remboursement Partiel", "Solde de Compte"].includes(h.details_facture?.type) || (h.texte || "").includes("Versement");
       items.push({ ts, kind: estVersement ? "paiement" : (h.type === "retour" ? "retour" : "achat"), h });
@@ -446,7 +506,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
     if (montant > (clientSel.dette || 0)) { onStatut && onStatut(`⚠️ Dépasse la dette (${fmt(clientSel.dette)}).`); return; }
 
     const fiches = credits
-      .filter(c => norm(c.client) === norm(clientSel.nom) && (c.reste_a_payer || 0) > 0)
+      .filter(c => estLui(clientSel, c.client) && (c.reste_a_payer || 0) > 0)
       .sort((a, b) => new Date(a.created_at || a.date || 0) - new Date(b.created_at || b.date || 0));
 
     /* Un client solde plusieurs fiches de crédit d'un coup. Aucune de ces
@@ -611,6 +671,14 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
               <AvatarClient photo={c.photo_min} nom={c.nom} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ color: C.text, fontSize: 14, fontWeight: "bold", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.nom}</div>
+                {/* Les autres noms enregistrés sous ce numéro. Sans ça, la
+                    fiche unique serait mystérieuse : le patron chercherait
+                    « Ahmad » sans comprendre où il est passé. */}
+                {nomsDe(c).length > 1 && (
+                  <div style={{ color: C.muted, fontSize: 11, fontStyle: "italic", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    aussi : {nomsDe(c).filter(n => norm(n) !== norm(c.nom)).join(", ")}
+                  </div>
+                )}
                 <div style={{ color: C.muted, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.apercu || "—"}</div>
               </div>
               <div style={{ textAlign: "right", flexShrink: 0 }}>

@@ -29,8 +29,14 @@ vi.mock("../supabase", () => ({
 
 import Credits from "../components/Credits";
 
-const credit = (id, client, article, reste) => ({
-  id, client, client_phone: "2250700000001", article,
+/* Un numéro par personne. Ce fichier en donnait un seul à tout le monde,
+   Fatou comprise : écrit à l'époque où le regroupement se faisait sur le nom,
+   le numéro n'y servait à rien. Maintenant que c'est lui qui fait foi, un
+   numéro partagé réunirait Amadou et Fatou — à juste titre. Le regroupement
+   par numéro a son propre fichier ; ici on teste le nom. */
+const TELS = { Fatou: "2250700000002" };
+const credit = (id, client, article, reste, phone) => ({
+  id, client, client_phone: phone || TELS[client] || "2250700000001", article,
   total: reste, avance: 0, reste_a_payer: reste, date: "08/12/2026",
 });
 
@@ -117,5 +123,59 @@ describe("Carnet de crédits regroupé par personne", () => {
   it("supporte un crédit sans nom sans tout casser", () => {
     rendre([credit("c9", "", "1x Chose", 1000)]);
     expect(screen.getByText("1x Chose")).toBeTruthy();
+  });
+});
+
+/* « N'oublie pas les mêmes numéros là. » Le carnet regroupait déjà par le
+   nom ; le patron a demandé que le numéro fasse foi ici aussi, comme dans le
+   Suivi Client. Deux écrans qui appliqueraient deux règles donneraient deux
+   dettes différentes pour la même personne — c'est tout l'intérêt. */
+describe("Carnet de crédits : le numéro fait foi", () => {
+  const TEL = "2250700000777";
+
+  it("réunit deux noms sans rapport portant le même numéro", () => {
+    rendre([
+      credit("a1", "Ahmad", "1x Batterie", 10000, TEL),
+      credit("a2", "Flaba", "2x Pneu", 15000, TEL),
+    ]);
+    expect(screen.getByText(/1 client\(s\)/)).toBeTruthy();
+    const carte = screen.getByText(/aussi :/i).closest("div").parentElement;
+    expect(carte.textContent).toMatch(/Ahmad/i);
+    expect(carte.textContent).toMatch(/Flaba/i);
+  });
+
+  it("additionne ce que la personne doit sur ses deux noms", () => {
+    rendre([
+      credit("a1", "Ahmad", "1x Batterie", 10000, TEL),
+      credit("a2", "Flaba", "2x Pneu", 15000, TEL),
+    ]);
+    expect(screen.getByText(/25[\s  ]?000/)).toBeTruthy();
+  });
+
+  it("garde les deux lignes de crédit, une par article", () => {
+    // Regrouper les cartes ne doit pas effacer les dettes qu'elles portent.
+    rendre([
+      credit("a1", "Ahmad", "1x Batterie", 10000, TEL),
+      credit("a2", "Flaba", "2x Pneu", 15000, TEL),
+    ]);
+    expect(screen.getByText(/1x Batterie/)).toBeTruthy();
+    expect(screen.getByText(/2x Pneu/)).toBeTruthy();
+  });
+
+  it("PIÈGE : deux personnes sans numéro restent deux clients", () => {
+    rendre([
+      credit("a1", "Amadou", "1x Batterie", 10000, " "),
+      credit("a2", "Fatou", "2x Pneu", 15000, " "),
+    ]);
+    expect(screen.getByText(/2 client\(s\)/)).toBeTruthy();
+    expect(screen.queryByText(/aussi :/i)).toBeNull();
+  });
+
+  it("deux numéros différents restent deux clients, même nom", () => {
+    rendre([
+      credit("a1", "Amadou", "1x Batterie", 10000, "2250700000011"),
+      credit("a2", "Amadou", "2x Pneu", 15000, "2250700000022"),
+    ]);
+    expect(screen.getByText(/2 client\(s\)/)).toBeTruthy();
   });
 });

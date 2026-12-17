@@ -8,6 +8,7 @@ import { supabase } from "../supabase";
 import { messageRelance as buildRelance, relancerWhatsApp, relancerSMS as relanceSMS } from "../relance";
 import DetteAvant from "./DetteAvant";
 import AvatarClient from "./AvatarClient";
+import { cleClient, normNom } from "../clients";
 
 // Part déjà remboursée, bornée et sans NaN si le total est à zéro.
 const pourcentRembourse = (c) => {
@@ -89,11 +90,22 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
   const groupesClients = useMemo(() => {
     const map = new Map();
     credits.forEach(c => {
-      const cle = String(c.client || "").trim().toLowerCase() || "(sans nom)";
-      if (!map.has(cle)) map.set(cle, { cle, nom: c.client || "(sans nom)", total: 0, lignes: [] });
+      /* Le NUMÉRO fait foi, le nom seulement à défaut : la même personne
+         notée « Ahmad » un jour et « Flaba » le lendemain doit faire un seul
+         contact. La règle est partagée avec l'écran Suivi Client — deux
+         copies finiraient par diverger, et deux écrans donneraient alors
+         deux dettes différentes pour la même personne. */
+      const cle = cleClient(c.client, c.client_phone);
+      if (!map.has(cle)) map.set(cle, { cle, nom: c.client || "(sans nom)", noms: [], total: 0, lignes: [] });
       const g = map.get(cle);
       g.total += c.reste_a_payer || 0;
       g.lignes.push(c);
+      const n = c.client || "";
+      if (n && !g.noms.some(x => normNom(x) === normNom(n))) g.noms.push(n);
+      // Le nom affiché est celui du crédit le plus récent : c'est
+      // l'orthographe que le patron écrit aujourd'hui.
+      const ts = new Date(c.created_at || c.date || 0).getTime();
+      if (!g.ts || ts > g.ts) { g.ts = ts; if (n) g.nom = n; }
     });
     // Le plus endetté d'abord : c'est par lui qu'on commence une tournée.
     return [...map.values()].sort((x, y) => y.total - x.total);
@@ -343,6 +355,14 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
                     <div style={{ color: C.muted, fontSize: TAILLES.texte }}>
                       {gc.lignes.length} crédit{gc.lignes.length > 1 ? "s" : ""}
                     </div>
+                    {/* Les autres noms enregistrés sous ce numéro, sinon la
+                        fiche unique serait mystérieuse. */}
+                    {gc.noms.length > 1 && (
+                      <div style={{ color: C.muted, fontSize: 11, fontStyle: "italic",
+                        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        aussi : {gc.noms.filter(n => normNom(n) !== normNom(gc.nom)).join(", ")}
+                      </div>
+                    )}
                   </div>
                   <div style={{ color: C.red, fontWeight: 700, fontSize: TAILLES.gros, flexShrink: 0, whiteSpace: "nowrap" }}>
                     {fmt(gc.total)}
