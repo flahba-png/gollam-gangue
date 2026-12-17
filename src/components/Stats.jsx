@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { C, fmt, todayISO , styleCarte} from "../theme";
 import { t } from "../i18n";
 import { ventesParProduit, stocksDormants, caMensuel, exporterAnalyseCSV, exporterAnalysePDF, exporterJournalComptable } from "../analytics";
@@ -63,6 +63,18 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
   const palmares = useMemo(
     () => ventesParProduit(historique).sort((a, b) => b.marge - a.marge),
     [historique]
+  );
+  // Le palmarès affiché peut se lire de deux façons, et elles ne donnent pas
+  // le même gagnant : l'article qui part le plus n'est pas celui qui rapporte
+  // le plus. On laisse le patron choisir au lieu de trancher à sa place.
+  // `palmares` reste trié par marge : c'est lui qui nourrit la règle 80/20,
+  // le PDF et le CSV, et cet ordre-là y a un sens comptable.
+  const [tri, setTri] = useState("marge");
+  const classement = useMemo(
+    () => (tri === "unites"
+      ? [...palmares].sort((a, b) => b.unites - a.unites)
+      : palmares),
+    [palmares, tri]
   );
   const dormants = useMemo(
     () => stocksDormants(produits, historique, 30),
@@ -160,10 +172,22 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
         </div>
       )}
 
-      {/* PALMARÈS PAR BÉNÉFICE RÉEL */}
+      {/* PALMARÈS — au choix : les plus vendus, ou les plus rentables */}
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🏆 {t("palmares").toUpperCase()}</div>
-        {palmares.slice(0, 8).map((p, i) => (
+        <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+          {[["unites", t("plus_vendus")], ["marge", t("plus_rentables")]].map(([cle, libelle]) => (
+            <button key={cle} type="button" onClick={() => setTri(cle)}
+              aria-pressed={tri === cle}
+              style={{ flex: 1, padding: "7px 0", borderRadius: 8, fontSize: 11, fontWeight: "bold", cursor: "pointer",
+                background: tri === cle ? C.green + "22" : "transparent",
+                color: tri === cle ? C.green : C.muted,
+                border: `1px solid ${tri === cle ? C.green + "55" : C.border}` }}>
+              {libelle}
+            </button>
+          ))}
+        </div>
+        {classement.slice(0, 8).map((p, i) => (
           <div key={p.nom} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}` }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: 14 }}>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}.`}</span>
@@ -177,7 +201,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
             </span>
           </div>
         ))}
-        {palmares.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune vente enregistrée pour le moment.</div>}
+        {classement.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune vente enregistrée pour le moment.</div>}
       </div>
 
       {/* STOCKS DORMANTS */}

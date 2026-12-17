@@ -8,11 +8,20 @@ import { estIndisponible, estLocal, lireLocal, ecrireLocal, supprimerLocal } fro
 import { esc } from "../securite";
 import { ouvrirImpression, BLOQUEE } from "../impression";
 import { echapperLike } from "../like";
+import { compresserPhoto } from "../affiche";
+import AvatarClient from "./AvatarClient";
 
 // Suivi Client : ergonomie type messagerie (liste de discussions + fil par client).
 // Le fil mélange : transactions/reçus (historique), alerte "reste à payer" (crédits)
 // et notes texte internes (table notes_client).
 const norm = (s) => String(s || "").trim().toLowerCase();
+
+// Même arithmétique que pour les articles : une vignette pèse un ordre de
+// grandeur de moins qu'une photo, et c'est ce rapport-là qui rend une liste
+// de cinquante clients transportable sur un réseau faible.
+const VIGNETTE_PX = 200;
+const VIGNETTE_Q = 0.62;
+
 
 const jourLabel = (iso) => {
   if (!iso) return "";
@@ -46,13 +55,24 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   const [editOuvert, setEditOuvert] = useState(false);
   const [edNom, setEdNom] = useState("");
   const [edPhone, setEdPhone] = useState("");
+  const [edPhoto, setEdPhoto] = useState("");      // image complète
+  const [edPhotoMin, setEdPhotoMin] = useState(""); // vignette
+  const refCam = useRef(null);
+  const refGal = useRef(null);
   const [edEnCours, setEdEnCours] = useState(false);
   const finRef = useRef(null);
 
   const chargerClients = useCallback(async () => {
     if (!boutiqueId) { setClientsManuels([]); return; }
     const cle = `clients_${boutiqueId}`;
-    const { data, error } = await supabase.from("clients").select("*").eq("boutique_id", boutiqueId);
+    // On demande la vignette, jamais la photo pleine : cinquante clients
+    // photographiés feraient sinon plusieurs mégaoctets à chaque ouverture.
+    let { data, error } = await supabase.from("clients")
+      .select("id, boutique_id, nom, phone, created_at, photo_min").eq("boutique_id", boutiqueId);
+    if (error && estIndisponible(error)) {
+      // Migration 62 pas encore appliquée : on se rabat sur l'ancien schéma.
+      ({ data, error } = await supabase.from("clients").select("*").eq("boutique_id", boutiqueId));
+    }
     if (error) {
       // Table absente ou réseau coupé : on retombe sur les clients gardés en local.
       if (estIndisponible(error)) { setClientsManuels(lireLocal(cle)); return; }
@@ -90,6 +110,41 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
     onStatut && onStatut(`✅ Client « ${nom} » ajouté.`);
   };
 
+  // Capture de la photo du client. On produit les deux tailles d'un coup :
+  // l'image de la fiche et la vignette des listes. Les refaire plus tard
+  // coûterait un second décodage sur un téléphone déjà lent.
+  const capturerPhoto = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = ""; // permet de reprendre la même photo après un retrait
+    if (!f) return;
+    try {
+      const [pleine, mini] = await Promise.all([
+        compresserPhoto(f),
+        compresserPhoto(f, VIGNETTE_PX, VIGNETTE_Q),
+      ]);
+      setEdPhoto(pleine); setEdPhotoMin(mini);
+    } catch {
+      onStatut && onStatut("⚠️ Photo illisible. Réessaie, ou prends-la depuis la galerie.");
+    }
+  };
+
+  // Ouvre le panneau de modification et va chercher la photo pleine, qui
+  // n'est pas dans la liste. Un échec ici ne doit rien bloquer : on peut
+  // toujours corriger le nom et le numéro sans image.
+  const ouvrirEdition = (c) => {
+    setEdNom(c.nom); setEdPhone(c.phone || "");
+    setEdPhoto(""); setEdPhotoMin(c.photo_min || "");
+    setEditOuvert(o => !o);
+    const enr = clientsManuels.find(m => norm(m.nom) === norm(c.nom));
+    if (!enr || estLocal(enr.id)) return;
+    supabase.from("clients").select("photo").eq("id", enr.id).single()
+      .then(({ data, error }) => {
+        if (error || !data || !data.photo) return;
+        setEdPhoto(p => p || data.photo);
+      })
+      .catch(() => {});
+  };
+
   // Modifier le nom et/ou le numéro d'un client.
   // Le nom sert d'identifiant partout dans l'app, et le numéro est recopié dans chaque
   // fiche de crédit : c'est de là que part la relance WhatsApp. Si on ne corrige que la
@@ -103,7 +158,8 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
     if (norm(nom) !== norm(ancien) && clients.some(x => norm(x.nom) === norm(nom))) {
       onStatut && onStatut(`⚠️ Un client « ${nom} » existe déjà.`); return;
     }
-    if (nom === ancien && (clientSel.phone || "") === (phone || "")) { setEditOuvert(false); return; }
+    const photoChangee = (edPhotoMin || "") !== (clientSel.photo_min || "") || !!edPhoto;
+    if (nom === ancien && (clientSel.phone || "") === (phone || "") && !photoChangee) { setEditOuvert(false); return; }
 
     setEdEnCours(true);
     const rates = [];
@@ -114,15 +170,35 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
     };
 
     // 1. La fiche client elle-même
+    // La photo part avec le reste — mais jamais au prix du reste.
+    //
+    // `essayer` avale les erreurs « colonne absente ». Si on envoyait la
+    // photo dans le même paquet que le nom et le numéro, une base sans la
+    // migration 62 ferait échouer tout le paquet en silence : le patron
+    // corrigerait un numéro, l'application dirait « enregistré », et rien
+    // ne serait enregistré. On tente donc avec la photo, et on recommence
+    // sans elle si la base ne la connaît pas encore.
+    const champsPhoto = { photo: edPhoto || null, photo_min: edPhotoMin || null };
+    const avecPhoto = async (fn, sansPhoto) => {
+      const { error } = await fn();
+      if (!error) return;
+      if (!estIndisponible(error)) { rates.push("fiche client"); return; }
+      await essayer("fiche client", sansPhoto);
+    };
+
     const enr = clientsManuels.find(m => norm(m.nom) === norm(ancien));
     if (enr && !estLocal(enr.id)) {
-      await essayer("fiche client", () => supabase.from("clients").update({ nom, phone }).eq("id", enr.id));
+      await avecPhoto(
+        () => supabase.from("clients").update({ nom, phone, ...champsPhoto }).eq("id", enr.id),
+        () => supabase.from("clients").update({ nom, phone }).eq("id", enr.id));
     } else if (enr) {
       const cle = `clients_${boutiqueId}`;
-      ecrireLocal(cle, lireLocal(cle).map(x => (x.id === enr.id ? { ...x, nom, phone } : x)));
+      ecrireLocal(cle, lireLocal(cle).map(x => (x.id === enr.id ? { ...x, nom, phone, photo_min: edPhotoMin || "" } : x)));
     } else {
       // Client connu seulement par son historique : on lui crée une fiche.
-      await essayer("fiche client", () => supabase.from("clients").insert({ boutique_id: boutiqueId, nom, phone }));
+      await avecPhoto(
+        () => supabase.from("clients").insert({ boutique_id: boutiqueId, nom, phone, ...champsPhoto }),
+        () => supabase.from("clients").insert({ boutique_id: boutiqueId, nom, phone }));
     }
 
     // 2. Les crédits — la source du numéro utilisé par la relance.
@@ -159,7 +235,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
 
     setEdEnCours(false);
     setEditOuvert(false);
-    setClientSel(c => (c ? { ...c, nom, phone } : c));
+    setClientSel(c => (c ? { ...c, nom, phone, photo_min: edPhotoMin || "" } : c));
     await chargerClients();
     onRefresh && onRefresh();
     if (rates.length) onStatut && onStatut(`⚠️ Modifié, sauf : ${[...new Set(rates)].join(", ")}.`);
@@ -304,6 +380,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
       if (!cl.nom) return;
       const c = getC(cl.nom);
       if (cl.phone && !c.phone) c.phone = cl.phone;
+      if (cl.photo_min && !c.photo_min) c.photo_min = cl.photo_min;
       if (!c.apercu) c.apercu = "Nouveau client";
     });
     return [...map.values()].sort((a, b) => b.dernierTs - a.dernierTs);
@@ -531,9 +608,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
           {filtres.map((c, i) => (
             <div key={i} onClick={() => setClientSel(c)}
               style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 12px", borderBottom: i < filtres.length - 1 ? `1px solid ${C.border}` : "none", cursor: "pointer" }}>
-              <div style={{ width: 44, height: 44, borderRadius: "50%", background: C.green + "22", color: C.green, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, fontWeight: "bold", flexShrink: 0 }}>
-                {c.nom.charAt(0).toUpperCase()}
-              </div>
+              <AvatarClient photo={c.photo_min} nom={c.nom} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ color: C.text, fontSize: 14, fontWeight: "bold", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.nom}</div>
                 <div style={{ color: C.muted, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.apercu || "—"}</div>
@@ -565,9 +640,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
       {/* En-tête du fil */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderBottom: `1px solid ${C.border}`, background: C.surface }}>
         <button onClick={() => setClientSel(null)} style={{ background: "transparent", border: "none", color: C.text, fontSize: 20, cursor: "pointer" }}>‹</button>
-        <div style={{ width: 38, height: 38, borderRadius: "50%", background: C.green + "22", color: C.green, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: "bold" }}>
-          {clientSel.nom.charAt(0).toUpperCase()}
-        </div>
+        <AvatarClient photo={edPhoto || clientSel.photo_min} nom={clientSel.nom} taille={38} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ color: C.text, fontSize: 14, fontWeight: "bold" }}>{clientSel.nom}</div>
           <div style={{ color: C.muted, fontSize: 11 }}>{clientSel.phone || "Pas de numéro"}</div>
@@ -579,8 +652,8 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
           {clientSel.phone && clientSel.dette > 0 && (
             <button onClick={() => relancerWhatsApp({ nom: clientSel.nom, phone: clientSel.phone, reste: clientSel.dette }, boutique)} title="Relancer (WhatsApp)" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
           )}
-          <button onClick={() => { setEdNom(clientSel.nom); setEdPhone(clientSel.phone || ""); setEditOuvert(o => !o); }}
-            title="Modifier le nom ou le numéro"
+          <button onClick={() => ouvrirEdition(clientSel)}
+            title="Modifier le nom, le numéro ou la photo"
             style={{ background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="modifier" taille={16} /></button>
           <button onClick={() => supprimerClient(clientSel)}
             title={(clientSel.totalAchats || 0) > 0 || (clientSel.dette || 0) > 0 ? "Masquer de la liste (garde l'historique)" : "Supprimer le client"}
@@ -595,6 +668,34 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
             style={{ padding: "10px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 14 }} />
           <input value={edPhone} onChange={e => setEdPhone(e.target.value)} placeholder="Numéro de téléphone" inputMode="tel"
             style={{ padding: "10px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 14 }} />
+          {/* PHOTO DU CLIENT — facultative, et elle le reste.
+              Reconnaître un visage demande moins que lire un nom : c'est ce
+              qui permet à un commerçant qui lit mal de retrouver seul qui
+              lui doit de l'argent. */}
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <AvatarClient photo={edPhoto || edPhotoMin} nom={edNom} taille={52} />
+            <div style={{ display: "flex", gap: 6, flex: 1, minWidth: 0 }}>
+              <button type="button" onClick={() => refCam.current?.click()}
+                style={{ flex: 1, minWidth: 0, padding: "9px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                📷 Photo
+              </button>
+              <button type="button" onClick={() => refGal.current?.click()}
+                style={{ flex: 1, minWidth: 0, padding: "9px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                Galerie
+              </button>
+              {(edPhoto || edPhotoMin) && (
+                <button type="button" onClick={() => { setEdPhoto(""); setEdPhotoMin(""); }}
+                  style={{ padding: "9px 11px", background: C.red + "18", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 8, fontSize: 12, cursor: "pointer" }}>Retirer</button>
+              )}
+            </div>
+          </div>
+          {/* Deux entrées séparées : sur certains Android, l'attribut capture
+              ouvre l'appareil photo sans laisser le choix de la galerie, et
+              un client a déjà signalé ne pas pouvoir y accéder du tout. */}
+          <input ref={refCam} type="file" accept="image/*" capture="environment"
+            onChange={capturerPhoto} style={{ display: "none" }} aria-label="Prendre la photo du client" />
+          <input ref={refGal} type="file" accept="image/*"
+            onChange={capturerPhoto} style={{ display: "none" }} aria-label="Choisir la photo du client dans la galerie" />
           <div style={{ fontSize: 11, color: C.muted, lineHeight: 1.45 }}>
             Le numéro est aussi corrigé dans les crédits, les factures et l'historique — c'est lui que la relance WhatsApp utilise.
             Pour un client d'un autre pays, écris le numéro avec l'indicatif : <strong>+223 76 12 34 56</strong>.

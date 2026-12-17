@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fiche terrain — faire entrer le carnet de crédits dans Gollam</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 760px;
+         margin: 0 auto; padding: 20px; color: #1a1a1a; background: #fff; line-height: 1.55; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sous { color: #666; font-size: 13px; margin-bottom: 22px; }
+  h2 { font-size: 15px; margin: 26px 0 8px; padding-bottom: 5px; border-bottom: 2px solid #1a1a1a; }
+  p, li { font-size: 14px; }
+  .dire { background: #f4f7f4; border-left: 4px solid #2e7d32; padding: 11px 14px; margin: 10px 0;
+          font-style: italic; }
+  .piege { background: #fff8e1; border-left: 4px solid #f9a825; padding: 11px 14px; margin: 10px 0; }
+  .stop { background: #fdeaea; border-left: 4px solid #c62828; padding: 11px 14px; margin: 10px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+  th, td { border: 1px solid #ccc; padding: 7px 9px; text-align: left; vertical-align: top; }
+  th { background: #f0f0f0; font-weight: 600; }
+  .cases td { height: 30px; }
+  code { background: #eee; padding: 1px 5px; border-radius: 3px; font-size: 13px; }
+  footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid #ddd; color: #666; font-size: 12px; }
+  @media print { body { padding: 0; } h2 { page-break-after: avoid; } }
+</style>
+</head>
+<body>
+
+<h1>Faire entrer le carnet de crédits dans Gollam</h1>
+<div class="sous">Fiche de séance — une visite, un commerçant, son carnet. Prévois 30 minutes.</div>
+
+<h2>Pourquoi cette séance passe avant tout le reste</h2>
+<p>Ne commence pas par le stock, ni par les statistiques. Les crédits, c'est
+<b>l'argent qui lui manque</b> : c'est la seule chose qu'il veut voir dans l'application
+dès le premier jour. Tant que son carnet de dettes est sur la table et pas dans Gollam,
+il tient deux carnets — et au bout de trois semaines il n'en tiendra plus qu'un,
+ce sera le papier.</p>
+
+<h2>Avant de partir</h2>
+<table>
+  <tr><th>À vérifier</th><th>Pourquoi</th></tr>
+  <tr><td>Son téléphone a ouvert Gollam <b>avec le réseau</b> aujourd'hui</td><td>Sinon il n'a pas la version qui contient le bouton</td></tr>
+  <tr><td>Tu connais son nombre approximatif de dettes</td><td>Au-delà de 30, prévois deux séances plutôt qu'une longue</td></tr>
+  <tr><td>Ton propre téléphone est chargé</td><td>Tu vas montrer, pas seulement expliquer</td></tr>
+</table>
+
+<h2>En arrivant — ce que tu dis</h2>
+<p>Ne parle pas de l'application. Parle de son argent.</p>
+<div class="dire">« Sors ton carnet de crédits. On va mettre dedans qui te doit quoi,
+et après tu verras le total d'un coup d'œil. »</div>
+<p>Puis, avant de toucher à quoi que ce soit, pose <b>une seule question</b> :</p>
+<div class="dire">« Là, maintenant, tu sais combien on te doit en tout ? »</div>
+<p>Il ne saura pas. Personne ne sait. <b>C'est le moment d'ouvrir l'application</b> — pas avant.
+C'est cette question qui fait la vente, pas ta démonstration.</p>
+
+<h2>Le chemin dans l'application</h2>
+<p>Onglet <b>Crédit</b> → bouton <b>« Dette d'avant Gollam »</b>, tout en haut.
+Il est visible même quand la liste est vide.</p>
+<table>
+  <tr><th>Champ</th><th>Quoi mettre</th></tr>
+  <tr><td>Client</td><td>Le nom tel qu'il l'appelle. Tape 3 lettres : s'il est déjà connu, il sort tout seul.</td></tr>
+  <tr><td>Téléphone</td><td>En entier, ou rien du tout. Un numéro à moitié est refusé.</td></tr>
+  <tr><td>Date de la dette</td><td>La date du carnet. Si elle est illisible, mets le début du mois.</td></tr>
+  <tr><td>Pour quoi</td><td>Court et reconnaissable : « Tôles août », « 2 sacs ciment ». Pas la liste complète.</td></tr>
+  <tr><td>Montant total</td><td>Le montant d'origine de la dette, avant tout versement.</td></tr>
+  <tr><td>Déjà versé</td><td>Ce qu'il a reçu depuis. Le reste se calcule tout seul sous tes yeux.</td></tr>
+</table>
+<p>L'écran <b>ne touche ni au stock ni au bénéfice</b> : la marchandise est déjà sortie
+il y a des mois. Dis-le-lui, il va poser la question.</p>
+
+<h2>Dans quel ordre saisir</h2>
+<p><b>L'ordre du carnet, page par page, sans trier.</b> Ne commence pas par les grosses
+sommes, ne saute rien « pour y revenir ». Dès qu'on sort de l'ordre du carnet, on oublie
+une ligne — et une ligne oubliée, c'est de l'argent qu'il ne réclamera plus jamais.</p>
+<p>Avec le rythme, une dette prend moins d'une minute. Dix dettes = un quart d'heure
+en comptant la conversation.</p>
+
+<h2>Les quatre pièges</h2>
+
+<div class="piege"><b>1. La même dette saisie deux fois.</b> C'est l'erreur la plus probable :
+on s'interrompt, quelqu'un entre dans la boutique, on reprend là où on croit s'être arrêté.
+L'application prévient quand le client a déjà une dette en cours et demande un deuxième appui.
+<b>Quand cet avertissement apparaît, arrête-toi et relis le carnet</b> avant d'appuyer.
+Compter deux fois, c'est relancer un client qui ne doit rien.</div>
+
+<div class="piege"><b>2. Les dettes déjà payées restées dans le carnet.</b> Beaucoup de carnets
+ne sont jamais barrés. Pour chaque ligne, demande : « Celui-là, il a soldé ? »
+Si c'est soldé, <b>on ne saisit pas</b> — l'application refuse d'ailleurs une dette à zéro.</div>
+
+<div class="piege"><b>3. Le client sans numéro.</b> Laisse le champ vide plutôt que d'inventer.
+Un faux numéro enverra la relance WhatsApp à un inconnu. Note sur un papier à part
+les clients dont le numéro manque : il les retrouvera plus tard.</div>
+
+<div class="piege"><b>4. Les vieilles créances abandonnées.</b> S'il te dit « celui-là c'est mort,
+il est parti à Abidjan », demande quand même de la saisir, avec la vraie date.
+Elle apparaîtra dans les retards, et c'est juste : une dette abandonnée reste une perte,
+il vaut mieux la voir que l'oublier.</div>
+
+<h2>À la fin — ce que tu lui montres</h2>
+<p>Trois choses, dans cet ordre, et tu te tais entre chaque :</p>
+<ol>
+  <li><b>Le total en haut de l'écran Crédit.</b> C'est la réponse à la question que tu lui
+      as posée en arrivant. Laisse-le le lire.</li>
+  <li><b>La liste des clients en retard</b> — ceux qui dépassent le délai.</li>
+  <li><b>Le bouton WhatsApp sur une seule fiche.</b> Ouvre-le, montre le message tout prêt,
+      puis <b>ferme sans envoyer</b>. C'est à lui d'envoyer, pas à toi.</li>
+</ol>
+
+<h2>Avant de partir</h2>
+<div class="stop"><b>Dis-lui de garder le carnet papier un mois, sans y écrire.</b>
+Le temps d'être sûr que rien n'a été oublié à la saisie. Un carnet jeté trop tôt,
+ce sont des créances perdues sans aucun moyen de les retrouver.</div>
+<p>Et pendant que tu es assis avec lui, fais-lui remplir <b>son propre numéro</b> :
+Réglages → Mon compte → Téléphone. Personne ne remplit ça tout seul, et c'est par là
+que tu pourras le joindre au sujet de son abonnement.</p>
+
+<h2>Compte ce qui s'est passé</h2>
+<p>Note-le le soir même, sur trois commerçants, avant de tirer la moindre conclusion.</p>
+<table class="cases">
+  <tr><th>Commerçant</th><th>Dettes saisies</th><th>Total trouvé</th><th>A-t-il rouvert le carnet ?</th></tr>
+  <tr><td></td><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td><td></td></tr>
+</table>
+<p>La colonne qui compte est la dernière. <b>Reviens une semaine après</b> et regarde si le
+carnet est encore sur le comptoir. S'il y est, ce n'est pas la saisie qui a raté :
+c'est qu'il manque quelque chose dans l'application, et il faut qu'il te dise quoi.</p>
+
+<footer>
+Gollam — fiche de séance « crédits d'avant ». Écran disponible depuis le 14 décembre 2026.<br>
+Ne montre jamais l'écran Admin à un commerçant : il contient les adresses de tes autres clients.
+</footer>
+
+</body>
+</html>

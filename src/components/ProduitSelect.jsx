@@ -1,6 +1,8 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { C } from "../theme";
 import { Icone } from "../icones";
+import MicroRecherche from "./MicroRecherche";
+import { meilleursNoms } from "../vocal";
 
 // Sélecteur de produit dynamique (autocomplete / combobox).
 // Regroupe les produits par nom unique et affiche le stock TOTAL agrégé.
@@ -27,6 +29,14 @@ export default function ProduitSelect({
     try { localStorage.setItem(CLE_MODE, v ? "0" : "1"); } catch { /* navigation privée */ }
     return !v;
   });
+  /* RECHERCHE VOCALE — le commerçant dit le nom, la liste se réduit.
+     On ne transcrit pas pour transcrire : on rapproche ce qui a été entendu
+     des noms DÉJÀ ÉCRITS du catalogue. Le nom écrit ne bouge pas, donc le
+     reçu du client continue de sortir comme avant. */
+  const [dit, setDit] = useState("");        // ce qu'on a compris, montré au patron
+  const [nomsVocaux, setNomsVocaux] = useState([]); // noms retenus, du plus proche au moins
+  const [msgVocal, setMsgVocal] = useState("");
+  const oublierVocal = () => { setDit(""); setNomsVocaux([]); setMsgVocal(""); };
   const [ouvert, setOuvert] = useState(false);
   const [surbrillance, setSurbrillance] = useState(0);
   const boxRef = useRef(null);
@@ -54,13 +64,24 @@ export default function ProduitSelect({
 
   const filtres = useMemo(() => {
     const s = q.trim().toLowerCase();
+    /* La dernière action commande, dans les deux sens : taper efface ce qui
+       a été dit, parler efface ce qui a été tapé. Les deux filtres ne sont
+       donc jamais actifs ensemble, et le patron n'a jamais à deviner lequel
+       des deux s'applique. */
+    if (nomsVocaux.length) {
+      const rang = new Map(nomsVocaux.map((n, i) => [n.toLowerCase(), i]));
+      return groupes
+        .filter(g => rang.has((g.nom || "").toLowerCase()))
+        .sort((x, y) => rang.get((x.nom || "").toLowerCase()) - rang.get((y.nom || "").toLowerCase()))
+        .slice(0, 30);
+    }
     if (!s) return groupes.slice(0, 30);
     return groupes.filter(g =>
       (g.nom || "").toLowerCase().includes(s) ||
       (g.reference_oem || "").toLowerCase().includes(s) ||
       (g.compatibilite || "").toLowerCase().includes(s)
     ).slice(0, 30);
-  }, [groupes, q]);
+  }, [groupes, q, nomsVocaux]);
 
   /* Un groupe rassemble plusieurs lignes de stock du même nom : la vignette
      est celle du premier de ses articles qui en a une. */
@@ -92,6 +113,29 @@ export default function ProduitSelect({
     } catch { setJoue(null); }
   };
 
+  /* Le moteur rend plusieurs hypothèses. On garde celle qui colle le mieux à
+     un article qui existe vraiment : si la deuxième proposition correspond à
+     un nom du catalogue et la première à rien, c'est la deuxième qui a
+     raison. La liste des noms est le meilleur correcteur qu'on ait. */
+  const entendu = (dites) => {
+    const noms = groupes.map(g => g.nom || "");
+    let meilleur = { dite: dites[0] || "", trouves: [] };
+    for (const d of dites) {
+      const trouves = meilleursNoms(d, noms);
+      if (trouves.length > meilleur.trouves.length ||
+         (trouves.length && !meilleur.trouves.length)) meilleur = { dite: d, trouves };
+      if (meilleur.trouves.length) break;
+    }
+    setDit(meilleur.dite);
+    setNomsVocaux(meilleur.trouves);
+    setQ(""); // parler est l'action la plus récente : elle remplace la frappe
+    setOuvert(true);
+    setSurbrillance(0);
+    setMsgVocal(meilleur.trouves.length
+      ? ""
+      : `Je n'ai pas trouvé « ${meilleur.dite} » dans tes articles. Touche les images, ou tape le nom.`);
+  };
+
   // Le bouton « images » n'a de sens que s'il y a des images à montrer.
   const desImages = useMemo(() => filtres.some(g => vignetteDe(g)), [filtres, vignettes]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -105,6 +149,7 @@ export default function ProduitSelect({
   const choisir = (g) => {
     onSelect(g);
     setQ("");
+    oublierVocal();
     setOuvert(false);
   };
 
@@ -139,14 +184,36 @@ export default function ProduitSelect({
             style={{ background: "transparent", border: "none", color: C.muted, cursor: "pointer", fontSize: 15, padding: "8px 10px", margin: "-8px -6px -8px 0" }}><Icone nom="fermer" taille={16} /></button>
         </div>
       ) : (
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <input
           value={q}
-          onChange={e => { setQ(e.target.value); setOuvert(true); setSurbrillance(0); }}
+          onChange={e => { setQ(e.target.value); setOuvert(true); setSurbrillance(0); oublierVocal(); }}
           onFocus={() => setOuvert(true)}
           onKeyDown={onKey}
           placeholder={placeholder}
-          style={champStyle}
+          style={{ ...champStyle, flex: 1, minWidth: 0 }}
         />
+        {/* Dire le nom : un chemin de plus, jamais le seul. Sans réseau le
+            moteur ne répond pas — les images, si. */}
+        <MicroRecherche onTexte={entendu} onStatut={setMsgVocal} />
+        </div>
+      )}
+
+      {/* Ce qui a été compris, en toutes lettres : le patron doit pouvoir
+          voir que la machine s'est trompée, et l'annuler d'un geste. */}
+      {!value && dit && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6,
+          background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, padding: "6px 10px" }}>
+          <span style={{ flex: 1, minWidth: 0, color: C.muted, fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            🎤 tu as dit : « {dit} »
+          </span>
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); oublierVocal(); }}
+            aria-label="Annuler la recherche vocale"
+            style={{ background: "transparent", border: "none", color: C.muted, cursor: "pointer", fontSize: 13, padding: 2 }}>✕</button>
+        </div>
+      )}
+      {!value && msgVocal && (
+        <div style={{ marginTop: 6, color: C.yellow, fontSize: 12, lineHeight: 1.4 }}>{msgVocal}</div>
       )}
 
       {ouvert && !value && (

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { C, fmt, heure, todayISO, isoVersFr, envoyerWhatsApp, ageEnJours, SEUIL_RETARD, R, TAILLES } from "../theme";
 import { dateMetier } from "../operations";
 import { EtatVide } from "./Etats";
@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { messageRelance as buildRelance, relancerWhatsApp, relancerSMS as relanceSMS } from "../relance";
 import DetteAvant from "./DetteAvant";
+import AvatarClient from "./AvatarClient";
 
 // Part déjà remboursée, bornée et sans NaN si le total est à zéro.
 const pourcentRembourse = (c) => {
@@ -16,6 +17,42 @@ const pourcentRembourse = (c) => {
 };
 
 export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut, boutique, clientsConnus = [], monNom = "Patron" }) {
+  // VISAGES DES DÉBITEURS
+  //
+  // C'est l'écran où l'argent fuit : trente à cinquante personnes qui doivent,
+  // et un commerçant qui lit mal ne peut pas retrouver seul laquelle. Un
+  // visage se reconnaît sans savoir lire.
+  //
+  // On ne charge que les vignettes, et jamais en bloquant : si le réseau ne
+  // suit pas, l'écran s'affiche sans les photos. Les dettes passent avant
+  // les images — c'est pour les dettes qu'on ouvre cet écran.
+  const [photosClients, setPhotosClients] = useState({});
+  useEffect(() => {
+    if (!boutiqueId) { setPhotosClients({}); return undefined; }
+    let vivant = true;
+    /* Pas de .not("photo_min","is",null) ici : le tri se fait juste en
+       dessous, en JavaScript. Écarter les valeurs nulles côté base ne
+       gagnait rien (une colonne vide ne pèse rien, et c'est `photo` qu'on
+       exclut déjà), mais ajoutait une méthode que trois écrans voisins ne
+       savaient pas imiter — leurs tests cassaient pour une raison sans
+       rapport avec les crédits. */
+    supabase.from("clients").select("nom, photo_min")
+      .eq("boutique_id", boutiqueId)
+      .then(({ data, error }) => {
+        // Migration 62 pas encore appliquée, ou hors ligne : pas de photos,
+        // et c'est tout. Aucune raison d'alerter le patron.
+        if (error || !vivant || !data) return;
+        const m = {};
+        data.forEach(cl => {
+          if (cl.nom && cl.photo_min) m[String(cl.nom).trim().toLowerCase()] = cl.photo_min;
+        });
+        setPhotosClients(m);
+      })
+      .catch(() => {});
+    return () => { vivant = false; };
+  }, [boutiqueId]);
+  const photoDuClient = (nom) => photosClients[String(nom || "").trim().toLowerCase()] || "";
+
   // Saisie d'une dette contractée avant l'installation de l'application.
   const [detteAvant, setDetteAvant] = useState(false);
   const infosDe = (c) => ({ nom: c.client, phone: c.client_phone, article: c.article, total: c.total, avance: c.avance, reste: c.reste_a_payer });
@@ -267,7 +304,8 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
             {credits.map(c => (
               <div key={c.id} style={{ background: C.surface2, padding: 14, borderRadius: R.carte, border: `1px solid ${C.border}` }}>
                 {/* EN-TÊTE : qui, et combien il reste. Rien d'autre à cette taille. */}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                  <AvatarClient photo={photoDuClient(c.client)} nom={c.client} taille={38} />
                   <div style={{ fontWeight: 700, color: C.text, fontSize: TAILLES.moyen, flex: 1, minWidth: 0,
                     overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.client}</div>
                   <div style={{ color: C.red, fontWeight: 700, fontSize: TAILLES.gros, flexShrink: 0, whiteSpace: "nowrap" }}>

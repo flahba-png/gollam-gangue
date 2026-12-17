@@ -158,7 +158,9 @@ export const TRADUCTIONS = {
   taux_marge:         { fr: "Taux de marge", en: "Margin rate", bm: "", ff: "" },
   nb_ventes:          { fr: "Nb ventes", en: "Sales count", bm: "", ff: "" },
   panier_moyen:       { fr: "Panier moyen", en: "Average basket", bm: "", ff: "" },
-  palmares:           { fr: "Les plus vendus", en: "Sales ranking", bm: "", ff: "" },
+  palmares:           { fr: "Palmarès", en: "Sales ranking", bm: "", ff: "" },
+  plus_vendus:        { fr: "Les plus vendus", en: "Most sold", bm: "", ff: "" },
+  plus_rentables:     { fr: "Les plus rentables", en: "Most profitable", bm: "", ff: "" },
   stocks_dormants:    { fr: "Stocks dormants", en: "Dead stock", bm: "", ff: "" },
 
   // ---- Chat ----
