@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { C, fmt , styleCarte} from "../theme";
 import { useBloquerFond } from "../defilement";
 import { Icone } from "../icones";
+import { cleClient, normNom } from "../clients";
 
 // Recherche globale : produits, clients (crédits), mouvements/factures (historique).
 // Un clic sur un résultat amène vers l'onglet concerné.
@@ -23,17 +24,30 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
       norm(p.nom).includes(s) || norm(p.reference_oem).includes(s) || norm(p.code_barre).includes(s) || norm(p.compatibilite).includes(s)
     ).slice(0, 8);
 
-    // Clients uniques issus des crédits
-    const vusClient = new Set();
-    const clientsR = [];
+    /* CLIENTS — LE NUMÉRO FAIT FOI, ICI AUSSI.
+
+       Ce bloc additionnait les crédits par NOM. Chercher « Ahmad » affichait
+       donc 10 000 dû alors que la personne, notée aussi « Flaba » sous le
+       même numéro, en devait 25 000. C'est le pire endroit pour se tromper :
+       la barre de recherche est ce qu'on ouvre quand le client est au
+       comptoir et qu'on veut savoir vite ce qu'il doit. Sous-estimer une
+       dette là, c'est la laisser passer.
+
+       On regroupe donc par numéro, on additionne TOUT ce que la personne
+       doit, et on cherche dans chacune de ses orthographes — sinon regrouper
+       la rendrait introuvable sous son ancien nom. */
+    const parCle = new Map();
     credits.forEach(c => {
-      const cle = norm(c.client);
-      if (norm(c.client).includes(s) && !vusClient.has(cle)) {
-        vusClient.add(cle);
-        const fiches = credits.filter(x => norm(x.client) === cle);
-        clientsR.push({ client: c.client, phone: c.client_phone, reste: fiches.reduce((t, x) => t + (x.reste_a_payer || 0), 0), n: fiches.length });
-      }
+      const cle = cleClient(c.client, c.client_phone);
+      if (!parCle.has(cle)) parCle.set(cle, { client: c.client, phone: c.client_phone || "", noms: [], reste: 0, n: 0 });
+      const g = parCle.get(cle);
+      g.reste += c.reste_a_payer || 0;
+      g.n += 1;
+      if (!g.phone && c.client_phone) g.phone = c.client_phone;
+      const nom = c.client || "";
+      if (nom && !g.noms.some(x => normNom(x) === normNom(nom))) g.noms.push(nom);
     });
+    const clientsR = [...parCle.values()].filter(g => g.noms.some(n => norm(n).includes(s)));
 
     const mouvementsR = historique.filter(h =>
       norm(h.texte).includes(s) || norm(h.details_facture?.client).includes(s) || norm(h.details_facture?.article).includes(s)
@@ -91,7 +105,9 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
               <Section titre={`👥 CLIENTS (${resultats.clientsR.length})`} vide={resultats.clientsR.length === 0}>
                 {resultats.clientsR.map((c, i) => ligne(
                   "c" + i, c.client,
-                  `${c.n} crédit(s)${c.phone ? " · " + c.phone : ""}`,
+                  // Les autres orthographes se disent, sinon la ligne semble
+                  // ne pas répondre au nom qu'on vient de taper.
+                  `${c.n} crédit(s)${c.noms.length > 1 ? " · aussi : " + c.noms.filter(n => normNom(n) !== normNom(c.client)).join(", ") : ""}${c.phone ? " · " + c.phone : ""}`,
                   c.reste > 0 ? <span style={{ color: C.red }}>{fmt(c.reste)} dû</span> : <span style={{ color: C.green }}>à jour</span>,
                   () => aller("credits")
                 ))}
