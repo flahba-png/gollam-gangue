@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { SEUIL_DORMANT } from "../reassort";
 import Scanner from "./Scanner";
-import { compresserPhoto, partagerPubArticle } from "../affiche";
+import { compresserPhoto, vignetteDepuisDataUrl, partagerPubArticle } from "../affiche";
 import { estIndisponible } from "../fallback";
 import { msgErreur } from "../erreurs";
 import { EtatVide } from "./Etats";
@@ -45,12 +45,20 @@ const TRIS = [
   { id: "dormants", label: "Dormants" },
 ];
 
+// Vignette de la grille de vente : ~2 Ko par article au lieu de ~50 Ko pour
+// la photo pleine. C'est l'écart qui décide si un catalogue entier peut
+// s'afficher en images sur un téléphone en réseau faible, ou pas.
+const VIGNETTE_PX = 200;
+const VIGNETTE_Q = 0.62;
+
 export default function Stock({ produits, boutiqueId, boutique, onRefresh, fournisseurs = [], onTransfer, voirPrixAchat = true, peutModifier = true, onAudit, onStatut }) {
   const [recherche, setRecherche] = useState("");
   const [editId, setEditId] = useState(null);
   const [editData, setEditData] = useState({});
 
   // Photo de l'article : un champ pour l'appareil photo, un pour la galerie.
+  // Taille de la vignette : assez grande pour reconnaître un article sur une
+  // tuile de téléphone, assez petite pour en charger des centaines.
   const refAppareil = useRef(null);
   const refGalerie = useRef(null);
   const recevoirPhoto = async (e) => {
@@ -60,8 +68,14 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
     e.target.value = "";
     if (!f) return;
     try {
-      const d = await compresserPhoto(f);
-      setEditData(x => ({ ...x, photo: d }));
+      // Deux tailles depuis le même fichier : la grande pour la fiche produit
+      // et l'affiche, la vignette pour la grille de vente. La vignette est le
+      // seule des deux qui soit assez légère pour être chargée en nombre.
+      const [d, mini] = await Promise.all([
+        compresserPhoto(f),
+        compresserPhoto(f, VIGNETTE_PX, VIGNETTE_Q),
+      ]);
+      setEditData(x => ({ ...x, photo: d, photo_min: mini }));
     } catch {
       onStatut && onStatut("❌ Photo illisible. Reprends-la, ou choisis-en une dans la galerie.");
     }
@@ -75,21 +89,38 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   const [creation, setCreation] = useState(false);
   // Les photos ne sont pas chargées avec le catalogue (trop lourdes) : on va
   // les chercher ici, une seule fois à l'ouverture de l'onglet Stock.
-  const [photos, setPhotos] = useState({}); // id produit -> data URL
+  const [photos, setPhotos] = useState({});     // id produit -> data URL pleine
+  const [vignettes, setVignettes] = useState({}); // id produit -> data URL mini
   useEffect(() => {
     let annule = false;
-    if (!boutiqueId) { setPhotos({}); return; }
-    supabase.from("produits").select("id, photo").eq("boutique_id", boutiqueId).not("photo", "is", null)
+    if (!boutiqueId) { setPhotos({}); setVignettes({}); return; }
+    const ranger = (data) => {
+      const grandes = {}, minis = {};
+      (data || []).forEach(p => {
+        if (p.photo) grandes[p.id] = p.photo;
+        if (p.photo_min) minis[p.id] = p.photo_min;
+      });
+      setPhotos(grandes); setVignettes(minis);
+    };
+    supabase.from("produits").select("id, photo, photo_min").eq("boutique_id", boutiqueId).not("photo", "is", null)
       .then(({ data, error }) => {
-        if (annule || error) return;
-        const map = {};
-        (data || []).forEach(p => { if (p.photo) map[p.id] = p.photo; });
-        setPhotos(map);
+        if (annule) return;
+        // Base pas encore migrée (pas de colonne photo_min) : on se rabat sur
+        // la photo seule, pour ne jamais priver l'écran Stock de ses images.
+        if (error) {
+          supabase.from("produits").select("id, photo").eq("boutique_id", boutiqueId).not("photo", "is", null)
+            .then(({ data: d2, error: e2 }) => { if (!annule && !e2) ranger(d2); });
+          return;
+        }
+        ranger(data);
       });
     return () => { annule = true; };
   }, [boutiqueId, produits.length]);
 
   const photoDe = (p) => p.photo || photos[p.id] || "";
+  // La vignette d'abord : c'est elle qui sert aux listes. On retombe sur la
+  // photo pleine pour les articles d'avant les vignettes.
+  const vignetteDe = (p) => p.photo_min || vignettes[p.id] || photoDe(p);
   const [nouveau, setNouveau] = useState({ nom: "", marque: "", categorie: "", prixAchat: "", prixVente: "", stock: "" });
 
   const creerProduit = async () => {
@@ -175,12 +206,23 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
     setEditData({ nom: p.nom, marque: p.marque || "", categorie: p.categorie || "", prixAchat: p.prix_achat, prixVente: p.prix_vente, stock: p.stock, seuil: p.seuil_alerte ?? 2, fournisseurId: p.fournisseur_id || "", codeBarre: p.code_barre || "", refOem: p.reference_oem || "", compat: p.compatibilite || "", frais: p.frais_unitaire || 0, carton: p.unites_par_carton || 1,
       prixDemiGros: p.prix_demi_gros || "", prixGros: p.prix_gros || "",
       seuilDemiGros: p.seuil_demi_gros ?? 3, seuilGros: p.seuil_gros ?? ((p.unites_par_carton || 0) > 1 ? p.unites_par_carton : ""),
-      photo: photoDe(p) });
+      photo: photoDe(p), photo_min: p.photo_min || vignettes[p.id] || "" });
   };
 
   const saveEdit = async () => {
     setSauvegarde(true);
     const ancien = produits.find(p => p.id === editId) || null;
+    // Vignette : déjà fabriquée si la photo vient d'être prise. Sinon, on la
+    // dérive de la photo existante — c'est le rattrapage des articles
+    // photographiés avant que les vignettes existent. Si ça échoue, on
+    // enregistre quand même : une vignette manquante ne doit jamais empêcher
+    // un commerçant de sauvegarder son produit.
+    let vignette = editData.photo_min || "";
+    if (!vignette && editData.photo) {
+      try { vignette = await vignetteDepuisDataUrl(editData.photo, VIGNETTE_PX, VIGNETTE_Q); }
+      catch { vignette = ""; }
+    }
+    if (!editData.photo) vignette = "";
     const nouveau = {
       nom: editData.nom,
       marque: (editData.marque || "").trim() || null,
@@ -200,19 +242,31 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       seuil_demi_gros: parseInt(editData.seuilDemiGros) || 0,
       seuil_gros: parseInt(editData.seuilGros) || 0,
       photo: editData.photo || null,
+      photo_min: vignette || null,
     };
     let { error } = await supabase.from("produits").update(nouveau).eq("id", editId);
     if (error && estIndisponible(error)) {
-      // Base pas encore migrée : on réessaie sans les colonnes récentes
-      // (photo, tarifs gros) pour ne jamais bloquer la sauvegarde du produit.
-      const { photo, marque, prix_demi_gros, prix_gros, seuil_demi_gros, seuil_gros, ...base } = nouveau;
+      /* Premier repli : il ne manque que la vignette (migration 60 pas encore
+         appliquée). On la retire SEULE, et la photo part normalement. Sans
+         cette étape, l'absence d'une colonne toute neuve ferait perdre la
+         photo elle-même — une fonction qui marchait avant. */
+      const { photo_min, ...sansVignette } = nouveau;
+      void photo_min;
+      ({ error } = await supabase.from("produits").update(sansVignette).eq("id", editId));
+    }
+    if (error && estIndisponible(error)) {
+      // Second repli : ce sont des colonnes plus anciennes qui manquent
+      // (photo, tarifs gros). On enregistre au moins le reste du produit.
+      const { photo, photo_min, marque, prix_demi_gros, prix_gros, seuil_demi_gros, seuil_gros, ...base } = nouveau;
+      void photo_min;
       ({ error } = await supabase.from("produits").update(base).eq("id", editId));
       if (!error && (photo || marque || prix_demi_gros || prix_gros)) onStatut && onStatut("Produit enregistré, mais photo/marque/tarifs gros nécessitent la mise à jour de la base (SUPABASE_TOUT_EN_UN.sql).");
     }
     if (error) { setSauvegarde(false); onStatut && onStatut(msgErreur(error, "L'enregistrement")); return; }
     if (onAudit) await onAudit({ table: "produits", cibleId: editId, action: "modification", ancien, nouveau });
-    // La photo n'est pas dans `produits` : on tient notre liste locale à jour
+    // La photo n'est pas dans `produits` : on tient nos listes locales à jour
     setPhotos(m => ({ ...m, [editId]: editData.photo || undefined }));
+    setVignettes(m => ({ ...m, [editId]: vignette || undefined }));
     setEditId(null);
     setSauvegarde(false);
     onRefresh();
@@ -490,7 +544,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
             ) : (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                 {photoDe(p) && (
-                  <img src={photoDe(p)} alt={`Photo de ${p.nom}`} style={{ width: 44, height: 44, borderRadius: 8, objectFit: "cover", border: `1px solid ${C.border}`, flexShrink: 0 }} />
+                  <img src={vignetteDe(p)} alt={`Photo de ${p.nom}`} style={{ width: 44, height: 44, borderRadius: 8, objectFit: "cover", border: `1px solid ${C.border}`, flexShrink: 0 }} />
                 )}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: "bold", color: C.text, fontSize: 13 }}>

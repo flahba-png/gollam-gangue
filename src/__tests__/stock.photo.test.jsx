@@ -16,8 +16,10 @@ vi.mock("../supabase", () => {
 // La compression d'image touche au canvas, absent de l'environnement de
 // test : on la remplace par une fonction pilotable.
 const compresser = vi.fn(async () => "data:image/jpeg;base64,PHOTO");
+const vignetter = vi.fn(async () => "data:image/jpeg;base64,MINI");
 vi.mock("../affiche", () => ({
-  compresserPhoto: (f) => compresser(f),
+  compresserPhoto: (f, max) => compresser(f, max),
+  vignetteDepuisDataUrl: (d) => vignetter(d),
   partagerPubArticle: vi.fn(),
 }));
 
@@ -39,7 +41,11 @@ const ouvrirEdition = async (extra = {}) => {
 
 const FICHIER = new File(["xx"], "moto.jpg", { type: "image/jpeg" });
 
-beforeEach(() => { compresser.mockClear(); compresser.mockImplementation(async () => "data:image/jpeg;base64,PHOTO"); });
+beforeEach(() => {
+  compresser.mockClear(); vignetter.mockClear();
+  compresser.mockImplementation(async () => "data:image/jpeg;base64,PHOTO");
+  vignetter.mockImplementation(async () => "data:image/jpeg;base64,MINI");
+});
 
 describe("Photo de l'article : atteindre l'appareil photo", () => {
   it("offre l'appareil photo ET la galerie, pas un seul bouton", async () => {
@@ -89,7 +95,7 @@ describe("Photo de l'article : atteindre l'appareil photo", () => {
     const { user } = await ouvrirEdition();
     const champs = document.querySelectorAll('input[type="file"][accept="image/*"]');
     await user.upload(champs[0], FICHIER);
-    await waitFor(() => expect(compresser).toHaveBeenCalledWith(FICHIER));
+    await waitFor(() => expect(compresser).toHaveBeenCalledWith(FICHIER, undefined));
     await waitFor(() => {
       const img = [...document.querySelectorAll("img")].find(i => i.src.includes("base64,PHOTO"));
       expect(img).toBeTruthy();
@@ -100,7 +106,7 @@ describe("Photo de l'article : atteindre l'appareil photo", () => {
     const { user } = await ouvrirEdition();
     const champs = document.querySelectorAll('input[type="file"][accept="image/*"]');
     await user.upload(champs[1], FICHIER);
-    await waitFor(() => expect(compresser).toHaveBeenCalledWith(FICHIER));
+    await waitFor(() => expect(compresser).toHaveBeenCalledWith(FICHIER, undefined));
   });
 
   it("dit ce qu'il faut faire quand la photo est illisible, au lieu de rester muet", async () => {
@@ -116,7 +122,22 @@ describe("Photo de l'article : atteindre l'appareil photo", () => {
     const { user } = await ouvrirEdition();
     const champs = document.querySelectorAll('input[type="file"][accept="image/*"]');
     await user.upload(champs[0], FICHIER);
-    await waitFor(() => expect(compresser).toHaveBeenCalledTimes(1));
+    // Deux compressions pour une seule prise : la photo pleine et sa vignette.
+    await waitFor(() => expect(compresser).toHaveBeenCalledTimes(2));
     expect(champs[0].value).toBe("");
+  });
+
+  it("fabrique AUSSI une vignette, beaucoup plus petite, depuis le même fichier", async () => {
+    const { user } = await ouvrirEdition();
+    const champs = document.querySelectorAll('input[type="file"][accept="image/*"]');
+    await user.upload(champs[0], FICHIER);
+    await waitFor(() => expect(compresser).toHaveBeenCalledTimes(2));
+    const tailles = compresser.mock.calls.map(c => c[1]);
+    // Une sans taille imposée (la photo pleine, 900px par défaut) et une
+    // réduite : c'est la vignette qui rend la grille de vente transportable.
+    expect(tailles).toContain(undefined);
+    const mini = tailles.find(t => typeof t === "number");
+    expect(mini).toBeLessThanOrEqual(200);
+    expect(mini).toBeGreaterThan(0);
   });
 });

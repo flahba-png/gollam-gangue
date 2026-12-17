@@ -131,7 +131,12 @@ export const partagerAffiche = async (promo, produits, boutique, onStatut) => {
 
 // Lit une photo prise au téléphone et la compresse (max 900px, JPEG ~70%)
 // pour un stockage léger en base. Renvoie une data URL.
-export const compresserPhoto = (file, max = 900) => new Promise((resolve, reject) => {
+//
+// `max` et `qualite` sont réglables pour fabriquer, à partir du MÊME fichier,
+// la vignette de la grille de vente : 200px / 62%, soit quelques kilo-octets
+// au lieu de ~50 Ko. C'est ce qui permet d'afficher les images d'un catalogue
+// entier sans écrouler la synchronisation d'un téléphone en réseau faible.
+export const compresserPhoto = (file, max = 900, qualite = 0.7) => new Promise((resolve, reject) => {
   const lecteur = new FileReader();
   lecteur.onerror = reject;
   lecteur.onload = () => {
@@ -143,12 +148,32 @@ export const compresserPhoto = (file, max = 900) => new Promise((resolve, reject
       c.width = Math.round(img.width * r);
       c.height = Math.round(img.height * r);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      resolve(c.toDataURL("image/jpeg", 0.7));
+      resolve(c.toDataURL("image/jpeg", qualite));
     };
     img.src = lecteur.result;
   };
   lecteur.readAsDataURL(file);
 });
+
+// Fabrique une vignette à partir d'une photo DÉJÀ stockée (data URL), et non
+// d'un fichier. Sert aux articles photographiés avant l'existence des
+// vignettes : leur miniature se crée à la prochaine sauvegarde, sans qu'il
+// faille reprendre la photo.
+export const vignetteDepuisDataUrl = (dataUrl, max = 200, qualite = 0.62) =>
+  new Promise((resolve, reject) => {
+    if (!dataUrl) { resolve(""); return; }
+    const img = new Image();
+    img.onerror = reject;
+    img.onload = () => {
+      const r = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * r);
+      c.height = Math.round(img.height * r);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL("image/jpeg", qualite));
+    };
+    img.src = dataUrl;
+  });
 
 // Pub d'un article : sa photo en grand + prix + identité boutique (1080x1350)
 export const genererPubArticle = async (produit, boutique) => {
