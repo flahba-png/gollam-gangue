@@ -129,6 +129,10 @@ export default function App() {
      ne prive de rien d'autre que des images. Le catalogue doit arriver vite
      même quand le réseau est mauvais — c'est lui qui permet de vendre. */
   const [vignettes, setVignettes] = useState({});
+  /* Quels articles ONT une étiquette vocale — rien que leurs identifiants.
+     Le son lui-même (~16 Ko) n'est jamais chargé d'avance : on ne veut pas
+     télécharger des méga-octets que personne n'écoutera. */
+  const [avecVoix, setAvecVoix] = useState(() => new Set());
   const [historique, setHistorique] = useState([]);
   const [credits, setCredits] = useState([]);
   const [transferts, setTransferts] = useState([]);
@@ -630,7 +634,23 @@ export default function App() {
         const map = {};
         (data || []).forEach(p => { if (p.photo_min) map[p.id] = p.photo_min; });
         setVignettes(map);
-      });
+      })
+      .catch(() => {}); // hors ligne : on vend sans images
+    supabase.from("produits").select("id").in("boutique_id", ids).not("voix", "is", null)
+      .then(({ data, error }) => {
+        if (error) return; // base sans la migration 61
+        setAvecVoix(new Set((data || []).map(p => p.id)));
+      })
+      .catch(() => {}); // hors ligne : on vend sans étiquettes vocales
+  };
+
+  /* Le son d'UN article, au moment où on le demande. Jamais avant. */
+  const chargerVoix = async (id) => {
+    try {
+      const { data, error } = await supabase.from("produits").select("voix").eq("id", id).single();
+      if (error || !data) return "";
+      return data.voix || "";
+    } catch { return ""; } // hors ligne : pas de son, mais pas de plantage
   };
 
   const chargerProduitsSansPhoto = async (ids) => {
@@ -1768,7 +1788,7 @@ export default function App() {
                 🌍 Vue globale active.<br />Choisis une boutique précise en haut pour enregistrer une opération.
               </div>
             ) : (
-              <SaisieForm produits={produits} vignettes={vignettes} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} />
+              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} />
             )}
           </div>
         )}

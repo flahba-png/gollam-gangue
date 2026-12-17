@@ -8,7 +8,7 @@ import ProduitSelect from "./ProduitSelect";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
 
 // Formulaire de saisie : panier multi-articles pour vente/crédit, simple pour stock/dépense
-export default function SaisieForm({ produits, vignettes = {}, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [], journal = [], moi = "" }) {
+export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [], journal = [], moi = "" }) {
   const [type, setType] = useState(estEntrepot ? "ajout" : "vente"); // vente | ajout | depense | credit
 
   // DATE DE L'OPÉRATION (date métier, pas l'instant de la saisie).
@@ -273,7 +273,7 @@ export default function SaisieForm({ produits, vignettes = {}, onSubmit, chargem
             <div style={{ display: "flex", gap: 6 }}>
               <div style={{ flex: 1 }}>
                 <ProduitSelect
-                  produits={produits} vignettes={vignettes} value={produitId} autoriserNouveau
+                  produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} value={produitId} autoriserNouveau
                   placeholder="Rechercher ou créer un produit..."
                   onSelect={p => { setProduitId(p ? String(p.id) : ""); setNouveauNom(""); }}
                   onNouveau={nom => { setProduitId(""); setNouveauNom(nom); }}
@@ -335,7 +335,7 @@ export default function SaisieForm({ produits, vignettes = {}, onSubmit, chargem
             <div style={{ display: "flex", gap: 6 }}>
               <div style={{ flex: 1 }}>
                 <ProduitSelect
-                  produits={produits} vignettes={vignettes} value=""
+                  produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} value=""
                   placeholder="Rechercher un produit à ajouter…"
                   onSelect={p => { if (p) { ajouterAuPanier(p, 1); msgOk(`${p.nom} ajouté`); setTimeout(() => setScanMsg(null), 1500); } }}
                 />

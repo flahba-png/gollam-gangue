@@ -13,7 +13,7 @@ const CLE_MODE = "gangue_vente_images";
 
 export default function ProduitSelect({
   produits, value, onSelect, placeholder = "Rechercher un produit...",
-  autoriserNouveau = false, onNouveau, vignettes = {},
+  autoriserNouveau = false, onNouveau, vignettes = {}, avecVoix, chargerVoix,
 }) {
   const [q, setQ] = useState("");
   /* Mode images : une grille de photos au lieu d'une liste de noms. Pensé
@@ -68,6 +68,30 @@ export default function ProduitSelect({
     for (const id of (g.ids || [g.id])) if (vignettes[id]) return vignettes[id];
     return "";
   };
+  /* Réécoute de l'étiquette vocale. Le son n'est pas chargé d'avance : on va
+     le chercher au moment du toucher, puis on le garde pour la session. Une
+     étiquette qu'on vient d'écouter se réécoute donc instantanément, même si
+     le réseau retombe entre-temps. */
+  const sons = useRef({});
+  const [joue, setJoue] = useState(null);
+  const aUneVoix = (g) => !!(avecVoix && (g.ids || [g.id]).some(id => avecVoix.has(id)));
+  const ecouter = async (g) => {
+    if (!chargerVoix) return;
+    const id = (g.ids || [g.id]).find(i => avecVoix && avecVoix.has(i));
+    if (!id) return;
+    setJoue(id);
+    try {
+      if (!sons.current[id]) sons.current[id] = await chargerVoix(id);
+      const src = sons.current[id];
+      if (!src) { setJoue(null); return; }
+      const a = new Audio(src);
+      a.onended = () => setJoue(null);
+      a.onerror = () => setJoue(null);
+      const p = a.play();
+      if (p && p.catch) p.catch(() => setJoue(null));
+    } catch { setJoue(null); }
+  };
+
   // Le bouton « images » n'a de sens que s'il y a des images à montrer.
   const desImages = useMemo(() => filtres.some(g => vignetteDe(g)), [filtres, vignettes]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -149,10 +173,19 @@ export default function ProduitSelect({
                 return (
                   <div key={g.nom} onMouseEnter={() => setSurbrillance(i)}
                     onMouseDown={(e) => { e.preventDefault(); choisir(g); }}
-                    style={{ cursor: "pointer", borderRadius: 10, overflow: "hidden", textAlign: "center",
+                    style={{ position: "relative", cursor: "pointer", borderRadius: 10, textAlign: "center",
                       border: `1px solid ${i === surbrillance ? C.green : C.border}`,
                       background: i === surbrillance ? C.surface2 : "transparent", padding: 6,
                       opacity: rupture ? 0.55 : 1 }}>
+                    {aUneVoix(g) && (
+                      <button type="button" aria-label={`Écouter le nom de ${g.nom}`}
+                        onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); ecouter(g); }}
+                        style={{ position: "absolute", top: 10, right: 10, zIndex: 2, width: 30, height: 30,
+                          borderRadius: 15, border: "none", background: C.surface, color: C.green,
+                          fontSize: 14, cursor: "pointer", boxShadow: "0 1px 4px rgba(0,0,0,0.3)" }}>
+                        {joue && (g.ids || [g.id]).includes(joue) ? "…" : "🔊"}
+                      </button>
+                    )}
                     {img
                       ? <img src={img} alt="" style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "cover", borderRadius: 8, display: "block" }} />
                       : <div style={{ width: "100%", aspectRatio: "1 / 1", borderRadius: 8, background: C.surface2,

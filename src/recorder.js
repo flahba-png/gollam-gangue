@@ -15,8 +15,18 @@ export async function demarrerEnregistrement() {
   processor.connect(ctx.destination);
 }
 
-// Arrête et renvoie un Blob WAV (ou null si rien). Si `annuler`, ne renvoie rien.
-export async function arreterEnregistrement(annuler) {
+/* Arrête et renvoie un Blob WAV (ou null si rien). Si `annuler`, ne renvoie rien.
+
+   `options` permet de viser beaucoup plus petit que pour un message de chat.
+   Une étiquette vocale d'article — deux secondes où le commerçant dit le nom
+   de son produit — n'a pas besoin de fidélité : il doit seulement reconnaître
+   sa propre voix. En 8 kHz / 8 bits elle pèse quatre fois moins qu'en
+   16 kHz / 16 bits, et sur les réseaux de nos commerçants ce rapport décide
+   si la fonction est utilisable ou pas. Les valeurs par défaut sont celles du
+   chat : rien ne change pour les messages vocaux. */
+export async function arreterEnregistrement(annuler, options = {}) {
+  const cible = options.rate || 16000;
+  const bits = options.bits === 8 ? 8 : 16;
   try { processor && processor.disconnect(); source && source.disconnect(); } catch { /* ignore */ }
   if (stream) stream.getTracks().forEach(t => t.stop());
   const ctxLocal = ctx; const bufs = buffers; const rate = srcRate;
@@ -27,9 +37,8 @@ export async function arreterEnregistrement(annuler) {
   const total = bufs.reduce((s, b) => s + b.length, 0);
   const data = new Float32Array(total);
   let off = 0; for (const b of bufs) { data.set(b, off); off += b.length; }
-  const cible = 16000;
   const down = sousEchantillon(data, rate, cible);
-  return new Blob([encoderWav(down, cible)], { type: "audio/wav" });
+  return new Blob([encoderWav(down, cible, bits)], { type: "audio/wav" });
 }
 
 function sousEchantillon(buf, de, vers) {
@@ -47,18 +56,28 @@ function sousEchantillon(buf, de, vers) {
   return res;
 }
 
-function encoderWav(samples, rate) {
-  const buffer = new ArrayBuffer(44 + samples.length * 2);
+// Exporté pour être vérifié par les tests : un en-tête WAV faux produit un
+// fichier qui se lit quand même, en grésillant — une panne invisible.
+export function encoderWav(samples, rate, bits = 16) {
+  /* Le WAV 8 bits n'est pas du 16 bits tronqué : ses échantillons sont des
+     entiers NON signés centrés sur 128, et l'en-tête change (blockAlign et
+     byteRate valent la moitié). Se tromper là-dessus donne un fichier qui se
+     lit quand même, mais saturé de grésillements. */
+  const octets = bits === 8 ? 1 : 2;
+  const taille = samples.length * octets;
+  const buffer = new ArrayBuffer(44 + taille);
   const view = new DataView(buffer);
   const w = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
-  w(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVE");
+  w(0, "RIFF"); view.setUint32(4, 36 + taille, true); w(8, "WAVE");
   w(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  w(36, "data"); view.setUint32(40, samples.length * 2, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * octets, true);
+  view.setUint16(32, octets, true); view.setUint16(34, bits, true);
+  w(36, "data"); view.setUint32(40, taille, true);
   let o = 44;
   for (let i = 0; i < samples.length; i++) {
     const s = Math.max(-1, Math.min(1, samples[i]));
-    view.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true); o += 2;
+    if (bits === 8) { view.setUint8(o, Math.round(s * 127) + 128); o += 1; }
+    else { view.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true); o += 2; }
   }
   return view;
 }

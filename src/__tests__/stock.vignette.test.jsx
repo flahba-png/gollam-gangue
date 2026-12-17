@@ -25,6 +25,7 @@ vi.mock("../supabase", () => {
     const b = {
       select(cols) { etat.mode = "select"; etat.cols = cols; return b; },
       eq() { return b; }, in() { return b; }, order() { return b; },
+      single() { return Promise.resolve({ data: null, error: null }); },
       not() { return b; },
       update(charge) {
         etat.mode = "update"; appelsUpdate += 1; envoye = charge;

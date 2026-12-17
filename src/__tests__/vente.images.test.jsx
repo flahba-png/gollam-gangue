@@ -87,3 +87,55 @@ describe("Vente en images", () => {
     expect(screen.getByText("Pneu avant 2.75")).toBeTruthy();
   });
 });
+
+describe("Écouter le nom de l'article", () => {
+  const AVEC = new Set([1]);
+
+  it("le haut-parleur n'apparaît que sur les articles qui ont une étiquette", async () => {
+    const { user } = poser({ vignettes: IMG, avecVoix: AVEC, chargerVoix: vi.fn() });
+    await ouvrirListe(user);
+    await user.click(screen.getByText(/Voir les images/i));
+    expect(screen.getByLabelText(/Écouter le nom de Casque intégral/i)).toBeTruthy();
+    expect(screen.queryByLabelText(/Écouter le nom de Pneu/i)).toBeNull();
+  });
+
+  it("le son n'est chargé qu'au moment où on le touche, jamais avant", async () => {
+    const chargerVoix = vi.fn(async () => "data:audio/wav;base64,AAA");
+    const { user } = poser({ vignettes: IMG, avecVoix: AVEC, chargerVoix });
+    await ouvrirListe(user);
+    await user.click(screen.getByText(/Voir les images/i));
+    expect(chargerVoix).not.toHaveBeenCalled();
+    await user.click(screen.getByLabelText(/Écouter le nom de Casque/i));
+    await waitFor(() => expect(chargerVoix).toHaveBeenCalledWith(1));
+  });
+
+  it("écouter ne choisit pas l'article : on peut écouter avant de se décider", async () => {
+    const chargerVoix = vi.fn(async () => "data:audio/wav;base64,AAA");
+    const { user, onSelect } = poser({ vignettes: IMG, avecVoix: AVEC, chargerVoix });
+    await ouvrirListe(user);
+    await user.click(screen.getByText(/Voir les images/i));
+    await user.click(screen.getByLabelText(/Écouter le nom de Casque/i));
+    await waitFor(() => expect(chargerVoix).toHaveBeenCalled());
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("une étiquette déjà écoutée n'est pas retéléchargée", async () => {
+    const chargerVoix = vi.fn(async () => "data:audio/wav;base64,AAA");
+    const { user } = poser({ vignettes: IMG, avecVoix: AVEC, chargerVoix });
+    await ouvrirListe(user);
+    await user.click(screen.getByText(/Voir les images/i));
+    await user.click(screen.getByLabelText(/Écouter le nom de Casque/i));
+    await waitFor(() => expect(chargerVoix).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByLabelText(/Écouter le nom de Casque/i));
+    await waitFor(() => expect(chargerVoix).toHaveBeenCalledTimes(1));
+  });
+
+  it("sans migration 61, aucun haut-parleur et aucun appel", async () => {
+    const chargerVoix = vi.fn();
+    const { user } = poser({ vignettes: IMG, avecVoix: new Set(), chargerVoix });
+    await ouvrirListe(user);
+    await user.click(screen.getByText(/Voir les images/i));
+    expect(screen.queryByLabelText(/Écouter le nom/i)).toBeNull();
+    expect(chargerVoix).not.toHaveBeenCalled();
+  });
+});

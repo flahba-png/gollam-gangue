@@ -6,6 +6,7 @@ import { supabase } from "../supabase";
 import { SEUIL_DORMANT } from "../reassort";
 import Scanner from "./Scanner";
 import { compresserPhoto, vignetteDepuisDataUrl, partagerPubArticle } from "../affiche";
+import EtiquetteVocale from "./EtiquetteVocale";
 import { estIndisponible } from "../fallback";
 import { msgErreur } from "../erreurs";
 import { EtatVide } from "./Etats";
@@ -206,7 +207,17 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
     setEditData({ nom: p.nom, marque: p.marque || "", categorie: p.categorie || "", prixAchat: p.prix_achat, prixVente: p.prix_vente, stock: p.stock, seuil: p.seuil_alerte ?? 2, fournisseurId: p.fournisseur_id || "", codeBarre: p.code_barre || "", refOem: p.reference_oem || "", compat: p.compatibilite || "", frais: p.frais_unitaire || 0, carton: p.unites_par_carton || 1,
       prixDemiGros: p.prix_demi_gros || "", prixGros: p.prix_gros || "",
       seuilDemiGros: p.seuil_demi_gros ?? 3, seuilGros: p.seuil_gros ?? ((p.unites_par_carton || 0) > 1 ? p.unites_par_carton : ""),
-      photo: photoDe(p), photo_min: p.photo_min || vignettes[p.id] || "" });
+      photo: photoDe(p), photo_min: p.photo_min || vignettes[p.id] || "", voix: "" });
+    /* L'étiquette vocale pèse ~16 Ko : on la charge pour CE produit seulement,
+       au moment où sa fiche s'ouvre. La charger pour tout le catalogue
+       coûterait plusieurs méga-octets que personne n'écoutera. */
+    supabase.from("produits").select("voix").eq("id", p.id).single()
+      .then(({ data, error }) => {
+        if (error || !data || !data.voix) return;
+        setEditData(d => (d.voix ? d : { ...d, voix: data.voix }));
+      })
+      // Hors ligne ou base sans la migration 61 : la fiche s'ouvre sans son.
+      .catch(() => {});
   };
 
   const saveEdit = async () => {
@@ -243,6 +254,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       seuil_gros: parseInt(editData.seuilGros) || 0,
       photo: editData.photo || null,
       photo_min: vignette || null,
+      voix: editData.voix || null,
     };
     let { error } = await supabase.from("produits").update(nouveau).eq("id", editId);
     if (error && estIndisponible(error)) {
@@ -250,15 +262,15 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
          appliquée). On la retire SEULE, et la photo part normalement. Sans
          cette étape, l'absence d'une colonne toute neuve ferait perdre la
          photo elle-même — une fonction qui marchait avant. */
-      const { photo_min, ...sansVignette } = nouveau;
-      void photo_min;
+      const { photo_min, voix, ...sansVignette } = nouveau;
+      void photo_min; void voix;
       ({ error } = await supabase.from("produits").update(sansVignette).eq("id", editId));
     }
     if (error && estIndisponible(error)) {
       // Second repli : ce sont des colonnes plus anciennes qui manquent
       // (photo, tarifs gros). On enregistre au moins le reste du produit.
-      const { photo, photo_min, marque, prix_demi_gros, prix_gros, seuil_demi_gros, seuil_gros, ...base } = nouveau;
-      void photo_min;
+      const { photo, photo_min, voix, marque, prix_demi_gros, prix_gros, seuil_demi_gros, seuil_gros, ...base } = nouveau;
+      void photo_min; void voix;
       ({ error } = await supabase.from("produits").update(base).eq("id", editId));
       if (!error && (photo || marque || prix_demi_gros || prix_gros)) onStatut && onStatut("Produit enregistré, mais photo/marque/tarifs gros nécessitent la mise à jour de la base (SUPABASE_TOUT_EN_UN.sql).");
     }
@@ -490,6 +502,12 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                     <button type="button" onClick={() => setEditData(x => ({ ...x, photo: "" }))}
                       style={{ padding: "9px 12px", background: C.red + "18", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 8, fontSize: 12, cursor: "pointer" }}>Retirer</button>
                   )}
+                </div>
+                {/* Nom dit à voix haute : pour qui ne lit pas (et pour aller vite) */}
+                <div style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, padding: 8 }}>
+                  <EtiquetteVocale valeur={editData.voix || ""}
+                    onChange={(v) => setEditData(d => ({ ...d, voix: v }))}
+                    onStatut={onStatut} />
                 </div>
                 {/* Tarifs gros (facultatif) */}
                 <div style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, padding: 8 }}>
