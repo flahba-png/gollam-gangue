@@ -130,3 +130,42 @@ export const moteurReconnaissance = () => {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 };
 export const reconnaissanceDisponible = () => !!moteurReconnaissance();
+
+/* Lire un nom à voix haute.
+
+   C'est le renversement du problème de l'étiquette enregistrée : au lieu de
+   demander à quelqu'un d'enregistrer le nom de chaque article, on fait lire
+   par le téléphone le nom DÉJÀ ÉCRIT. Rien à préparer, rien à stocker, et
+   surtout : tous les articles sont couverts d'un coup, pas seulement ceux
+   que quelqu'un a pris la peine d'enregistrer.
+
+   Sur Android la voix est installée sur l'appareil, donc cela fonctionne
+   HORS RÉSEAU — à la différence de la reconnaissance vocale, qui envoie le
+   son dehors pour le comprendre. C'est ce qui en fait le chemin principal
+   et non un gadget. */
+export const syntheseDisponible = () => (
+  typeof window !== "undefined" &&
+  !!window.speechSynthesis &&
+  typeof window.SpeechSynthesisUtterance === "function"
+);
+
+export const direTexte = (texte, langue = "fr-FR") => {
+  if (!syntheseDisponible()) return false;
+  const t = String(texte || "").trim();
+  if (!t) return false;
+  try {
+    // Couper ce qui parle déjà : deux noms qui se chevauchent ne
+    // s'entendent ni l'un ni l'autre.
+    window.speechSynthesis.cancel();
+    /* En minuscules, volontairement. Plusieurs moteurs épellent les mots
+       tout en capitales — « PATIN » devient « P-A-T-I-N » —, et les noms du
+       catalogue sont presque tous écrits ainsi. */
+    const u = new window.SpeechSynthesisUtterance(t.toLowerCase());
+    u.lang = langue;
+    u.rate = 0.95; // à peine ralenti : on cherche à être compris, pas rapide
+    window.speechSynthesis.speak(u);
+    return true;
+  } catch {
+    return false;
+  }
+};

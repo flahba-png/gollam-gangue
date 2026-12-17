@@ -91,7 +91,7 @@ describe("Vente en images", () => {
 describe("Écouter le nom de l'article", () => {
   const AVEC = new Set([1]);
 
-  it("le haut-parleur n'apparaît que sur les articles qui ont une étiquette", async () => {
+  it("sans voix de synthèse, le haut-parleur n'est que sur les articles étiquetés", async () => {
     const { user } = poser({ vignettes: IMG, avecVoix: AVEC, chargerVoix: vi.fn() });
     await ouvrirListe(user);
     await user.click(screen.getByText(/Voir les images/i));
@@ -130,7 +130,7 @@ describe("Écouter le nom de l'article", () => {
     await waitFor(() => expect(chargerVoix).toHaveBeenCalledTimes(1));
   });
 
-  it("sans migration 61, aucun haut-parleur et aucun appel", async () => {
+  it("sans migration 61 ni synthèse, aucun haut-parleur et aucun appel", async () => {
     const chargerVoix = vi.fn();
     const { user } = poser({ vignettes: IMG, avecVoix: new Set(), chargerVoix });
     await ouvrirListe(user);

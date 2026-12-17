@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { C } from "../theme";
 import { Icone } from "../icones";
 import MicroRecherche from "./MicroRecherche";
-import { meilleursNoms } from "../vocal";
+import { meilleursNoms, syntheseDisponible, direTexte } from "../vocal";
 
 // Sélecteur de produit dynamique (autocomplete / combobox).
 // Regroupe les produits par nom unique et affiche le stock TOTAL agrégé.
@@ -97,22 +97,31 @@ export default function ProduitSelect({
      le réseau retombe entre-temps. */
   const sons = useRef({});
   const [joue, setJoue] = useState(null);
-  const aUneVoix = (g) => !!(avecVoix && (g.ids || [g.id]).some(id => avecVoix.has(id)));
+  const etiquetteDe = (g) => (g.ids || [g.id]).find(i => avecVoix && avecVoix.has(i));
+  /* Le haut-parleur s'affiche dès qu'on PEUT dire le nom, c'est-à-dire
+     presque toujours : à défaut d'étiquette enregistrée, le téléphone lit le
+     nom écrit. L'enregistrement manuel cesse d'être la règle et devient le
+     rattrapage des quelques noms que la voix de synthèse écorche. */
+  const aUneVoix = (g) => !!etiquetteDe(g) || syntheseDisponible();
   const ecouter = async (g) => {
-    if (!chargerVoix) return;
-    const id = (g.ids || [g.id]).find(i => avecVoix && avecVoix.has(i));
-    if (!id) return;
+    const id = etiquetteDe(g);
+    /* Pas d'étiquette, ou pas de quoi aller la chercher : on fait lire le
+       nom écrit. C'est ce qui couvre les quatre cents articles que personne
+       n'enregistrera jamais — et ça marche hors réseau. */
+    if (!id || !chargerVoix) { direTexte(g.nom); return; }
     setJoue(id);
     try {
       if (!sons.current[id]) sons.current[id] = await chargerVoix(id);
       const src = sons.current[id];
-      if (!src) { setJoue(null); return; }
+      // L'étiquette annoncée est introuvable (réseau tombé, ligne effacée) :
+      // on ne reste pas muet, on lit le nom.
+      if (!src) { setJoue(null); direTexte(g.nom); return; }
       const a = new Audio(src);
       a.onended = () => setJoue(null);
       a.onerror = () => setJoue(null);
       const p = a.play();
       if (p && p.catch) p.catch(() => setJoue(null));
-    } catch { setJoue(null); }
+    } catch { setJoue(null); direTexte(g.nom); }
   };
 
   /* Le moteur rend plusieurs hypothèses. On garde celle qui colle le mieux à
@@ -297,6 +306,19 @@ export default function ProduitSelect({
                   <div style={{ color: C.text, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.nom}</div>
                   {g.reference_oem && <div style={{ color: C.blue, fontSize: 11 }}>réf. {g.reference_oem}</div>}
                 </div>
+                {/* Entendre le nom depuis la LISTE aussi, et pas seulement
+                    depuis la grille. C'est le seul recours pour un article
+                    sans photo — et c'est exactement la situation après une
+                    recherche vocale, où la liste ne contient plus qu'un ou
+                    deux noms au lieu de quarante. */}
+                {aUneVoix(g) && (
+                  <button type="button" aria-label={`Écouter le nom de ${g.nom}`}
+                    onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); ecouter(g); }}
+                    style={{ flexShrink: 0, marginLeft: 6, width: 30, height: 30, borderRadius: 15,
+                      border: "none", background: "transparent", color: C.green, fontSize: 14, cursor: "pointer" }}>
+                    {joue && (g.ids || [g.id]).includes(joue) ? "…" : "🔊"}
+                  </button>
+                )}
                 <span style={{ flexShrink: 0, marginLeft: 8, fontSize: 11, fontWeight: "bold",
                   color: rupture ? C.red : C.green }}>
                   {rupture ? "rupture" : `stock ${g.stockTotal}`}
