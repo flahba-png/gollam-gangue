@@ -3,6 +3,7 @@ import ClientSelect from "./ClientSelect";
 import { C, fmt, today , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
+import { fusionnerParTel, normNom } from "../clients";
 import { lireTout } from "../pagination";
 import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
 import { imprimerDocument, envoyerDocumentWhatsApp, envoyerDocumentSMS, LIBELLE_DOC, texteDocument } from "../documents";
@@ -48,7 +49,12 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
     historique.forEach(h => add(h.details_facture?.client, h.details_facture?.clientPhone));
     docs.forEach(d => add(d.client, d.client_phone));
     clientsExtra.forEach(c => add(c.nom, c.phone));
-    return [...map.values()].sort((a, b) => a.nom.localeCompare(b.nom));
+    /* Même règle que partout ailleurs : le numéro fait foi. Sans ça, la
+       personne notée sous deux orthographes apparaît deux fois dans le
+       champ client, et choisir celle qui n'a pas le numéro produit un devis
+       ou une facture sans numéro — un document qu'on ne peut ni envoyer ni
+       rattacher à qui que ce soit. */
+    return fusionnerParTel([...map.values()]).sort((a, b) => a.nom.localeCompare(b.nom));
   }, [credits, historique, docs, clientsExtra]);
 
   const charger = useCallback(async () => {
@@ -286,7 +292,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
             <ClientSelect value={client} clients={clientsConnus} style={inp}
               placeholder="Client (choisir ou taper)"
-              onChange={v => { setClient(v); const k = clientsConnus.find(c => c.nom.toLowerCase() === v.toLowerCase()); if (k && k.phone) setClientPhone(k.phone); }}
+              onChange={v => { setClient(v); const k = clientsConnus.find(c => (c.noms || [c.nom]).some(n => normNom(n) === normNom(v))); if (k && k.phone) setClientPhone(k.phone); }}
               onPhone={p => setClientPhone(p)} />
             <input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="Téléphone" type="tel" style={inp} />
           </div>
