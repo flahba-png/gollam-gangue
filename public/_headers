@@ -52,3 +52,34 @@
   # La caméra (scanner de codes-barres) et le micro (saisie vocale) restent
   # permis à Gollam seul. La géolocalisation n'est jamais utilisée.
   Permissions-Policy: camera=(self), microphone=(self), geolocation=()
+
+# CACHE DES FICHIERS DE L'APPLICATION.
+#
+# Ajouté le 17 déc. 2026, après vérification sur le site livré : Cloudflare
+# renvoyait « max-age=0, must-revalidate » pour TOUT, y compris les fichiers
+# dont le nom contient une empreinte (index-CiXk1-oR.js). Ces fichiers-là ne
+# changent jamais : une modification produit un NOUVEAU nom. Les redemander à
+# chaque ouverture, c'est de l'attente et des données achetées pour rien — et
+# ça se paie sur un réseau de brousse, pas au bureau.
+#
+# Un an et « immutable » : le navigateur ne redemande plus rien. La mise à
+# jour reste immédiate parce qu'une nouvelle version change les noms, et que
+# index.html, lui, continue d'être revalidé à chaque fois.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# CE QUI NE DOIT JAMAIS ÊTRE FIGÉ.
+#
+# index.html désigne les fichiers à charger, et sw.js commande le mode
+# hors-ligne. Les mettre en cache longtemps gèlerait l'application sur une
+# ancienne version, chez des commerçants qu'on ne peut pas dépanner à
+# distance. On l'écrit noir sur blanc plutôt que de compter sur un défaut
+# qui pourrait changer.
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/sw.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/manifest.webmanifest
+  Cache-Control: public, max-age=0, must-revalidate

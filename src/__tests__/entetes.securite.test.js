@@ -111,3 +111,70 @@ describe("la règle de contenu", () => {
     expect(fichier.toLowerCase()).toContain("surveillance");
   });
 });
+
+/* LE CACHE DES FICHIERS.
+
+   Trouvé le 17 déc. 2026 en vérifiant le site livré : Cloudflare renvoyait
+   « max-age=0, must-revalidate » pour TOUT, faute de règle. Les fichiers dont
+   le nom porte une empreinte (index-CiXk1-oR.js) étaient donc redemandés à
+   chaque ouverture, alors qu'ils ne changent jamais — une modification produit
+   un nouveau nom. De l'attente et des données achetées pour rien, payées sur
+   un réseau de brousse.
+
+   Les deux sens comptent, et le second est le plus dangereux : figer
+   index.html ou sw.js bloquerait des commerçants sur une ancienne version,
+   qu'on ne peut pas dépanner à distance. Ces tests gardent les deux. */
+describe("Cache : figé là où c'est sûr, jamais là où ça bloque", () => {
+  const blocDe = (chemin) => {
+    const lignes = fichier.split("\n");
+    const i = lignes.findIndex(l => l.trim() === chemin);
+    if (i === -1) return null;
+    /* On traverse les lignes VIDES : le bloc général sépare ses directives
+       par des blancs, et s'arrêter au premier faisait lire un bout du bloc
+       seulement — une règle ajoutée à la fin serait passée inaperçue.
+       On s'arrête au chemin suivant, c'est-à-dire à la première ligne non
+       vide qui ne commence pas par une espace. */
+    const bloc = [];
+    for (let j = i + 1; j < lignes.length; j++) {
+      const l = lignes[j];
+      if (l.trim() === "") continue;
+      if (!l.startsWith(" ")) break;
+      bloc.push(l.trim());
+    }
+    return bloc.join("\n");
+  };
+
+  it("les fichiers empreintés sont gardés un an", () => {
+    const b = blocDe("/assets/*");
+    expect(b, "aucune règle /assets/* dans public/_headers").toBeTruthy();
+    expect(b).toMatch(/max-age=31536000/);
+    expect(b).toMatch(/immutable/);
+  });
+
+  it("GARDE-FOU : index.html n'est jamais figé", () => {
+    // C'est lui qui désigne les fichiers à charger. Figé, l'application
+    // reste sur l'ancienne version pour toujours.
+    const b = blocDe("/index.html") || "";
+    expect(b).toMatch(/max-age=0/);
+    expect(b).not.toMatch(/immutable/);
+  });
+
+  it("GARDE-FOU : le service worker n'est jamais figé", () => {
+    // C'est lui qui commande le mode hors-ligne.
+    const b = blocDe("/sw.js") || "";
+    expect(b).toMatch(/max-age=0/);
+    expect(b).not.toMatch(/immutable/);
+  });
+
+  it("GARDE-FOU : aucune règle générale ne fige tout le site", () => {
+    /* Le piège qu'on peut tomber en voulant bien faire : poser le cache
+       long sur /* au lieu de /assets/*. Tout serait figé, index.html
+       compris, et plus aucune mise à jour n'atteindrait personne. */
+    // On ne lit QUE les lignes Cache-Control : le bloc général contient
+    // aussi Strict-Transport-Security, dont le max-age d'un an est voulu.
+    const cache = (blocDe("/*") || "").split("\n")
+      .filter(l => /^cache-control:/i.test(l)).join(" ");
+    expect(cache).not.toMatch(/immutable/);
+    expect(cache).not.toMatch(/max-age=(?!0\b)\d+/);
+  });
+});
