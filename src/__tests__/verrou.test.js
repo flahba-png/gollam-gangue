@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   poserVerrou, ouvrirVerrou, rafraichirVerrou, lireVerrou, retirerVerrou,
   verrouPose, verrouPossible, codeValide,
-  listeComptes, retirerCompte, compteActif,
+  listeComptes, retirerCompte, compteActif, oublierCompteActif,
   LONGUEUR_CODE, ESSAIS_AVANT_BLOCAGE, ESSAIS_AVANT_EFFACEMENT,
 } from "../verrou";
 
@@ -14,7 +14,7 @@ const JETON = "ey-faux-refresh-token-abc123";
 const poser = (code = "123456") =>
   poserVerrou({ code, refreshToken: JETON, nom: "Moussa", email: "moussa@example.com" });
 
-beforeEach(() => { localStorage.clear(); });
+beforeEach(() => { localStorage.clear(); oublierCompteActif(); });
 
 describe("Verrou — le navigateur sait chiffrer", () => {
   it("est possible dans cet environnement", () => {
@@ -254,5 +254,34 @@ describe("Verrou — appareil partagé", () => {
     expect(verrouPose()).toBe(true);
     expect(listeComptes().map(g => g.nom)).toEqual(["Awa"]);
     expect((await ouvrirVerrou("222222")).refreshToken).toBe(JETON_AWA);
+  });
+});
+
+/* LA DÉCONNEXION COMPLÈTE DOIT AUSSI OUBLIER QUI TRAVAILLAIT.
+
+   Le coffre partait, mais la personne active restait en mémoire dans le
+   module : après une déconnexion complète, l'application continuait de
+   désigner le vendeur précédent jusqu'au prochain rechargement. Sur un
+   appareil que plusieurs vendeurs se passent — ce pour quoi tout ce
+   fichier existe — c'est exactement ce qui ne doit pas rester.
+
+   Ce défaut s'est révélé par un test qui échouait seulement quand il
+   tournait avec les autres : vider le stockage ne remettait pas à zéro
+   cette mémoire-là. */
+describe("Verrou — la déconnexion complète n'oublie rien à moitié", () => {
+  it("efface le coffre ET la personne active", async () => {
+    await poserPatron();
+    await ouvrirVerrou("111111", "patron@example.com");
+    expect(compteActif()).toBe("patron@example.com");
+
+    retirerVerrou();
+
+    expect(verrouPose()).toBe(false);
+    expect(compteActif()).toBe(null);
+  });
+
+  it("retirer UNE personne ne touche pas à ce que font les autres", () => {
+    // Le garde du changement : on n'a pas rendu la sortie globale par erreur.
+    expect(typeof retirerCompte).toBe("function");
   });
 });

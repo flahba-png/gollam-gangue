@@ -98,3 +98,71 @@ describe("rien de secret ne part dans l'application", () => {
     expect(suivis).toMatch(/^\.env$/m);
   });
 });
+
+/* MIGRATION 63 : L'ADMINISTRATION NE DÉPEND PLUS D'UNE ADRESSE E-MAIL.
+
+   Six endroits comparaient l'adresse du patron, écrite en dur dans la base.
+   Changer d'adresse — ou se la faire fermer — lui faisait perdre l'accès à
+   ses propres codes d'activation, aux abonnements et au journal des
+   erreurs, sans aucun moyen de se le redonner depuis l'application.
+
+   Ces tests gardent surtout ce qui ne doit PAS avoir bougé en chemin : la
+   table des administrateurs reste inaccessible depuis l'application, et le
+   garde-fou des abonnements conserve exactement son comportement. */
+describe("migration 63 : l'admin tient à un identifiant, plus à un email", () => {
+  const m63 = fs.readFileSync("SUPABASE_MIGRATION_63.sql", "utf8");
+
+  it("plus aucune adresse en dur", () => {
+    expect(m63).not.toMatch(/@[a-z]+\.(com|fr|ci|ml)/i);
+  });
+
+  it("est_admin() lit la table, et rien d'autre", () => {
+    expect(m63).toMatch(/select exists \(select 1 from admins where user_id = auth\.uid\(\)\)/);
+  });
+
+  it("elle reste fermée au public et aux visiteurs anonymes", () => {
+    expect(m63).toMatch(/revoke all on function est_admin\(\) from public, anon/);
+    expect(m63).toMatch(/grant execute on function est_admin\(\) to authenticated/);
+  });
+
+  it("PERSONNE NE PEUT S'AJOUTER ADMINISTRATEUR : sécurité activée, aucune règle", () => {
+    /* Le point qui tient tout. Une seule policy permissive sur cette table,
+       et n'importe quel commerçant s'y inscrirait, puis lirait les codes
+       d'activation non utilisés. */
+    expect(m63).toMatch(/alter table admins enable row level security/);
+    expect(m63).not.toMatch(/create policy .* on admins/);
+  });
+
+  it("les trois règles passent par est_admin()", () => {
+    for (const nom of ["abonnement_admin", "erreurs_admin", "codes_admin"]) {
+      const i = m63.indexOf(`create policy "${nom}"`);
+      expect(i, `règle ${nom} absente`).toBeGreaterThan(-1);
+      expect(m63.slice(i, i + 220)).toMatch(/using \(est_admin\(\)\)/);
+    }
+  });
+
+  it("LE GARDE-FOU DES ABONNEMENTS N'A PAS PERDU SON DRAPEAU", () => {
+    /* C'est utiliser_code() qui pose « gollam.activation ». Le retirer en
+       réécrivant la fonction aurait fait échouer TOUTE activation par code,
+       sans qu'aucun test d'écran ne le voie. */
+    expect(m63).toMatch(/current_setting\('gollam\.activation', true\)/);
+  });
+
+  it("et il accorde toujours le même essai qu'avant", () => {
+    expect(m63).toMatch(/new\.plan := 'essai'/);
+    expect(m63).toMatch(/new\.montant := 0/);
+    expect(m63).toMatch(/interval '30 days'/);
+  });
+
+  it("le commerçant ne peut toujours pas s'allonger son abonnement", () => {
+    expect(m63).toMatch(/new\.plan := old\.plan/);
+    expect(m63).toMatch(/new\.date_fin := old\.date_fin/);
+    expect(m63).toMatch(/new\.montant := old\.montant/);
+  });
+
+  it("la variable locale ne masque plus la fonction du même nom", () => {
+    // « est_admin boolean := » aurait rendu l'appel est_admin() impossible.
+    expect(m63).not.toMatch(/est_admin boolean :=/);
+    expect(m63).toMatch(/v_admin boolean := est_admin\(\)/);
+  });
+});

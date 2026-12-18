@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { C } from "../theme";
+import { C, fmt } from "../theme";
 import { Icone } from "../icones";
 import MicroRecherche from "./MicroRecherche";
 import { meilleursNoms, syntheseDisponible, direTexte } from "../vocal";
@@ -242,7 +242,7 @@ export default function ProduitSelect({
 
       {ouvert && !value && (
         <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, zIndex: 50,
-          background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, maxHeight: 240, overflowY: "auto",
+          background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, maxHeight: enImages ? 420 : 240, overflowY: "auto",
           boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}>
           {desImages && (
             <button type="button" onMouseDown={(e) => { e.preventDefault(); basculerMode(); }}
@@ -259,7 +259,7 @@ export default function ProduitSelect({
             <div style={{ padding: "10px 12px", color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun produit trouvé.</div>
           )}
           {enImages && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, padding: 6 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, padding: 6 }}>
               {filtres.map((g, i) => {
                 const rupture = (g.stockTotal || 0) <= 0;
                 const img = vignetteDe(g);
@@ -273,8 +273,8 @@ export default function ProduitSelect({
                     {aUneVoix(g) && (
                       <button type="button" aria-label={`Écouter le nom de ${g.nom}`}
                         onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); ecouter(g); }}
-                        style={{ position: "absolute", top: 10, right: 10, zIndex: 2, width: 30, height: 30,
-                          borderRadius: 15, border: "none", background: C.surface, color: C.green,
+                        style={{ position: "absolute", top: 8, right: 8, zIndex: 2, width: 26, height: 26,
+                          borderRadius: 13, border: "none", background: C.surface, color: C.green,
                           fontSize: 14, cursor: "pointer", boxShadow: "0 1px 4px rgba(0,0,0,0.3)" }}>
                         {joue && (g.ids || [g.id]).includes(joue) ? "…" : <Icone nom="ecouter" taille={14} />}
                       </button>
@@ -283,9 +283,13 @@ export default function ProduitSelect({
                       ? <img src={img} alt="" style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "cover", borderRadius: 8, display: "block" }} />
                       : <div style={{ width: "100%", aspectRatio: "1 / 1", borderRadius: 8, background: C.surface2,
                           display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 20 }}>?</div>}
-                    <div style={{ color: C.text, fontSize: 12, marginTop: 5, overflow: "hidden",
-                      textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.nom}</div>
-                    <div style={{ fontSize: 11, fontWeight: "bold", color: rupture ? C.red : C.green }}>
+                    <div style={{ color: C.text, fontSize: 11, marginTop: 5, lineHeight: 1.2,
+                      minHeight: 26, overflow: "hidden", display: "-webkit-box",
+                      WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{g.nom}</div>
+                    <div style={{ fontSize: 12, fontWeight: "bold", color: C.green, marginTop: 2 }}>
+                      {fmt(g.prix_vente || 0)}
+                    </div>
+                    <div style={{ fontSize: 11, fontWeight: "bold", color: rupture ? C.red : C.muted }}>
                       {rupture ? "rupture" : `stock ${g.stockTotal}`}
                     </div>
                   </div>

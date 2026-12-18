@@ -105,9 +105,17 @@ export const lireVerrou = (email) => trouver(lireCoffre().comptes, email);
 
 export const verrouPose = () => lireCoffre().comptes.length > 0;
 
-// Enlève tout l'appareil. Utilisé par la déconnexion complète.
+/* Enlève tout l'appareil. Utilisé par la déconnexion complète.
+
+   ON OUBLIE AUSSI QUI TRAVAILLAIT. Le coffre partait, mais emailActif
+   restait en mémoire sur le dernier compte : après une déconnexion
+   complète, l'application continuait de désigner la personne précédente
+   comme active jusqu'au prochain rechargement. Sur un appareil que
+   plusieurs vendeurs se passent — ce pour quoi tout ce fichier existe —
+   c'est exactement ce qui ne doit pas rester. */
 export const retirerVerrou = () => {
   try { localStorage.removeItem(CLE); } catch { /* mode privé */ }
+  emailActif = null;
 };
 
 // Enlève une seule personne, et laisse les autres travailler.

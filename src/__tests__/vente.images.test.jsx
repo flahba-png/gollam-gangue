@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
 import ProduitSelect from "../components/ProduitSelect";
 
 const PRODUITS = [
@@ -137,5 +138,48 @@ describe("Écouter le nom de l'article", () => {
     await user.click(screen.getByText(/Voir les images/i));
     expect(screen.queryByLabelText(/Écouter le nom/i)).toBeNull();
     expect(chargerVoix).not.toHaveBeenCalled();
+  });
+});
+
+/* LE MODE IMAGES EXISTE POUR CEUX QUI LISENT MAL. ENCORE FAUT-IL VOIR.
+
+   Mesuré à l'écran le 18 décembre 2026 : la fenêtre était bloquée à 240 px
+   alors que son contenu en faisait 648. Sur six articles, le commerçant en
+   voyait DEUX, et devait faire défiler une petite boîte pendant que les
+   trois quarts de l'écran en dessous restaient vides. Pour quelqu'un qui
+   cherche par l'image justement parce qu'il déchiffre mal un nom, c'était
+   l'inverse du but.
+
+   Et le PRIX ne figurait nulle part dans le choix d'un article — c'est
+   pourtant ce qu'il faut voir au moment de vendre. */
+describe("le mode images montre assez d'articles, et leur prix", () => {
+  const src = () => readFileSync("src/components/ProduitSelect.jsx", "utf8");
+
+  it("la fenêtre s'agrandit en mode images, et PAS en mode liste", () => {
+    /* La liste garde 240 px : on y tape pour filtrer, on ne la parcourt
+       pas. L'agrandir pousserait le reste de l'écran de vente trop bas. */
+    expect(src()).toMatch(/maxHeight: enImages \? 420 : 240/);
+  });
+
+  it("trois articles par rangée au lieu de deux", () => {
+    expect(src()).toMatch(/gridTemplateColumns: "1fr 1fr 1fr"/);
+  });
+
+  it("LE PRIX EST AFFICHÉ sur chaque article", () => {
+    expect(src()).toMatch(/fmt\(g\.prix_vente \|\| 0\)/);
+  });
+
+  it("et le nom tient sur deux lignes au lieu d'être coupé", () => {
+    /* Coupé sur une ligne, « Chaîne de transmission » et « Chaîne de
+       distribution » s'affichaient pareil. */
+    const s = src();
+    expect(s).toMatch(/WebkitLineClamp: 2/);
+    expect(s).not.toMatch(/textOverflow: "ellipsis", whiteSpace: "nowrap" \}\}>\{g\.nom\}/);
+  });
+
+  it("le stock en rupture reste signalé en rouge", () => {
+    // Le garde du changement : on n'a pas perdu l'alerte en ajoutant le prix.
+    expect(src()).toMatch(/rupture \? C\.red : C\.muted/);
+    expect(src()).toMatch(/\{rupture \? "rupture" : `stock \$\{g\.stockTotal\}`\}/);
   });
 });
