@@ -21,8 +21,9 @@ beforeEach(() => {
 describe("outbox — file d'attente hors-ligne", () => {
   it("ajoute, compte et retire une opération", () => {
     expect(tailleOutbox()).toBe(0);
-    const n = ajouterOutbox({ id: "op1", donnees: { action: "vente" } });
-    expect(n).toBe(1);
+    const r = ajouterOutbox({ id: "op1", donnees: { action: "vente" } });
+    expect(r.ok).toBe(true);
+    expect(r.taille).toBe(1);
     expect(tailleOutbox()).toBe(1);
     expect(lireOutbox()[0].id).toBe("op1");
     retirerOutbox("op1");

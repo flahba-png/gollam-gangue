@@ -49,7 +49,7 @@ const ICONES = {
   mobile: Smartphone, recu: Receipt, annulation: Undo2, devis: FileSignature,
   dormant: Dormant, ajouter: Plus, livraison: Truck, ecouter: Volume2,
   cible: Target, trophee: Trophy, cloche: Bell, crayon: PenLine,
-  attente: Hourglass, personne: User,
+  attente: Hourglass, personne: User, rafraichir: RotateCcw,
 };
 
 // Icône simple : <Icone nom="stock" taille={20} />

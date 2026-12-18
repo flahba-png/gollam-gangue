@@ -220,7 +220,30 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       .catch(() => {});
   };
 
+  /* DEUX ARTICLES NE PEUVENT PAS PORTER LE MÊME NOM.
+
+     Onze endroits de l'application retrouvent un article PAR SON NOM en
+     exigeant une seule ligne : la réception de stock, le retour d'un client,
+     la réception d'un transfert, celle d'un bon de commande, et les
+     réajustements à la suppression d'un mouvement. Avec deux articles du
+     même nom, cette recherche renvoie une erreur, l'article est traité comme
+     introuvable, et la réception CRÉE un troisième article au lieu d'ajouter
+     au stock. La marchandise se disperse sur des fiches fantômes.
+
+     L'import Excel dédoublonne déjà par nom normalisé. Le trou était ici :
+     renommer un article avec le nom d'un autre n'était bloqué nulle part.
+     On compare sans accents ni casse, parce que c'est ainsi que la base
+     compare (ilike) — « Pneu » et « pneu » sont le même article pour elle. */
+  const memeNom = (a, b) =>
+    (a || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase() ===
+    (b || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
   const saveEdit = async () => {
+    const dejaPris = produits.find(p => p.id !== editId && memeNom(p.nom, editData.nom));
+    if (dejaPris) {
+      onStatut && onStatut(`⚠️ Un autre article s'appelle déjà « ${dejaPris.nom} ». Donne un nom différent : deux articles de même nom empêchent les réceptions et les retours de retrouver le bon.`);
+      return;
+    }
     setSauvegarde(true);
     const ancien = produits.find(p => p.id === editId) || null;
     // Vignette : déjà fabriquée si la photo vient d'être prise. Sinon, on la

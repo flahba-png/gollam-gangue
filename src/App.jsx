@@ -535,7 +535,12 @@ export default function App() {
      try {
       // 1. Réclamer les invitations en attente (lier mon compte par email)
       await supabase.from("membres").update({ user_id: session.user.id })
-        .is("user_id", null).ilike("email", session.user.email);
+        /* ÉCHAPPER L'ADRESSE : « _ » est un joker d'un caractère en base.
+           Sans ça, jean_dupont@… correspondait AUSSI à jeanXdupont@…, et
+           cette ligne rattache un compte à une équipe : un employé pouvait
+           se retrouver dans la boutique d'un autre commerçant. Seule des
+           20 recherches par nom de l'application à ne pas être échappée. */
+        .is("user_id", null).ilike("email", echapperLike(session.user.email));
 
       // 2. Mes adhésions (en tant qu'employé)
       const { data: membres } = await supabase.from("membres").select("*").eq("user_id", session.user.id);
@@ -872,11 +877,19 @@ export default function App() {
     const remiseOrig = venteLog.details_facture?.remise || 0;
 
     let refundBrut = 0, margeRendue = 0;
+    const retourRates = [];
     for (const l of lignesRetour) {
       if (!l.qte) continue;
       const { data: prod } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
-      if (prod) await supabase.from("produits").update({ stock: (prod.stock || 0) + l.qte }).eq("id", prod.id);
-      else await supabase.from("produits").insert({ boutique_id: uid, nom: l.nom, prix_achat: 0, prix_vente: l.pu || 0, stock: l.qte });
+      /* L'AVOIR REND L'ARGENT : le stock doit revenir, ou se dire.
+         Si cette écriture rate en silence, le client est remboursé et la
+         marchandise qu'il a rapportée n'existe nulle part — elle est sur
+         l'étagère, absente du stock. L'écart ne se découvre qu'à
+         l'inventaire, des semaines plus tard, sans cause visible. */
+      const { error: eStock } = prod
+        ? await supabase.from("produits").update({ stock: (prod.stock || 0) + l.qte }).eq("id", prod.id)
+        : await supabase.from("produits").insert({ boutique_id: uid, nom: l.nom, prix_achat: 0, prix_vente: l.pu || 0, stock: l.qte });
+      if (eStock) retourRates.push(l.nom);
       refundBrut += (l.pu || 0) * l.qte;
       margeRendue += ((l.pu || 0) - ((prod?.prix_achat || 0) + (prod?.frais_unitaire || 0))) * l.qte;
     }
@@ -937,9 +950,6 @@ export default function App() {
       await chargerDonnees();
       return;
     }
-    if (fichesRatees.length > 0) {
-      setStatut(`⚠️ Retour enregistré, mais la dette du client n'a pas pu être réduite sur : ${fichesRatees.join(", ")}. Corrige sa fiche à la main.`);
-    }
     // Journal d'audit (action sensible : retour/avoir)
     try {
       await supabase.from("journal_audit").insert({
@@ -952,7 +962,20 @@ export default function App() {
       detteReduite > 0 ? `dette du client -${fmt(detteReduite)}` : "",
       refundCaisse > 0 ? `-${fmt(refundCaisse)} remboursé en caisse` : "",
     ].filter(Boolean).join(", ");
-    setStatut(`✅ Retour enregistré : ${details || `-${fmt(refund)}`}, stock réintégré.`);
+    /* UN SEUL MESSAGE, QUI PORTE TOUT.
+
+       L'avertissement sur les dettes non réduites était posé plus haut, puis
+       ÉCRASÉ par ce message de succès : le commerçant ne le voyait jamais.
+       On rassemble ici les deux choses qui ont pu résister — la dette du
+       client et le stock — et on ne dit « stock réintégré » que si c'est
+       vrai. */
+    const soucis = [
+      fichesRatees.length ? `la dette du client sur : ${fichesRatees.join(", ")}` : "",
+      retourRates.length ? `le stock de : ${[...new Set(retourRates)].join(", ")}` : "",
+    ].filter(Boolean);
+    setStatut(soucis.length
+      ? `⚠️ Retour enregistré, MAIS ${soucis.join(" et ")} n'a pas pu être corrigé. Reprends-le à la main.`
+      : `✅ Retour enregistré : ${details || `-${fmt(refund)}`}, stock réintégré.`);
   };
 
   // Trace cachée : enregistre une modification/suppression d'un mouvement
@@ -975,6 +998,19 @@ export default function App() {
     const uid = h.boutique_id || boutiqueActive?.id;
     if (!uid) return;
 
+    /* LES RATÉS DU RÉAJUSTEMENT SE COLLECTENT, PUIS SE DISENT.
+
+       Le try/catch ci-dessous avale volontairement les exceptions, pour que
+       la suppression de la ligne reste possible. Mais Supabase NE LÈVE PAS :
+       il renvoie { error }. Ces erreurs-là n'étaient donc pas ignorées par le
+       catch — elles n'étaient pas lues du tout. L'écran annonçait « stock
+       réajusté » alors que le stock n'avait pas bougé, et le commerçant
+       n'avait aucune raison de vérifier.
+
+       On garde la priorité donnée à la suppression de la ligne, mais on note
+       chaque article dont le stock a résisté, et on le nomme à la fin. */
+    const stockRates = [];
+
     // 1. Réintègre/retire le stock selon le type de mouvement
     try {
       if (h.type === "transfert") {
@@ -995,7 +1031,10 @@ export default function App() {
         const effet = sens === "sortie" ? +1 : -1; // +1 = ré-ajoute, -1 = retire
         if (nom && qte) {
           const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(nom)).maybeSingle();
-          if (p) await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) + effet * qte) }).eq("id", p.id);
+          if (p) {
+            const { error: e } = await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) + effet * qte) }).eq("id", p.id);
+            if (e) stockRates.push(nom);
+          }
 
           // Cohérence : on repasse la fiche transfert liée en "annulé"
           // (sauf jambe de refus, déjà annulée). On cible la plus récente qui colle.
@@ -1014,7 +1053,10 @@ export default function App() {
         // La vente avait décrémenté le stock → on le ré-ajoute
         for (const l of (h.details_facture?.lignes || [])) {
           const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
-          if (p) await supabase.from("produits").update({ stock: (p.stock || 0) + (l.qte || 0) }).eq("id", p.id);
+          if (p) {
+            const { error: e } = await supabase.from("produits").update({ stock: (p.stock || 0) + (l.qte || 0) }).eq("id", p.id);
+            if (e) stockRates.push(l.nom);
+          }
         }
         /* Si vente à crédit, on retire LA créance liée — une seule.
 
@@ -1064,7 +1106,10 @@ export default function App() {
         // Le retour avait ré-ajouté le stock → on le retire
         for (const l of (h.details_facture?.lignes || [])) {
           const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
-          if (p) await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) - (l.qte || 0)) }).eq("id", p.id);
+          if (p) {
+            const { error: e } = await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) - (l.qte || 0)) }).eq("id", p.id);
+            if (e) stockRates.push(l.nom);
+          }
         }
       } else if (h.type === "ajout") {
         // L'ajout avait incrémenté le stock → on le retire (parse du texte "+Nx Nom")
@@ -1072,7 +1117,10 @@ export default function App() {
         if (m) {
           const qte = parseInt(m[1]) || 0;
           const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(m[2].trim())).maybeSingle();
-          if (p) await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) - qte) }).eq("id", p.id);
+          if (p) {
+            const { error: e } = await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) - qte) }).eq("id", p.id);
+            if (e) stockRates.push(m[2].trim());
+          }
         }
       }
     } catch { /* on continue : la suppression de la ligne reste prioritaire */ }
@@ -1091,7 +1139,9 @@ export default function App() {
         + `Attention : le stock a déjà été réajusté — ne recommence pas sans vérifier.`);
       return;
     }
-    setStatut("🗑️ Mouvement supprimé (stock réajusté, trace conservée).");
+    setStatut(stockRates.length
+      ? `⚠️ Mouvement supprimé, MAIS le stock n'a pas pu être réajusté pour : ${[...new Set(stockRates)].join(", ")}. Corrige-le à la main dans le stock.`
+      : "🗑️ Mouvement supprimé (stock réajusté, trace conservée).");
   };
 
   // Saisie via formulaire : en ligne → écrit ; hors-ligne → met en file d'attente
@@ -1103,8 +1153,17 @@ export default function App() {
     const opId = nouvelIdOperation();
 
     if (!navigator.onLine) {
-      const n = ajouterOutbox({ id: `op_${Date.now()}`, opId, boutiqueId: boutiqueActive.id, donnees });
+      /* SI LA FILE REFUSE L'OPÉRATION, ON NE FAIT PAS SEMBLANT.
+         Le stockage du téléphone peut être plein (le cache hors-ligne le
+         remplit volontairement). Avant, l'écran annonçait « mise en file »
+         sans vérifier : la vente n'existait nulle part. */
+      const { ok: enFile, taille: n } = ajouterOutbox({ id: `op_${Date.now()}`, opId, boutiqueId: boutiqueActive.id, donnees });
       setEnAttente(n);
+      if (!enFile) {
+        bipErreur();
+        setStatut("❌ La mémoire du téléphone est pleine : l'opération N'EST PAS enregistrée. Synchronise dès que tu as du réseau, puis recommence-la.");
+        return;
+      }
       if (donnees.action === "vente") bipVente();
       setStatut(`📡 Hors-ligne — opération mise en file (${n}). Synchronisation auto au retour du réseau.`);
       return;
@@ -1120,8 +1179,14 @@ export default function App() {
       // ressaisir — s'il y pensait. Elle part maintenant dans la même file
       // que le mode hors-ligne, avec son numéro : elle repartira seule, et
       // ne pourra pas être comptée deux fois.
-      const n = ajouterOutbox({ id: `op_${Date.now()}`, opId, boutiqueId: boutiqueActive.id, donnees });
+      const { ok: enFile, taille: n } = ajouterOutbox({ id: `op_${Date.now()}`, opId, boutiqueId: boutiqueActive.id, donnees });
       setEnAttente(n);
+      if (!enFile) {
+        bipErreur();
+        setStatut("❌ Réseau trop faible ET mémoire pleine : l'opération N'EST PAS enregistrée. Recommence-la une fois le réseau revenu.");
+        setChargement(false);
+        return;
+      }
       if (donnees.action === "vente") bipVente();
       setStatut(`📡 Réseau trop faible — opération mise en file (${n}). Elle partira seule dès que ça passe.`);
     }
@@ -1130,26 +1195,52 @@ export default function App() {
   };
 
   // Rejoue la file d'attente quand le réseau revient
+  /* UNE SEULE SYNCHRONISATION À LA FOIS.
+
+     Rien n'empêchait celle-ci de repartir pendant qu'elle travaillait encore.
+     Sur un réseau qui clignote — le cas normal ici — « enLigne » bascule
+     plusieurs fois de suite, l'effet se redéclenche, et deux passages lisent
+     LA MÊME file : rien n'en a encore été retiré, puisque le premier attend
+     toujours sa réponse. La même vente part donc deux fois, et la recette du
+     jour la compte deux fois.
+
+     La garde par appareil ne rattrape pas ce cas : etapeFaite() vérifie, et
+     noterEtape() n'écrit qu'APRÈS l'écriture en base. Deux passages
+     simultanés franchissent tous les deux le contrôle avant que l'un ait
+     noté quoi que ce soit. L'index unique de la migration 51 le refuserait
+     côté base, mais l'app doit tenir sans elle.
+
+     Un verrou par référence plutôt que par état : il doit être vu
+     immédiatement par le passage suivant, sans attendre un rendu. */
+  const synchroEnCours = useRef(false);
+
   const flushOutbox = useCallback(async () => {
     if (!navigator.onLine) return;
+    if (synchroEnCours.current) return;
     const items = lireOutbox();
     if (items.length === 0) return;
-
-    setStatut(`🔄 Synchronisation de ${items.length} opération(s)...`);
-    let echecs = 0;
-    for (const it of items) {
-      // `it.opId` : le même numéro qu'au premier essai. S'il est déjà passé
-      // en base, ecrireOperation le voit et ne refait rien.
-      const { ok } = await ecrireOperation(it.donnees, it.boutiqueId, monNom, it.opId || null);
-      if (ok) retirerOutbox(it.id);
-      else echecs++;
+    synchroEnCours.current = true;
+    try {
+      setStatut(`🔄 Synchronisation de ${items.length} opération(s)...`);
+      let echecs = 0;
+      for (const it of items) {
+        // `it.opId` : le même numéro qu'au premier essai. S'il est déjà passé
+        // en base, ecrireOperation le voit et ne refait rien.
+        const { ok } = await ecrireOperation(it.donnees, it.boutiqueId, monNom, it.opId || null);
+        if (ok) retirerOutbox(it.id);
+        else echecs++;
+      }
+      setEnAttente(tailleOutbox());
+      // Remonte aussi en base les clients/promos/bons gardés en local (filet de sécurité)
+      const restantsFilet = await synchroniserFilets(boutiqueActive?.id);
+      setEnAttenteFilet(restantsFilet);
+      await chargerDonnees();
+      setStatut(echecs > 0 ? `⚠️ Synchro terminée, ${echecs} opération(s) en échec.` : "✅ Tout est synchronisé.");
+    } finally {
+      // Le verrou se lève quoi qu'il arrive : une erreur au milieu ne doit
+      // pas bloquer toutes les synchronisations suivantes.
+      synchroEnCours.current = false;
     }
-    setEnAttente(tailleOutbox());
-    // Remonte aussi en base les clients/promos/bons gardés en local (filet de sécurité)
-    const restantsFilet = await synchroniserFilets(boutiqueActive?.id);
-    setEnAttenteFilet(restantsFilet);
-    await chargerDonnees();
-    setStatut(echecs > 0 ? `⚠️ Synchro terminée, ${echecs} opération(s) en échec.` : "✅ Tout est synchronisé.");
   }, [chargerDonnees, boutiqueActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Synchronise dès que le réseau revient (ou au démarrage si file non vide)

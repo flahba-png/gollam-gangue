@@ -499,67 +499,83 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   };
 
   // Encaisse un paiement : l'applique aux crédits du client (plus anciens d'abord)
+  /* MÊME VERROU QUE LE CARNET DES CRÉDITS.
+
+     Ici c'est pire : l'encaissement répartit le paiement sur PLUSIEURS
+     fiches de crédit, les plus anciennes d'abord. Un double appui écrit donc
+     deux séries de versements au journal — la recette du jour compte le
+     paiement deux fois — pendant que les dettes ne baissent que d'une série. */
+  const encaissementEnCours = useRef(false);
+
   const encaisser = async () => {
+    if (encaissementEnCours.current) return;
     const montant = parseInt(montantPaiement) || 0;
     if (montant <= 0 || !clientSel || !boutiqueId) { onStatut && onStatut("⚠️ Entre un montant valide."); return; }
     if ((clientSel.dette || 0) <= 0) { onStatut && onStatut("ℹ️ Ce client n'a pas de dette à encaisser."); return; }
     if (montant > (clientSel.dette || 0)) { onStatut && onStatut(`⚠️ Dépasse la dette (${fmt(clientSel.dette)}).`); return; }
 
-    const fiches = credits
-      .filter(c => estLui(clientSel, c.client) && (c.reste_a_payer || 0) > 0)
-      .sort((a, b) => new Date(a.created_at || a.date || 0) - new Date(b.created_at || b.date || 0));
+    // Le verrou se pose APRÈS les contrôles de montant : un montant refusé
+    // ne doit pas bloquer la saisie suivante.
+    encaissementEnCours.current = true;
+    try {
+      const fiches = credits
+        .filter(c => estLui(clientSel, c.client) && (c.reste_a_payer || 0) > 0)
+        .sort((a, b) => new Date(a.created_at || a.date || 0) - new Date(b.created_at || b.date || 0));
 
-    /* Un client solde plusieurs fiches de crédit d'un coup. Aucune de ces
-       écritures n'était vérifiée : si l'une échouait, l'app affichait quand
-       même « encaissé ». Deux dégâts possibles, opposés et aussi graves :
-       l'argent compté sans que la dette bouge (on relance un client qui a
-       payé), ou la dette effacée sans trace du paiement (l'argent disparaît
-       des comptes). On s'arrête à la première casse et on dit exactement où
-       on en est, fiche par fiche. */
-    let reste = montant;
-    let encaisse = 0;
-    for (const f of fiches) {
-      if (reste <= 0) break;
-      const aPayer = Math.min(reste, f.reste_a_payer);
-      const nouveau = f.reste_a_payer - aPayer;
+      /* Un client solde plusieurs fiches de crédit d'un coup. Aucune de ces
+         écritures n'était vérifiée : si l'une échouait, l'app affichait quand
+         même « encaissé ». Deux dégâts possibles, opposés et aussi graves :
+         l'argent compté sans que la dette bouge (on relance un client qui a
+         payé), ou la dette effacée sans trace du paiement (l'argent disparaît
+         des comptes). On s'arrête à la première casse et on dit exactement où
+         on en est, fiche par fiche. */
+      let reste = montant;
+      let encaisse = 0;
+      for (const f of fiches) {
+        if (reste <= 0) break;
+        const aPayer = Math.min(reste, f.reste_a_payer);
+        const nouveau = f.reste_a_payer - aPayer;
 
-      const { error: errHisto } = await supabase.from("historique").insert({
-        boutique_id: boutiqueId, heure: heure(), date_iso: todayISO(),
-        texte: `💰 Versement de ${f.client} (${f.article})`, type: "vente", montant: aPayer, benefice_etabli: 0,
-        details_facture: { client: f.client, article: `Acompte : ${f.article}`, total: aPayer, reste: nouveau, type: nouveau === 0 ? "Solde de Compte" : "Remboursement Partiel" }
-      });
-      if (errHisto) {
-        onStatut && onStatut(encaisse > 0
-          ? `⚠️ ${fmt(encaisse)} ont été encaissés, puis ça a coupé (${errHisto.message}). Les ${fmt(montant - encaisse)} restants ne sont PAS enregistrés : reprends avec ce montant.`
-          : `❌ Le paiement n'a pas été enregistré (${errHisto.message}). Rien n'a changé, recommence.`);
-        onRefresh && onRefresh();
-        return;
+        const { error: errHisto } = await supabase.from("historique").insert({
+          boutique_id: boutiqueId, heure: heure(), date_iso: todayISO(),
+          texte: `💰 Versement de ${f.client} (${f.article})`, type: "vente", montant: aPayer, benefice_etabli: 0,
+          details_facture: { client: f.client, article: `Acompte : ${f.article}`, total: aPayer, reste: nouveau, type: nouveau === 0 ? "Solde de Compte" : "Remboursement Partiel" }
+        });
+        if (errHisto) {
+          onStatut && onStatut(encaisse > 0
+            ? `⚠️ ${fmt(encaisse)} ont été encaissés, puis ça a coupé (${errHisto.message}). Les ${fmt(montant - encaisse)} restants ne sont PAS enregistrés : reprends avec ce montant.`
+            : `❌ Le paiement n'a pas été enregistré (${errHisto.message}). Rien n'a changé, recommence.`);
+          onRefresh && onRefresh();
+          return;
+        }
+
+        const { error: errCredit } = nouveau === 0
+          ? await supabase.from("credits").delete().eq("id", f.id)
+          : await supabase.from("credits").update({ avance: (f.avance || 0) + aPayer, reste_a_payer: nouveau }).eq("id", f.id);
+        if (errCredit) {
+          // L'argent est compté mais la dette n'a pas bougé : sans ce message,
+          // le patron relancerait par WhatsApp un client qui a déjà payé.
+          onStatut && onStatut(`⚠️ Les ${fmt(aPayer)} de ${f.client} sont bien comptés, MAIS sa dette n'a pas pu être mise à jour (${errCredit.message}). Vérifie sa fiche avant de le relancer.`);
+          onRefresh && onRefresh();
+          return;
+        }
+
+        encaisse += aPayer;
+        reste -= aPayer;
       }
 
-      const { error: errCredit } = nouveau === 0
-        ? await supabase.from("credits").delete().eq("id", f.id)
-        : await supabase.from("credits").update({ avance: (f.avance || 0) + aPayer, reste_a_payer: nouveau }).eq("id", f.id);
-      if (errCredit) {
-        // L'argent est compté mais la dette n'a pas bougé : sans ce message,
-        // le patron relancerait par WhatsApp un client qui a déjà payé.
-        onStatut && onStatut(`⚠️ Les ${fmt(aPayer)} de ${f.client} sont bien comptés, MAIS sa dette n'a pas pu être mise à jour (${errCredit.message}). Vérifie sa fiche avant de le relancer.`);
-        onRefresh && onRefresh();
-        return;
-      }
+      // La note est un commentaire : son échec ne remet pas l'argent en cause.
+      const { error: errNote } = await supabase.from("notes_client").insert({ boutique_id: boutiqueId, client: clientSel.nom, auteur: monNom, texte: `💰 Paiement reçu : ${fmt(montant)}` });
 
-      encaisse += aPayer;
-      reste -= aPayer;
+      setMontantPaiement(""); setPaiementOuvert(false);
+      onStatut && onStatut(errNote
+        ? `✅ Paiement de ${fmt(encaisse)} encaissé. (La note n'a pas pu être ajoutée à sa fiche.)`
+        : `✅ Paiement de ${fmt(encaisse)} encaissé.`);
+      onRefresh && onRefresh();
+      chargerNotes();
+    } finally {
+      encaissementEnCours.current = false;
     }
-
-    // La note est un commentaire : son échec ne remet pas l'argent en cause.
-    const { error: errNote } = await supabase.from("notes_client").insert({ boutique_id: boutiqueId, client: clientSel.nom, auteur: monNom, texte: `💰 Paiement reçu : ${fmt(montant)}` });
-
-    setMontantPaiement(""); setPaiementOuvert(false);
-    onStatut && onStatut(errNote
-      ? `✅ Paiement de ${fmt(encaisse)} encaissé. (La note n'a pas pu être ajoutée à sa fiche.)`
-      : `✅ Paiement de ${fmt(encaisse)} encaissé.`);
-    onRefresh && onRefresh();
-    chargerNotes();
   };
 
   // PDF état de compte du client (achats, versements, solde)

@@ -80,16 +80,32 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
     setRecQtes(init);
   };
   const validerReception = async (b) => {
+    /* MÊME DÉFAUT QUE LA RÉCEPTION DE STOCK, PAR UNE AUTRE PORTE.
+
+       Corrigé dans operations.js pour l'écran de réception ; ce chemin-ci
+       l'avait aussi et je l'avais manqué. Le bon passait en « reçu », la
+       quantité reçue était notée sur la ligne, et le stock n'avait pas
+       bougé : la marchandise livrée est sur l'étagère, absente de
+       l'application, et le bon dit qu'elle est arrivée. Plus moyen de
+       retrouver l'origine de l'écart ensuite.
+
+       On note chaque article dont le stock a résisté, et SA LIGNE N'EST PAS
+       marquée reçue : le bon reste ouvert, donc la réception est
+       recommençable sans compter le stock en double. */
     const nouvellesLignes = [];
+    const rates = [];
     for (let i = 0; i < (b.lignes || []).length; i++) {
       const l = b.lignes[i];
       const recu = Math.min(parseInt(recQtes[i]) || 0, (l.qte || 0) - (l.qte_recue || 0));
+      let entre = recu;
       if (recu > 0) {
         const { data: prod } = await supabase.from("produits").select("id, stock").eq("boutique_id", boutiqueId).ilike("nom", echapperLike(l.nom)).maybeSingle();
-        if (prod) await supabase.from("produits").update({ stock: (prod.stock || 0) + recu, ...(l.prix ? { prix_achat: l.prix } : {}) }).eq("id", prod.id);
-        else await supabase.from("produits").insert({ boutique_id: boutiqueId, nom: l.nom, prix_achat: l.prix || 0, prix_vente: 0, stock: recu });
+        const { error: eStock } = prod
+          ? await supabase.from("produits").update({ stock: (prod.stock || 0) + recu, ...(l.prix ? { prix_achat: l.prix } : {}) }).eq("id", prod.id)
+          : await supabase.from("produits").insert({ boutique_id: boutiqueId, nom: l.nom, prix_achat: l.prix || 0, prix_vente: 0, stock: recu });
+        if (eStock) { rates.push(l.nom); entre = 0; }
       }
-      nouvellesLignes.push({ ...l, qte_recue: (l.qte_recue || 0) + recu });
+      nouvellesLignes.push({ ...l, qte_recue: (l.qte_recue || 0) + entre });
     }
     const toutRecu = nouvellesLignes.every(l => (l.qte_recue || 0) >= (l.qte || 0));
     const partiel = nouvellesLignes.some(l => (l.qte_recue || 0) > 0);
@@ -100,7 +116,11 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
       if (error && estIndisponible(error)) majLocal(`bons_commande_${boutiqueId}`, b.id, maj);
     }
     setReceptionId(null); setRecQtes({});
-    onStatut && onStatut("✅ Réception enregistrée, stock mis à jour.");
+    // On ne dit « stock mis à jour » que si c'est vrai. Les lignes ratées
+    // sont restées non reçues : le bon reste ouvert, recommençable.
+    onStatut && onStatut(rates.length
+      ? `⚠️ Réception enregistrée, MAIS le stock n'a pas pu être mis à jour pour : ${[...new Set(rates)].join(", ")}. Ces lignes restent à recevoir — refais la réception pour elles.`
+      : "✅ Réception enregistrée, stock mis à jour.");
     onRefresh && onRefresh();
     charger();
   };
@@ -194,7 +214,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
             {b.statut !== "recu" && (
               <button onClick={() => receptionId === b.id ? setReceptionId(null) : ouvrirReception(b)}
                 style={{ marginTop: 8, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 6, padding: "5px 10px", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}>
-                
+                <Icone nom="livraison" taille={13} /> Réceptionner
               </button>
             )}
             {receptionId === b.id && (

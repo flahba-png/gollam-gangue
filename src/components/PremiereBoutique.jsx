@@ -77,7 +77,7 @@ export default function PremiereBoutique({ email, proprietaireId, onCreated, onL
           </div>
           <button onClick={onRafraichir}
             style={{ width: "100%", padding: 10, marginTop: 10, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-            
+            <Icone nom="rafraichir" taille={14} /> C'est fait, vérifier
           </button>
         </div>
 

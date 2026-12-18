@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { C, fmt, heure, todayISO, isoVersFr, envoyerWhatsApp, ageEnJours, SEUIL_RETARD, R, TAILLES } from "../theme";
 import { dateMetier } from "../operations";
 import { EtatVide } from "./Etats";
@@ -170,54 +170,79 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
     });
   };
 
+  /* UN DOUBLE APPUI NE COMPTE PAS L'ARGENT DEUX FOIS.
+
+     Rien ne bloquait le bouton pendant l'écriture. Or c'est le réflexe
+     naturel quand le premier appui semble ne rien faire — et sur un réseau
+     lent, il ne fait rien de visible pendant plusieurs secondes.
+
+     Les deux appuis lisent la MÊME fiche (celle de l'état React, pas
+     encore rafraîchie) : deux lignes de versement entrent au journal, donc
+     dans la recette du jour, pendant que la dette ne baisse que d'un
+     versement. Les livres ne tombent plus juste, et l'écart est invisible
+     tant qu'on ne recompte pas la caisse.
+
+     Verrou par référence : il doit être vu par le second appui tout de
+     suite, sans attendre un rendu. Et par fiche, pour que deux clients
+     puissent payer l'un après l'autre sans se gêner. */
+  const encaissementsEnCours = useRef(new Set());
+
   const encaisserCredit = async (creditId) => {
+    if (encaissementsEnCours.current.has(creditId)) return;
     const fiche = credits.find(c => c.id === creditId);
     if (!fiche) return;
     const montant = parseInt(montantsRembours[creditId]) || 0;
     if (montant <= 0) { onStatut("⚠️ Entre un montant valide."); return; }
     if (montant > fiche.reste_a_payer) { onStatut(`⚠️ Dépasse la dette (${fmt(fiche.reste_a_payer)})`); return; }
 
-    const nouveau = fiche.reste_a_payer - montant;
+    encaissementsEnCours.current.add(creditId);
+    try {
+      const nouveau = fiche.reste_a_payer - montant;
 
-    // L'argent entre en caisse AVANT qu'on touche à la dette : si cette
-    // écriture rate, rien n'a bougé et le commerçant peut simplement
-    // recommencer. Sans cette vérification, l'app annonçait « versement
-    // noté » même quand rien n'était enregistré.
-    const { error: errHisto } = await supabase.from("historique").insert({
-      boutique_id: boutiqueId,
-      heure: heure(),
-      date_iso: dateMetier(dateVers), // un versement de samedi tapé lundi
-      texte: `💰 Versement de ${fiche.client} (${fiche.article})`,
-      type: "vente",
-      montant,
-      benefice_etabli: 0,
-      details_facture: { client: fiche.client, article: `Acompte : ${fiche.article}`, total: montant, reste: nouveau, type: nouveau === 0 ? "Solde de Compte" : "Remboursement Partiel" }
-    });
-    if (errHisto) {
-      onStatut(`❌ Le versement n'a pas été enregistré (${errHisto.message}). Rien n'a changé, recommence.`);
-      return;
-    }
+      // L'argent entre en caisse AVANT qu'on touche à la dette : si cette
+      // écriture rate, rien n'a bougé et le commerçant peut simplement
+      // recommencer. Sans cette vérification, l'app annonçait « versement
+      // noté » même quand rien n'était enregistré.
+      const { error: errHisto } = await supabase.from("historique").insert({
+        boutique_id: boutiqueId,
+        heure: heure(),
+        date_iso: dateMetier(dateVers), // un versement de samedi tapé lundi
+        texte: `💰 Versement de ${fiche.client} (${fiche.article})`,
+        type: "vente",
+        montant,
+        benefice_etabli: 0,
+        details_facture: { client: fiche.client, article: `Acompte : ${fiche.article}`, total: montant, reste: nouveau, type: nouveau === 0 ? "Solde de Compte" : "Remboursement Partiel" }
+      });
+      if (errHisto) {
+        onStatut(`❌ Le versement n'a pas été enregistré (${errHisto.message}). Rien n'a changé, recommence.`);
+        return;
+      }
 
-    const { error: errCredit } = nouveau === 0
-      ? await supabase.from("credits").delete().eq("id", creditId)
-      : await supabase.from("credits").update({ avance: fiche.avance + montant, reste_a_payer: nouveau }).eq("id", creditId);
+      const { error: errCredit } = nouveau === 0
+        ? await supabase.from("credits").delete().eq("id", creditId)
+        : await supabase.from("credits").update({ avance: fiche.avance + montant, reste_a_payer: nouveau }).eq("id", creditId);
 
-    if (errCredit) {
-      // Cas le plus dangereux de l'écran : le client a payé, l'argent est
-      // bien compté, mais sa dette n'a pas bougé. Sans ce message, le
-      // commerçant relancerait par WhatsApp un client qui a déjà payé.
-      onStatut(`⚠️ Les ${fmt(montant)} sont bien comptés, MAIS la dette de ${fiche.client} `
-        + `n'a pas pu être mise à jour (${errCredit.message}). Vérifie sa fiche avant de le relancer.`);
+      if (errCredit) {
+        // Cas le plus dangereux de l'écran : le client a payé, l'argent est
+        // bien compté, mais sa dette n'a pas bougé. Sans ce message, le
+        // commerçant relancerait par WhatsApp un client qui a déjà payé.
+        onStatut(`⚠️ Les ${fmt(montant)} sont bien comptés, MAIS la dette de ${fiche.client} `
+          + `n'a pas pu être mise à jour (${errCredit.message}). Vérifie sa fiche avant de le relancer.`);
+        onRefresh();
+        return;
+      }
+
+      onStatut(nouveau === 0
+        ? `✅ Crédit de ${fiche.client} entièrement soldé !`
+        : `✅ Versement noté. Reste : ${fmt(nouveau)}`);
+
+      setMontantsRembours(prev => ({ ...prev, [creditId]: "" }));
       onRefresh();
-      return;
+    } finally {
+      // Le verrou se lève quoi qu'il arrive, sinon un échec rendrait la
+      // fiche définitivement inencaissable jusqu'au rechargement.
+      encaissementsEnCours.current.delete(creditId);
     }
-
-    onStatut(nouveau === 0
-      ? `✅ Crédit de ${fiche.client} entièrement soldé !`
-      : `✅ Versement noté. Reste : ${fmt(nouveau)}`);
-
-    setMontantsRembours(prev => ({ ...prev, [creditId]: "" }));
-    onRefresh();
   };
 
   return (
