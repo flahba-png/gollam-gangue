@@ -22,6 +22,7 @@ const updates = [];
 vi.mock("../supabase", () => {
   const b = {
     select: () => b, eq: () => b, order: () => b, limit: () => b, ilike: () => b,
+    gt: () => b, gte: () => b, lt: () => b, lte: () => b, in: () => b, is: () => b, not: () => b, or: () => b,
     single: () => Promise.resolve({ data: null, error: null }),
     maybeSingle: () => Promise.resolve({ data: null, error: null }),
     insert: (p) => { inserts.push(p); return { select: () => b, then: (r) => Promise.resolve({ error: null }).then(r) }; },

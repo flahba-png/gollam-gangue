@@ -3,6 +3,7 @@ import ClientSelect from "./ClientSelect";
 import ProduitSelect from "./ProduitSelect";
 import Scanner from "./Scanner";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
+import { sortirStockDocument, rendreStockDocument, lignesSuivies } from "../operations";
 import { C, fmt, today , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
@@ -14,7 +15,7 @@ import { t } from "../i18n";
 
 const PREFIX = { devis: "DEV", facture: "FAC", bon_livraison: "BL" };
 
-export default function Documents({ produits, vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, credits = [], historique = [], clientsExtra = [], onStatut, prefill, onPrefillDone }) {
+export default function Documents({ produits, vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, credits = [], historique = [], clientsExtra = [], monNom = "", onStatut, onRefresh, prefill, onPrefillDone }) {
   const TYPES = [
     { id: "devis", label: t("devis"), icone: "devis" },
     { id: "facture", label: t("facture"), icone: "recu" }, // identifiant "facture" conservé en base
@@ -199,6 +200,29 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
     return `${prefixe}-${String(max + 1).padStart(4, "0")}`;
   };
 
+  /* LE STOCK BAISSE À LA LIVRAISON, PAS À LA VENTE.
+
+     Règle posée par le patron le 18 déc. 2026, après qu'un commerçant a
+     signalé que son stock ne bougeait pas. Elle suit la réalité physique
+     de la boutique, et c'est pour ça qu'elle est juste :
+
+       · le DEVIS ne vend rien ;
+       · le BON DE VENTE est un engagement — la marchandise est encore sur
+         l'étagère, le client ne l'a pas emportée ;
+       · le BON DE LIVRAISON est le moment où elle sort vraiment.
+
+     Donc un seul document fait bouger le stock, et il le fait une seule
+     fois : celui qui constate le départ de la marchandise. */
+  const SORT_LE_STOCK = ["bon_livraison"];
+
+  // Message commun : le stock a bougé, donc il ne faut PAS ressaisir la vente.
+  const direStock = (r, libelle, num) => {
+    if (r.rien) return `✅ ${libelle} ${num} créé.`;
+    if (r.deja) return `✅ ${libelle} ${num} créé. Le stock avait déjà été sorti pour ce document.`;
+    if (!r.ok) return `⚠️ ${libelle} ${num} créé, MAIS le stock n'a pas bougé — ${r.err} Corrige le stock à la main.`;
+    return `✅ ${libelle} ${num} créé. Stock sorti : ${r.resume}.`;
+  };
+
   const enregistrer = async () => {
     if (lignes.length === 0) { onStatut("⚠️ Ajoute au moins une ligne."); return; }
     setEnCours(true);
@@ -230,7 +254,11 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
          ligne à l'écran ; une fois le prix fixé, ils ne regardent plus le
          document. Les stocker changerait la forme des lignes en base et les
          anciens documents n'auraient pas ces champs. */
-      lignes: lignes.map(l => ({ nom: l.nom, qte: l.qte, pu: l.pu })),
+      /* ON GARDE AUSSI L'IDENTIFIANT DE L'ARTICLE, pour que le stock vise
+         la bonne fiche même si le commerçant renomme l'article plus tard.
+         Le nom reste la seule clé des documents déjà créés et des lignes
+         libres (« transport »), d'où le repli par nom à la lecture. */
+      lignes: lignes.map(l => ({ nom: l.nom, qte: l.qte, pu: l.pu, ...(l.produitId ? { produitId: l.produitId } : {}) })),
       remise: remiseF, taux_tva: tauxTva,
       total_ht: ht, total_ttc: ttc,
       statut: type === "devis" ? "en_attente" : type === "facture" ? "impayee" : "a_livrer",
@@ -251,7 +279,17 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
       return;
     }
     reset(); setCreation(false);
-    onStatut(`✅ ${LIBELLE_DOC[type]} ${num} créé.`);
+
+    /* LE STOCK SORT APRÈS que le document existe, jamais avant : si
+       l'insertion rate, rien n'a bougé. L'inverse laisserait du stock
+       retiré pour un document inexistant. */
+    let message = `✅ ${LIBELLE_DOC[type]} ${num} créé.`;
+    if (data && SORT_LE_STOCK.includes(type)) {
+      const r = await sortirStockDocument({ doc: data, produits, boutiqueId: boutiqueActive.id, monNom });
+      message = direStock(r, LIBELLE_DOC[type], num);
+      if (r.ok && !r.rien) onRefresh && onRefresh();
+    }
+    onStatut(message);
     charger();
     if (data) ouvrir(data);
   };
@@ -276,13 +314,13 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
   const convertir = async (doc, nouveauType) => {
     const numero = await prochainNumero(nouveauType);
     const statutInit = nouveauType === "facture" ? "impayee" : nouveauType === "bon_livraison" ? "a_livrer" : "en_attente";
-    const { error: errNouveau } = await supabase.from("documents").insert({
+    const { data: cree, error: errNouveau } = await supabase.from("documents").insert({
       boutique_id: boutiqueActive.id, type: nouveauType, numero,
       client: doc.client, client_phone: doc.client_phone,
       lignes: doc.lignes, remise: doc.remise, taux_tva: doc.taux_tva,
       total_ht: doc.total_ht, total_ttc: doc.total_ttc,
       statut: statutInit, date: today(), notes: doc.notes,
-    });
+    }).select().single();
     if (errNouveau) {
       onStatut(`❌ La conversion a échoué (${errNouveau.message}). ${doc.numero} est resté tel quel.`);
       return;
@@ -298,7 +336,34 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
         return;
       }
     }
-    onStatut(`✅ ${LIBELLE_DOC[doc.type]} → ${LIBELLE_DOC[nouveauType].toLowerCase()} ${numero}.`);
+    /* LE STOCK NE SORT QU'UNE FOIS DANS LA VIE D'UNE VENTE.
+
+       Le stock part au moment où un bon de livraison existe pour cette
+       marchandise. Transformer un devis OU un bon de vente en bon de
+       livraison le fait donc sortir — c'est le cas que le patron décrit.
+       Repartir d'un bon de livraison vers un bon de vente, en revanche,
+       ne le ressort pas : la marchandise est déjà partie, et la resortir
+       la ferait baisser deux fois.
+
+       L'index unique de la migration 51 ne protège pas ce cas : le document
+       créé ici a un nouvel id, donc un nouveau numéro d'opération. C'est
+       cette règle-ci qui protège, pas la base. */
+    let messageConv = `✅ ${LIBELLE_DOC[doc.type]} → ${LIBELLE_DOC[nouveauType].toLowerCase()} ${numero}.`;
+    if (SORT_LE_STOCK.includes(nouveauType) && !SORT_LE_STOCK.includes(doc.type)) {
+      /* ON NE RELIT PAS LE DOCUMENT POUR LE RETROUVER : l'insertion le
+         rend. La relecture pouvait rater — réseau, filtre — et alors aucun
+         stock ne bougeait pendant que le message annonçait la conversion
+         réussie. Un défaut de la même famille que ceux corrigés aujourd'hui,
+         introduit en les corrigeant. Sans relecture, le cas n'existe plus. */
+      if (cree) {
+        const r = await sortirStockDocument({ doc: cree, produits, boutiqueId: boutiqueActive.id, monNom });
+        messageConv = direStock(r, LIBELLE_DOC[nouveauType], numero);
+        if (r.ok && !r.rien) onRefresh && onRefresh();
+      } else {
+        messageConv = `⚠️ ${LIBELLE_DOC[nouveauType]} ${numero} créé, mais le stock n'a PAS pu être sorti (document introuvable juste après sa création). Corrige le stock à la main.`;
+      }
+    }
+    onStatut(messageConv);
     setType(nouveauType);
     charger();
   };
@@ -310,9 +375,24 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
       onStatut("⚠️ Un bon de vente ne peut pas être supprimé (numérotation continue). Marque-le annulé ou fais un avoir.");
       return;
     }
-    if (!confirm(`Supprimer ${doc.numero} ?`)) return;
+    const suivies = SORT_LE_STOCK.includes(doc.type) ? lignesSuivies(doc, produits) : [];
+    const avertir = suivies.length
+      ? ` Le stock sorti pour ce document (${suivies.map(x => `${x.ligne.qte}x ${x.ligne.nom}`).join(", ")}) sera rendu.`
+      : "";
+    if (!confirm(`Supprimer ${doc.numero} ?${avertir}`)) return;
     const { error } = await supabase.from("documents").delete().eq("id", doc.id);
     if (error) { onStatut(`❌ ${doc.numero} n'a pas été supprimé (${error.message}). Il est toujours là.`); return; }
+
+    /* LE STOCK REVIENT APRÈS la suppression, jamais avant : si la
+       suppression rate, le document existe encore et son stock doit rester
+       sorti. L'inverse rendrait du stock pour un document toujours vivant. */
+    if (suivies.length) {
+      const r = await rendreStockDocument({ doc, produits });
+      onRefresh && onRefresh();
+      onStatut(r.ok
+        ? `🗑️ ${doc.numero} supprimé, stock rendu.`
+        : `⚠️ ${doc.numero} supprimé, MAIS le stock n'a pas pu être rendu pour : ${r.rates.join(", ")}. Corrige-le à la main.`);
+    }
     charger();
   };
 

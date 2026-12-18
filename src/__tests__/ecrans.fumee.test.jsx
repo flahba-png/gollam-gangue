@@ -57,6 +57,7 @@ vi.mock("../supabase", () => {
   return {
     supabase: {
       from: faire,
+      rpc: async () => ({ data: [], error: null }),
       auth: {
         getSession: async () => ({ data: { session: null } }),
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),

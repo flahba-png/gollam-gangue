@@ -115,7 +115,16 @@ describe("Documents saisit les articles comme l'écran de vente", () => {
     await waitFor(() => expect(inserts.length).toBeGreaterThan(0));
     const doc = inserts.find(p => p && p.lignes);
     expect(doc).toBeTruthy();
-    // Les anciens documents n'ont que ces trois champs : la forme ne change pas.
-    expect(Object.keys(doc.lignes[0]).sort()).toEqual(["nom", "pu", "qte"]);
+    /* CE GARDE EXISTE POUR QUE LA BASE NE REÇOIVE PAS LA MÉCANIQUE DES PRIX
+       — palier, grille de tarifs, prix d'achat, marge. Un document est un
+       papier : il ne porte que ce qui s'imprime dessus, plus de quoi
+       retrouver l'article.
+
+       produitId est entré le 18 déc. 2026, quand le bon de livraison s'est
+       mis à faire bouger le stock : sans lui, un article renommé après la
+       livraison perdait son lien et son stock ne revenait pas. C'est une
+       référence, pas un prix — d'où la liste fermée ci-dessous, qui laisse
+       passer celui-là et refuse tout le reste. */
+    expect(Object.keys(doc.lignes[0]).sort()).toEqual(["nom", "produitId", "pu", "qte"]);
   });
 });

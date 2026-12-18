@@ -1998,7 +1998,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <Documents produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} onStatut={setStatut} prefill={docPrefill} onPrefillDone={() => setDocPrefill(null)} />
+            <Documents produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} monNom={monNom} onStatut={setStatut} onRefresh={chargerDonnees} prefill={docPrefill} onPrefillDone={() => setDocPrefill(null)} />
           )
         )}
         {onglet === "chat" && ouvert("messages") && (

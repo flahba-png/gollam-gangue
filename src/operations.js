@@ -325,3 +325,105 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
   oublierOperation(opId);
   return { ok: true };
 };
+
+/* LE STOCK D'UN BON DE VENTE OU D'UN BON DE LIVRAISON.
+
+   Signalé par un commerçant le 18 déc. 2026 : « quand on fait bon de vente,
+   ça ne diminue pas le stock ». C'était exact. L'écran Documents n'écrivait
+   que dans la table des documents — ni stock, ni historique. Ce n'était pas
+   une panne : ça n'avait jamais été branché.
+
+   Le patron a tranché pour la baisse automatique, en connaissant le risque
+   de double comptage s'il saisit AUSSI la vente sur l'écran Vente. On rend
+   donc ce choix aussi sûr que possible de l'intérieur :
+
+   · ON NE TOUCHE PAS À LA RECETTE DU JOUR. Un bon de vente naît « impayé » :
+     l'écrire comme un encaissement ferait entrer en caisse de l'argent qui
+     n'est pas arrivé. On écrit une SORTIE DE STOCK (montant 0), ce qui rend
+     le mouvement visible dans l'historique sans inventer de chiffre
+     d'affaires. Le côté argent reste à décider.
+
+   · UN SEUL MOUVEMENT PAR DOCUMENT, garanti par la base. Le numéro
+     d'opération vaut « doc_<id du document> », et la migration 51 — appliquée
+     le même jour — pose un index unique sur ce numéro. Rejouer, réessayer
+     après coupure, ou cliquer deux fois ne peut pas sortir le stock deux
+     fois : la base refuse la deuxième ligne, et on le voit.
+
+   · RIEN À MOITIÉ FAIT. Si un article manque, on rend ce qui a déjà été
+     retiré, exactement comme une vente.
+
+   Les lignes libres — « transport », « main d'œuvre » — ne correspondent à
+   aucun article : elles sont ignorées, ce qui est correct. La recherche se
+   fait par nom, ce qui est fiable depuis qu'un article ne peut plus porter
+   le nom d'un autre. */
+
+const memeNomArticle = (a, b) =>
+  (a || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase() ===
+  (b || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+// Les lignes du document qui correspondent à un article suivi en stock.
+export const lignesSuivies = (doc, produits = []) =>
+  (doc?.lignes || [])
+    .map(l => ({
+      ligne: l,
+      /* L'IDENTIFIANT D'ABORD, LE NOM EN REPLI. Les documents créés avant le
+         18 déc. 2026 ne portent que le nom, et les lignes libres
+         (« transport », « main d'œuvre ») ne correspondent à aucun article.
+         Viser l'identifiant quand il existe rend le mouvement exact même
+         après un renommage. */
+      produit: (produits || []).find(p => l.produitId && p.id === l.produitId)
+            || (produits || []).find(p => memeNomArticle(p.nom, l.nom)),
+    }))
+    .filter(x => x.produit && (x.ligne.qte || 0) > 0);
+
+export const sortirStockDocument = async ({ doc, produits, boutiqueId, monNom = "" }) => {
+  const suivies = lignesSuivies(doc, produits);
+  if (suivies.length === 0) return { ok: true, rien: true };
+
+  const opId = `doc_${doc.id}`;
+  const retires = [];
+  for (const { ligne, produit } of suivies) {
+    const res = await retirerDuStock(produit.id, ligne.qte);
+    if (!res.ok) {
+      for (const f of retires) await rendreAuStock(f.id, f.qte);
+      return { ok: false, err: `${ligne.nom} : ${res.err}` };
+    }
+    retires.push({ id: produit.id, qte: ligne.qte });
+  }
+
+  const resume = suivies.map(({ ligne }) => `${ligne.qte}x ${ligne.nom}`).join(", ");
+  const { error } = await supabase.from("historique").insert({
+    boutique_id: boutiqueId, heure: heure(), date_iso: dateMetier(doc.date),
+    texte: `📤 Sortie ${resume} (${doc.numero})`,
+    type: "sortie", montant: 0, benefice_etabli: 0, vendeur_nom: monNom,
+    op_id: opId,
+    details_facture: { article: resume, document: doc.numero, type: "Sortie sur document",
+                       lignes: suivies.map(({ ligne }) => ({ nom: ligne.nom, qte: ligne.qte })) },
+  });
+
+  /* 23505 = l'index unique de la migration 51 a refusé le doublon. Ce n'est
+     pas une panne : ce document avait DÉJÀ sorti son stock. On rend donc ce
+     qu'on vient de retirer, sinon le stock baisserait deux fois pour un
+     seul document — exactement ce contre quoi le numéro nous protège. */
+  if (error?.code === "23505") {
+    for (const f of retires) await rendreAuStock(f.id, f.qte);
+    return { ok: true, deja: true };
+  }
+  if (error) {
+    for (const f of retires) await rendreAuStock(f.id, f.qte);
+    return { ok: false, err: `Le mouvement de stock n'a pas pu être enregistré (${error.message}). Le stock n'a pas bougé.` };
+  }
+  await marquerMouvement(suivies.map(({ produit }) => produit.id), dateMetier(doc.date));
+  return { ok: true, resume };
+};
+
+// Rendre le stock : suppression d'un document qui l'avait sorti.
+export const rendreStockDocument = async ({ doc, produits }) => {
+  const suivies = lignesSuivies(doc, produits);
+  const rates = [];
+  for (const { ligne, produit } of suivies) {
+    const res = await rendreAuStock(produit.id, ligne.qte);
+    if (!res.ok) rates.push(ligne.nom);
+  }
+  return { ok: rates.length === 0, rates };
+};
