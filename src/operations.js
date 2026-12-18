@@ -427,3 +427,69 @@ export const rendreStockDocument = async ({ doc, produits }) => {
   }
   return { ok: rates.length === 0, rates };
 };
+
+/* UN BON DE VENTE MARQUÉ « PAYÉE » ENREGISTRE LA VENTE.
+
+   Décision du patron du 18 déc. 2026. Jusque-là le bouton « Payée » ne
+   faisait que changer une étiquette : l'argent n'entrait nulle part, et la
+   marge non plus. Le commerçant voyait sa journée plus pauvre qu'elle ne
+   l'était.
+
+   Trois choix tenus ici, et chacun protège d'un faux chiffre :
+
+   · LA RECETTE PREND LE TOTAL HORS TAXE, après remise. La TVA n'est pas
+     l'argent du commerçant, et le reste de l'application compte en hors
+     taxe — mélanger les deux rendrait ses journées incomparables entre
+     elles. Chez un commerçant sans TVA, les deux totaux sont égaux.
+
+   · LA MARGE NE SORT QUE DES ARTICLES CONNUS, de leur vrai prix d'achat et
+     de leurs frais. Une ligne libre (« transport », « main d'œuvre ») entre
+     dans la recette mais pas dans la marge : on ignore ce qu'elle a coûté.
+     C'est volontairement prudent. Compter son montant entier comme un
+     bénéfice ferait croire au commerçant qu'il a gagné plus qu'en réalité,
+     et c'est l'erreur qui coûte cher — elle fait dépenser.
+
+   · AUCUNE DETTE N'EST CRÉÉE. Le carnet des crédits reste le seul endroit
+     qui en crée. Si le bon de vente en créait une aussi, un commerçant qui
+     fait les deux verrait le même client lui devoir deux fois la même
+     somme — le double comptage que le patron refuse.
+
+   ON NE TOUCHE PAS AU STOCK : c'est le bon de livraison qui le fait bouger,
+   parce que c'est lui qui constate le départ de la marchandise.
+
+   Encaisser deux fois est impossible : op_id + l'index unique de la
+   migration 51. Recliquer, ou rejouer après une coupure, n'ajoute rien. */
+export const encaisserDocument = async ({ doc, produits, boutiqueId, monNom = "", modePaiement }) => {
+  const lignes = doc?.lignes || [];
+  if (lignes.length === 0) return { ok: true, rien: true };
+
+  const connues = lignesSuivies(doc, produits);
+  const gainBrut = connues.reduce((s, { ligne, produit }) => {
+    const cout = (produit.prix_achat || 0) + (produit.frais_unitaire || 0);
+    return s + ((ligne.pu || 0) - cout) * (ligne.qte || 0);
+  }, 0);
+
+  const recette = Math.max(0, doc.total_ht || 0);
+  // La remise sort de la marge, comme sur l'écran Vente.
+  const gain = gainBrut - Math.max(0, doc.remise || 0);
+  const resume = lignes.map(l => `${l.qte}x ${l.nom}`).join(", ");
+  const libres = lignes.length - connues.length;
+
+  const { error } = await supabase.from("historique").insert({
+    boutique_id: boutiqueId, heure: heure(), date_iso: dateMetier(doc.date),
+    texte: `🔴 Vendu ${resume} (${doc.numero})`,
+    type: "vente", montant: recette, benefice_etabli: gain, vendeur_nom: monNom,
+    mode_paiement: modePaiement || "especes",
+    op_id: `docpay_${doc.id}`,
+    details_facture: {
+      client: doc.client || "Client Comptoir", clientPhone: doc.client_phone || "",
+      article: resume, document: doc.numero, type: "Vente sur bon de vente",
+      lignes: lignes.map(l => ({ nom: l.nom, qte: l.qte, pu: l.pu, total: (l.qte || 0) * (l.pu || 0) })),
+      remise: doc.remise || 0, total: recette, reste: 0,
+    },
+  });
+
+  if (error?.code === "23505") return { ok: true, deja: true };
+  if (error) return { ok: false, err: error.message };
+  return { ok: true, recette, gain, libres };
+};

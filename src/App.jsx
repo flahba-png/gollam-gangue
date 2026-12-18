@@ -1050,8 +1050,20 @@ export default function App() {
           }
         }
       } else if (h.type === "vente") {
-        // La vente avait décrémenté le stock → on le ré-ajoute
-        for (const l of (h.details_facture?.lignes || [])) {
+        /* LA VENTE AVAIT DÉCRÉMENTÉ LE STOCK → ON LE RÉ-AJOUTE.
+
+           SAUF si elle vient d'un bon de vente. Là, le stock n'a jamais
+           bougé à la vente : c'est le bon de LIVRAISON qui le fait sortir,
+           parce que c'est lui qui constate le départ de la marchandise.
+           Rendre ici du stock qui n'est jamais parti gonflerait l'inventaire
+           en silence — le commerçant croirait avoir des articles qu'il n'a
+           plus, et les vendrait.
+
+           Ces écritures-là portent le numéro du document : c'est à ça qu'on
+           les reconnaît. Pour défaire la sortie de stock, on supprime le bon
+           de livraison, qui la rend proprement. */
+        const vientDunDocument = Boolean(h.details_facture?.document);
+        for (const l of (vientDunDocument ? [] : h.details_facture?.lignes || [])) {
           const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
           if (p) {
             const { error: e } = await supabase.from("produits").update({ stock: (p.stock || 0) + (l.qte || 0) }).eq("id", p.id);

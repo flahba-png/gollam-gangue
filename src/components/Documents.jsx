@@ -3,8 +3,8 @@ import ClientSelect from "./ClientSelect";
 import ProduitSelect from "./ProduitSelect";
 import Scanner from "./Scanner";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
-import { sortirStockDocument, rendreStockDocument, lignesSuivies } from "../operations";
-import { C, fmt, today , styleCarte} from "../theme";
+import { sortirStockDocument, rendreStockDocument, lignesSuivies, encaisserDocument } from "../operations";
+import { C, fmt, today , styleCarte, MODES_PAIEMENT} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { fusionnerParTel, normNom } from "../clients";
@@ -213,6 +213,15 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
 
      Donc un seul document fait bouger le stock, et il le fait une seule
      fois : celui qui constate le départ de la marchandise. */
+  /* ON DEMANDE COMMENT LE CLIENT A PAYÉ, on ne le suppose pas.
+
+     Sans mode de paiement, l'application compte la vente EN ESPÈCES par
+     défaut. La clôture de caisse attend alors cet argent dans le tiroir :
+     un client qui règle par mobile money, et le commerçant voit un manquant
+     le soir même, pour une vente qu'il a bien encaissée. Il chercherait de
+     l'argent qui n'a jamais dû être là. */
+  const [aEncaisser, setAEncaisser] = useState(null);
+
   const SORT_LE_STOCK = ["bon_livraison"];
 
   // Message commun : le stock a bougé, donc il ne faut PAS ressaisir la vente.
@@ -302,11 +311,31 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
 
   const ouvrir = (d) => imprimerDocument(d, boutique, { partager: partagerImage(d) });
 
-  const changerStatut = async (doc, statut) => {
+  const changerStatut = async (doc, statut, mode) => {
     // Marquer une facture payée sans vérifier, c'est croire qu'un client a
     // réglé alors que rien n'a bougé en base.
     const { error } = await supabase.from("documents").update({ statut }).eq("id", doc.id);
     if (error) { onStatut(`❌ Le statut de ${doc.numero} n'a pas changé (${error.message}).`); return; }
+
+    /* « PAYÉE » EST LE MOMENT OÙ L'ARGENT ARRIVE : on l'enregistre.
+
+       L'étiquette ne changeait rien avant — la vente n'entrait ni dans la
+       recette du jour ni dans la marge, et le commerçant voyait sa journée
+       plus pauvre qu'elle ne l'était.
+
+       On enregistre APRÈS que le statut a changé : si la mise à jour rate,
+       le bon est toujours impayé et aucun argent ne doit entrer. L'inverse
+       gonflerait la recette pour une vente encore due. */
+    if (statut === "payee" && doc.type === "facture") {
+      const r = await encaisserDocument({ doc, produits, boutiqueId: boutiqueActive.id, monNom, modePaiement: mode });
+      if (r.deja) onStatut(`✅ ${doc.numero} payé. Cette vente était déjà enregistrée dans la recette.`);
+      else if (!r.ok) onStatut(`⚠️ ${doc.numero} marqué payé, MAIS la vente n'est PAS entrée dans ta recette (${r.err}). Saisis-la à la main sur l'écran Vente, sinon ta journée sera fausse.`);
+      else if (!r.rien) {
+        const note = r.libres > 0 ? ` La marge ne compte pas ${r.libres === 1 ? "la ligne libre" : `les ${r.libres} lignes libres`} : leur coût est inconnu.` : "";
+        onStatut(`✅ ${doc.numero} payé. ${fmt(r.recette)} entré dans la recette du jour, marge ${fmt(r.gain)}.${note}`);
+      }
+      onRefresh && onRefresh();
+    }
     charger();
   };
 
@@ -410,6 +439,42 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
   return (
     <div style={{ padding: "0 12px 12px" }}>
       {scanOuvert && <Scanner onScan={onScan} onClose={() => setScanOuvert(false)} />}
+
+      {/* COMMENT LE CLIENT A-T-IL PAYÉ ? Voir le commentaire sur aEncaisser :
+          supposer « espèces » fait mentir la clôture de caisse. */}
+      {aEncaisser && (
+        <div onClick={() => setAEncaisser(null)}
+             style={{ position: "fixed", inset: 0, background: "#000a", zIndex: 60,
+                      display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+          <div onClick={(e) => e.stopPropagation()}
+               style={{ ...styleCarte(), width: "100%", maxWidth: 420, margin: 0,
+                        borderRadius: "14px 14px 0 0", padding: 16 }}>
+            <div style={{ fontSize: 13, fontWeight: "bold", color: C.text, marginBottom: 4 }}>
+              {aEncaisser.numero} — {fmt(aEncaisser.total_ht || 0)}
+            </div>
+            <div style={{ fontSize: 11, color: C.muted, marginBottom: 12 }}>
+              Comment le client a-t-il payé ?
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {MODES_PAIEMENT.map(m => (
+                <button key={m.id} type="button"
+                  onClick={() => { const d = aEncaisser; setAEncaisser(null); changerStatut(d, "payee", m.id); }}
+                  style={{ flex: "1 1 30%", padding: "10px 4px", borderRadius: 8, fontSize: 11,
+                           fontWeight: "bold", cursor: "pointer", display: "flex", alignItems: "center",
+                           justifyContent: "center", gap: 4, border: `1px solid ${m.color}`,
+                           background: m.color + "22", color: m.color }}>
+                  <span style={{ width: 8, height: 8, borderRadius: 999, background: m.color, flexShrink: 0 }} />
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setAEncaisser(null)}
+              style={{ width: "100%", marginTop: 10, padding: 9, borderRadius: 8, fontSize: 12,
+                       border: `1px solid ${C.border}`, background: "transparent", color: C.muted,
+                       cursor: "pointer" }}>Annuler</button>
+          </div>
+        </div>
+      )}
       {/* SÉLECTEUR TYPE */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 12 }}>
         {TYPES.map(ty => (
@@ -556,7 +621,7 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
               {d.type === "facture" && (
                 <>
                   <button onClick={() => convertir(d, "bon_livraison")} style={act(C.purple)}>→ {t("bon_livr")}</button>
-                  {d.statut === "impayee" && <button onClick={() => changerStatut(d, "payee")} style={act(C.green)}><Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t("payee")}</button>}
+                  {d.statut === "impayee" && <button onClick={() => setAEncaisser(d)} style={act(C.green)}><Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t("payee")}</button>}
                 </>
               )}
               <button aria-label="Supprimer ce document" title="Supprimer ce document" onClick={() => supprimer(d)} style={act(C.red)}><Icone nom="supprimer" taille={16} /></button>
