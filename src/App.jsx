@@ -53,7 +53,7 @@ import { sauverCache, lireCache, ageCache } from "./cache";
 import { compterReassort } from "./reassort";
 import { msgErreur } from "./erreurs";
 import { synchroniserFilets, tailleFilet } from "./fallback";
-import { ecrireOperation } from "./operations";
+import { ecrireOperation, choisirCreditAAnnuler } from "./operations";
 import { Squelette, SqueletteKpi } from "./components/Etats";
 import Verrou from "./components/Verrou";
 import {
@@ -1016,9 +1016,40 @@ export default function App() {
           const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
           if (p) await supabase.from("produits").update({ stock: (p.stock || 0) + (l.qte || 0) }).eq("id", p.id);
         }
-        // Si vente à crédit, on retire la créance liée (meilleur effort)
+        /* Si vente à crédit, on retire LA créance liée — une seule.
+
+           Avant, ce code supprimait « même client, même article » sans
+           viser de fiche précise, donc TOUTES les fiches qui collaient.
+           Un client qui avait pris deux fois la même batterie à crédit,
+           deux jours différents, perdait ses DEUX dettes quand on annulait
+           une seule des deux ventes. De l'argent qui disparaît du carnet
+           sans que personne ne l'ait payé, et rien à l'écran pour le dire.
+
+           On choisit donc une fiche et on la supprime par son id. Le
+           montant entre dans la sélection : deux ventes du même article au
+           même client peuvent différer par une remise.
+
+           À montant et article égaux, on préfère une fiche NON ENTAMÉE :
+           supprimer celle sur laquelle le client a déjà versé effacerait
+           une dette que des paiements concernent encore. S'il n'y a que des
+           fiches entamées, on prend la plus récente et on le DIT — le
+           commerçant doit savoir qu'il vient de retirer une dette sur
+           laquelle de l'argent était déjà entré. */
         if ((h.details_facture?.type || "").includes("Crédit") && h.details_facture?.client) {
-          await supabase.from("credits").delete().eq("boutique_id", uid).ilike("client", echapperLike(h.details_facture.client)).eq("article", h.details_facture.article || "");
+          let q = supabase.from("credits").select("id, avance, reste_a_payer, created_at")
+            .eq("boutique_id", uid)
+            .ilike("client", echapperLike(h.details_facture.client))
+            .eq("article", h.details_facture.article || "");
+          const montant = h.details_facture?.total;
+          if (typeof montant === "number") q = q.eq("total", montant);
+          const { data: candidates } = await q;
+          const cible = choisirCreditAAnnuler(candidates);
+          if (cible) {
+            await supabase.from("credits").delete().eq("id", cible.id);
+            if (cible.avance > 0) {
+              setStatut(`⚠️ Vente annulée. La dette retirée avait déjà reçu ${fmt(cible.avance)} de versement : vérifie la fiche du client avant de le relancer.`);
+            }
+          }
         }
       } else if (h.type === "retour") {
         // Le retour avait ré-ajouté le stock → on le retire

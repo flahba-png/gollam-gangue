@@ -14,6 +14,35 @@ export const dateMetier = (dateOp) => {
   return dateOp > auj ? auj : dateOp;
 };
 
+/* QUELLE DETTE RETIRER QUAND ON ANNULE UNE VENTE À CRÉDIT.
+
+   Vit ici, à côté de l'écriture du crédit : créer et annuler sont les deux
+   faces d'un même geste, et les séparer les ferait diverger.
+
+   Le défaut corrigé le 18 déc. 2026 : l'annulation supprimait « même client,
+   même article » sans viser de fiche précise, donc TOUTES celles qui
+   collaient. Un client ayant pris deux fois la même batterie à crédit, deux
+   jours différents, perdait ses DEUX dettes quand on annulait une seule des
+   deux ventes. De l'argent qui disparaît du carnet sans que personne ne l'ait
+   payé, et rien à l'écran pour le dire.
+
+   La règle, dans cet ordre :
+   1. Une fiche NON ENTAMÉE d'abord. Retirer celle sur laquelle le client a
+      déjà versé effacerait une dette que des paiements concernent encore.
+   2. À défaut, la plus récente — et l'appelant doit alors prévenir, parce
+      qu'il vient de retirer une dette ayant reçu de l'argent.
+   3. Rien à faire s'il n'y a aucune fiche : on ne devine pas.
+
+   Retourne la fiche choisie, ou null. */
+export const choisirCreditAAnnuler = (candidates) => {
+  const liste = (candidates || []).filter(Boolean);
+  if (!liste.length) return null;
+  const plusRecente = (tab) => [...tab].sort((x, y) =>
+    new Date(y.created_at || 0) - new Date(x.created_at || 0))[0];
+  const vierges = liste.filter(c => !(c.avance > 0));
+  return vierges.length ? plusRecente(vierges) : plusRecente(liste);
+};
+
 // Retire des unités du stock sans risque quand plusieurs personnes saisissent
 // en même temps. La mise à jour n'a lieu QUE si le stock n'a pas bougé depuis
 // la lecture (`.eq("stock", actuel)`). Sinon une autre caisse est passée : on
