@@ -16,7 +16,7 @@ const logMouvement = (boutiqueId, texte, details = null) =>
     details_facture: details ? { type: "transfert", ...details } : null,
   });
 
-export default function Transferts({ produits, boutiques, active, proprietaireId, transferts, onRefresh, onStatut }) {
+export default function Transferts({ produits = [], boutiques = [], active, proprietaireId, transferts = [], onRefresh, onStatut }) {
   const [produitId, setProduitId] = useState("");
   const [destId, setDestId] = useState("");
   const [quantite, setQuantite] = useState("1");
