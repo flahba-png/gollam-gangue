@@ -106,7 +106,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
   };
 
   const badge = (s) => {
-    const m = { en_attente: { c: C.yellow, t: "En attente" }, recu_partiel: { c: C.blue, t: "Reçu partiel" }, recu: { c: C.green, t: "Reçu ✅" } }[s] || { c: C.muted, t: s };
+    const m = { en_attente: { c: C.yellow, t: "En attente" }, recu_partiel: { c: C.blue, t: "Reçu partiel" }, recu: { c: C.green, t: "Reçu" } }[s] || { c: C.muted, t: s };
     return <span style={{ background: m.c + "22", color: m.c, border: `1px solid ${m.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>{m.t}</span>;
   };
   const recuTexte = (b) => { const q = (b.lignes || []).reduce((s, l) => s + (l.qte || 0), 0); const r = (b.lignes || []).reduce((s, l) => s + (l.qte_recue || 0), 0); return `${r}/${q}`; };
@@ -194,7 +194,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
             {b.statut !== "recu" && (
               <button onClick={() => receptionId === b.id ? setReceptionId(null) : ouvrirReception(b)}
                 style={{ marginTop: 8, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 6, padding: "5px 10px", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}>
-                📦 Réceptionner
+                
               </button>
             )}
             {receptionId === b.id && (

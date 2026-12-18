@@ -447,15 +447,18 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
               {badgeStatut(d.statut)}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <button onClick={() => ouvrir(d)} style={act(C.blue)}>📄 PDF</button>
+              <Icone nom="documents" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />
+              <button onClick={() => ouvrir(d)} style={act(C.blue)}> PDF</button>
               <button onClick={async () => {
                 /* L'image d'abord. Là où le téléphone ne sait pas partager
                    un fichier — ordinateur, vieux navigateur — on retombe
                    sur le message texte : le commerçant n'est jamais bloqué. */
                 const r = await partagerDocumentImage(d, boutique, texteDocument(d, boutique), onStatut);
                 if (r === PAS_DE_PARTAGE) envoyerDocumentWhatsApp(d, boutique);
-              }} style={act("#25D366")}>💬 WhatsApp</button>
-              <button onClick={() => envoyerDocumentSMS(d, boutique)} style={act(C.yellow)}>📩 SMS</button>
+              <Icone nom="whatsapp" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />
+              }} style={act("#25D366")}> WhatsApp</button>
+              <Icone nom="sms" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />
+              <button onClick={() => envoyerDocumentSMS(d, boutique)} style={act(C.yellow)}> SMS</button>
               {/* TRANSFORMATIONS */}
               {d.type === "devis" && (
                 <>
@@ -467,13 +470,13 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
               {d.type === "bon_livraison" && (
                 <>
                   <button onClick={() => convertir(d, "facture")} style={act(C.green)}>→ {t("facture")}</button>
-                  {d.statut === "a_livrer" && <button onClick={() => changerStatut(d, "livre")} style={act(C.green)}>✓ {t("livre_statut")}</button>}
+                  {d.statut === "a_livrer" && <button onClick={() => changerStatut(d, "livre")} style={act(C.green)}><Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t("livre_statut")}</button>}
                 </>
               )}
               {d.type === "facture" && (
                 <>
                   <button onClick={() => convertir(d, "bon_livraison")} style={act(C.purple)}>→ {t("bon_livr")}</button>
-                  {d.statut === "impayee" && <button onClick={() => changerStatut(d, "payee")} style={act(C.green)}>✓ {t("payee")}</button>}
+                  {d.statut === "impayee" && <button onClick={() => changerStatut(d, "payee")} style={act(C.green)}><Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t("payee")}</button>}
                 </>
               )}
               <button aria-label="Supprimer ce document" title="Supprimer ce document" onClick={() => supprimer(d)} style={act(C.red)}><Icone nom="supprimer" taille={16} /></button>

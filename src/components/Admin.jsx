@@ -494,7 +494,7 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
         ))}
       </div>
 
-      <input type="text" placeholder="🔍 Rechercher un client..." value={recherche} onChange={e => setRecherche(e.target.value)}
+      <input type="text" placeholder="Rechercher un client…" value={recherche} onChange={e => setRecherche(e.target.value)}
         style={{ width: "100%", padding: "10px 14px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13, boxSizing: "border-box", marginBottom: 8 }} />
 
       {/* FILTRES RAPIDES */}

@@ -89,7 +89,7 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
 
       {enRetard.length > 0 && (
         <div style={{ background: C.red + "18", borderRadius: 8, border: `1px solid ${C.red}44`, padding: 10, marginBottom: 10 }}>
-          <div style={{ color: C.red, fontSize: 12, fontWeight: "bold" }}>⚠️ {enRetard.length} échéance(s) dépassée(s) : {fmt(enRetard.reduce((s, d) => s + d.reste_a_payer, 0))}</div>
+          <div style={{ color: C.red, fontSize: 12, fontWeight: "bold" }}><Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />{enRetard.length} échéance(s) dépassée(s) : {fmt(enRetard.reduce((s, d) => s + d.reste_a_payer, 0))}</div>
         </div>
       )}
 
@@ -128,7 +128,7 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
       {/* LISTE DES DETTES */}
       <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="dettes_fourn" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />DETTES EN COURS ({dettes.length})</div>
-        {dettes.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune dette fournisseur. 👍</div>}
+        {dettes.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucune dette fournisseur.</div>}
         {dettes.map(d => {
           const retard = d.echeance && d.echeance < todayISO();
           const tel = telDe(d);

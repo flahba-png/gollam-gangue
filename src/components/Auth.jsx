@@ -2,6 +2,7 @@ import { useState } from "react";
 import { supabase } from "../supabase";
 import { C, styleCarte, themeActuel } from "../theme";
 import { t } from "../i18n";
+import { Icone } from "../icones";
 import { msgErreur } from "../erreurs";
 
 export default function Auth() {
@@ -112,7 +113,7 @@ export default function Auth() {
               <>
                 {/* Type de compte */}
                 <div style={{ display: "flex", gap: 6 }}>
-                  {[{ id: "proprietaire", label: "🏪 Propriétaire" }, { id: "employe", label: "👤 Employé" }].map(t => (
+                  {[{ id: "proprietaire", label: "Propriétaire", icone: "boutique" }, { id: "employe", label: "Employé", icone: "personne" }].map(t => (
                     <button key={t.id} type="button" onClick={() => setCompte(t.id)}
                       style={{
                         flex: 1, padding: "8px 0", borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer",
@@ -120,7 +121,7 @@ export default function Auth() {
                         background: compte === t.id ? C.green + "22" : "transparent",
                         color: compte === t.id ? C.green : C.muted,
                       }}>
-                      {t.label}
+                      <Icone nom={t.icone} taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />{t.label}
                     </button>
                   ))}
                 </div>
@@ -161,7 +162,7 @@ export default function Auth() {
                 />
                 <button type="button" onClick={() => setVoirMdp(v => !v)} title={voirMdp ? "Masquer" : "Afficher"}
                   style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", fontSize: 16, padding: 4 }}>
-                  {voirMdp ? "🙈" : "👁️"}
+                  <Icone nom={voirMdp ? "oeil_ferme" : "oeil"} taille={18} />
                 </button>
               </div>
             )}

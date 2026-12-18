@@ -250,7 +250,9 @@ export default function ProduitSelect({
               style={{ width: "100%", padding: "7px 12px", background: C.surface2, border: "none",
                 borderBottom: `1px solid ${C.border}`, color: C.green, fontSize: 12, fontWeight: "bold",
                 cursor: "pointer", textAlign: "left" }}>
-              {enImages ? "☰  Voir la liste" : "▦  Voir les images"}
+              {enImages
+                ? <><Icone nom="plus" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Voir la liste</>
+                : <><Icone nom="photo" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Voir les images</>}
             </button>
           )}
           {filtres.length === 0 && !autoriserNouveau && (
@@ -329,7 +331,7 @@ export default function ProduitSelect({
           {autoriserNouveau && q.trim() && !filtres.some(g => (g.nom || "").toLowerCase() === q.trim().toLowerCase()) && (
             <div onMouseDown={(e) => { e.preventDefault(); onNouveau && onNouveau(q.trim()); setOuvert(false); }}
               style={{ padding: "10px 12px", cursor: "pointer", color: C.green, fontSize: 13, fontWeight: "bold" }}>
-              ➕ Nouveau produit : « {q.trim()} »
+              <Icone nom="ajouter" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Nouveau produit : « {q.trim()} »
             </div>
           )}
         </div>

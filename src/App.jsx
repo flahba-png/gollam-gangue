@@ -1287,7 +1287,7 @@ export default function App() {
       <div style={{ background: C.bg, minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
         <div style={{ width: "100%", maxWidth: 380 }}>
           <div style={{ textAlign: "center", marginBottom: 20 }}>
-            <div style={{ fontSize: 34, marginBottom: 8 }}>🔑</div>
+            <div style={{ marginBottom: 8, color: C.green }}><Icone nom="cle" taille={34} /></div>
             <div style={{ fontSize: 18, fontWeight: "bold", color: C.text }}>Nouveau mot de passe</div>
           </div>
           <div style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.border}`, padding: 20 }}>
@@ -1296,8 +1296,9 @@ export default function App() {
                 placeholder="Ton nouveau mot de passe"
                 style={{ width: "100%", padding: "10px 44px 10px 14px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13, boxSizing: "border-box", outline: "none" }} />
               <button type="button" onClick={() => setVoirMdp(v => !v)}
-                style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", fontSize: 16 }}>
-                {voirMdp ? "🙈" : "👁️"}
+                aria-label={voirMdp ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: C.muted, display: "inline-flex", alignItems: "center" }}>
+                <Icone nom={voirMdp ? "oeil_ferme" : "oeil"} taille={18} />
               </button>
             </div>
             {statut && <div style={{ fontSize: 12, textAlign: "center", marginBottom: 10, color: statut.startsWith("❌") || statut.startsWith("⚠️") ? C.red : C.green }}>{statut}</div>}
@@ -1410,38 +1411,38 @@ export default function App() {
 
   // Onglets selon le rôle : un vendeur a un accès restreint
   const tabsPatron = [
-    { id: "dashboard", label: "🏠", title: t("accueil") },
-    { id: "saisie", label: "➕", title: t("saisie") },
-    { id: "transferts", label: "🔄", title: t("transferts"), badge: recepAttente },
-    { id: "historique", label: "📊", title: t("historique") },
-    { id: "stock", label: "📦", title: t("stock") },
-    { id: "fournisseurs", label: "🚚", title: t("reassort"), badge: compterReassort(produits) },
-    { id: "bons_commande", label: "📥", title: "Bons de commande" },
-    { id: "dettes_fourn", label: "💸", title: "Dettes fournisseurs" },
-    { id: "entrees", label: "📥", title: "Entrées de stock" },
-    { id: "sorties", label: "📤", title: "Sorties de stock" },
-    { id: "promotions", label: "🎉", title: "Promotions" },
-    { id: "credits", label: "📒", title: t("credits"), badge: credits.length },
-    { id: "documents", label: "🧾", title: t("documents") },
-    { id: "chat", label: "💬", title: "Clients & Messages", badge: msgNonLus },
-    { id: "equipe", label: "🧑‍🤝‍🧑", title: t("equipe") },
-    { id: "caisse", label: "🔒", title: t("caisse") },
-    { id: "inventaire", label: "📋", title: t("inventaire") },
-    { id: "stats", label: "📈", title: t("stats") },
-    { id: "journal", label: "🕵️", title: "Journal" },
-    ...(estAdmin ? [{ id: "admin", label: "👑", title: t("admin") }] : []),
+    { id: "dashboard", title: t("accueil") },
+    { id: "saisie", title: t("saisie") },
+    { id: "transferts", title: t("transferts"), badge: recepAttente },
+    { id: "historique", title: t("historique") },
+    { id: "stock", title: t("stock") },
+    { id: "fournisseurs", title: t("reassort"), badge: compterReassort(produits) },
+    { id: "bons_commande", title: "Bons de commande" },
+    { id: "dettes_fourn", title: "Dettes fournisseurs" },
+    { id: "entrees", title: "Entrées de stock" },
+    { id: "sorties", title: "Sorties de stock" },
+    { id: "promotions", title: "Promotions" },
+    { id: "credits", title: t("credits"), badge: credits.length },
+    { id: "documents", title: t("documents") },
+    { id: "chat", title: "Clients & Messages", badge: msgNonLus },
+    { id: "equipe", title: t("equipe") },
+    { id: "caisse", title: t("caisse") },
+    { id: "inventaire", title: t("inventaire") },
+    { id: "stats", title: t("stats") },
+    { id: "journal", title: "Journal" },
+    ...(estAdmin ? [{ id: "admin", title: t("admin") }] : []),
   ];
   // Onglets du vendeur filtrés selon ses permissions
   const tabsVendeur = [
-    { id: "saisie", label: "➕", title: t("vendre") },
-    { id: "historique", label: "📊", title: t("historique") },
-    perms.stock_modifier && { id: "stock", label: "📦", title: t("stock") },
-    perms.stock_modifier && { id: "entrees", label: "📥", title: "Entrées de stock" },
-    perms.stock_modifier && { id: "sorties", label: "📤", title: "Sorties de stock" },
-    perms.credit_accorder && { id: "credits", label: "📒", title: t("credits"), badge: credits.length },
-    { id: "documents", label: "🧾", title: t("documents") },
-    { id: "chat", label: "💬", title: t("chat"), badge: msgNonLus },
-    perms.caisse_voir && { id: "caisse", label: "🔒", title: t("caisse") },
+    { id: "saisie", title: t("vendre") },
+    { id: "historique", title: t("historique") },
+    perms.stock_modifier && { id: "stock", title: t("stock") },
+    perms.stock_modifier && { id: "entrees", title: "Entrées de stock" },
+    perms.stock_modifier && { id: "sorties", title: "Sorties de stock" },
+    perms.credit_accorder && { id: "credits", title: t("credits"), badge: credits.length },
+    { id: "documents", title: t("documents") },
+    { id: "chat", title: t("chat"), badge: msgNonLus },
+    perms.caisse_voir && { id: "caisse", title: t("caisse") },
   ].filter(Boolean);
   const tabs = estPatron ? tabsPatron : tabsVendeur;
 
@@ -1591,8 +1592,8 @@ export default function App() {
     <>
       <div style={{ fontSize: 17, fontWeight: 700, color: "#FFFFFF", letterSpacing: -0.2,
         overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {vueGlobale ? "🌍 Toutes les boutiques"
-          : `${boutiqueActive?.type === "entrepot" ? "🏬" : "🏪"} ${boutiqueActive?.nom || "Ma boutique"}`}
+        {vueGlobale ? <><Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Toutes les boutiques</>
+          : <><Icone nom={boutiqueActive?.type === "entrepot" ? "stock" : "boutique"} taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />{boutiqueActive?.nom || "Ma boutique"}</>}
         {plusieursLieux && <span style={{ fontSize: 12, opacity: 0.7, marginLeft: 6 }}>▾</span>}
       </div>
       <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)",
@@ -1769,7 +1770,7 @@ export default function App() {
 
       {!enLigne && (
         <div style={{ background: C.yellow + "22", color: C.yellow, borderBottom: `1px solid ${C.yellow}44`, padding: "6px 12px", fontSize: 11, textAlign: "center", fontWeight: "bold" }}>
-          📡 Hors-ligne — l'app reste consultable. Les nouvelles opérations attendront le retour du réseau.
+          <Icone nom="nuage" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Hors-ligne — l'app reste consultable. Les nouvelles opérations attendront le retour du réseau.
         </div>
       )}
 
@@ -1832,7 +1833,7 @@ export default function App() {
           <div style={{ padding: "0 12px 12px" }}>
             {vueGlobale ? (
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                🌍 Vue globale active.<br />Choisis une boutique précise en haut pour enregistrer une opération.
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Vue globale active.<br />Choisis une boutique précise en haut pour enregistrer une opération.
               </div>
             ) : (
               <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} />
@@ -1843,7 +1844,7 @@ export default function App() {
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                🌍 Choisis une boutique précise en haut pour gérer ses transferts.
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour gérer ses transferts.
               </div>
             </div>
           ) : (
@@ -1857,7 +1858,7 @@ export default function App() {
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                🌍 Choisis une boutique précise en haut pour gérer le réassort.
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour gérer le réassort.
               </div>
             </div>
           ) : (
@@ -1868,7 +1869,7 @@ export default function App() {
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                🌍 Choisis une boutique précise pour gérer ses mouvements de stock.
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour gérer ses mouvements de stock.
               </div>
             </div>
           ) : (
@@ -1881,7 +1882,7 @@ export default function App() {
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                🌍 Choisis une boutique précise pour voir ses dettes fournisseurs.
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour voir ses dettes fournisseurs.
               </div>
             </div>
           ) : (
@@ -1893,7 +1894,7 @@ export default function App() {
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                🌍 Choisis une boutique précise en haut pour gérer ses documents.
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour gérer ses documents.
               </div>
             </div>
           ) : (
@@ -1904,7 +1905,7 @@ export default function App() {
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                🌍 Choisis une boutique précise en haut pour discuter avec son équipe.
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour discuter avec son équipe.
               </div>
             </div>
           ) : (
@@ -1922,7 +1923,7 @@ export default function App() {
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                🌍 Choisis une boutique précise en haut pour clôturer sa caisse.
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour clôturer sa caisse.
               </div>
             </div>
           ) : (
@@ -1933,7 +1934,7 @@ export default function App() {
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                🌍 Choisis une boutique précise en haut pour gérer son équipe.
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour gérer son équipe.
               </div>
             </div>
           ) : (
@@ -1944,7 +1945,7 @@ export default function App() {
           vueGlobale ? (
             <div style={{ padding: "0 12px" }}>
               <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                🌍 Choisis une boutique précise en haut pour faire l'inventaire.
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour faire l'inventaire.
               </div>
             </div>
           ) : (
@@ -1953,11 +1954,11 @@ export default function App() {
         )}
         {onglet === "stats" && ouvert("statistiques") && estPatron && <Stats kpi={kpi} historique={historique} produits={produits} credits={credits} dettesFournisseurs={dettesFournisseurs} boutique={boutique} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale} onRefresh={chargerDonnees} onStatut={setStatut} />}
         {onglet === "bons_commande" && ouvert("bons_commande") && estPatron && (
-          vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>🌍 Choisis une boutique précise pour gérer ses bons de commande.</div></div>
+          vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}><Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour gérer ses bons de commande.</div></div>
             : <BonsCommande produits={produits} fournisseurs={fournisseurs} boutiqueId={boutiqueActive?.id} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
         )}
         {onglet === "promotions" && ouvert("promotions") && estPatron && (
-          vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>🌍 Choisis une boutique précise pour gérer ses promotions.</div></div>
+          vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}><Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour gérer ses promotions.</div></div>
             : <Promotions produits={produits} boutiqueId={boutiqueActive?.id} monNom={monNom} onStatut={setStatut} onRefresh={chargerPromos} clientsConnus={clientsConnus} boutique={boutiqueActive} />
         )}
         {onglet === "journal" && ouvert("journal") && estPatron && <Journal boutiqueId={vueGlobale ? null : boutiqueActive?.id} />}
@@ -1988,9 +1989,9 @@ export default function App() {
                   style={{ width: "100%", minHeight: 52, display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
                     background: vueGlobale ? C.green + "18" : "transparent", border: "none", borderRadius: 12,
                     color: C.text, fontSize: 14, fontWeight: vueGlobale ? 700 : 500, textAlign: "left", cursor: "pointer" }}>
-                  <span style={{ fontSize: 18 }}>🌍</span>
+                  <span style={{ display: "inline-flex", color: C.muted }}><Icone nom="boutique" taille={18} /></span>
                   <span style={{ flex: 1, minWidth: 0 }}>Toutes les boutiques</span>
-                  {vueGlobale && <span style={{ color: C.green, fontWeight: 700 }}>✓</span>}
+                  {vueGlobale && <span style={{ color: C.green, display: "inline-flex" }}><Icone nom="valide" taille={16} /></span>}
                 </button>
               )}
 
@@ -2002,12 +2003,12 @@ export default function App() {
                     style={{ width: "100%", minHeight: 52, display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
                       background: actif ? C.green + "18" : "transparent", border: "none", borderRadius: 12,
                       color: C.text, fontSize: 14, fontWeight: actif ? 700 : 500, textAlign: "left", cursor: "pointer" }}>
-                    <span style={{ fontSize: 18 }}>{b.type === "entrepot" ? "🏬" : "🏪"}</span>
+                    <span style={{ display: "inline-flex", color: C.muted }}><Icone nom={b.type === "entrepot" ? "stock" : "boutique"} taille={18} /></span>
                     <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {b.nom}
                       {b.ville && <span style={{ color: C.muted, fontWeight: 400, fontSize: 12 }}> · {b.ville}</span>}
                     </span>
-                    {actif && <span style={{ color: C.green, fontWeight: 700 }}>✓</span>}
+                    {actif && <span style={{ color: C.green, display: "inline-flex" }}><Icone nom="valide" taille={16} /></span>}
                   </button>
                 );
               })}

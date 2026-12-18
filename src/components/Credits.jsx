@@ -252,8 +252,7 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
               style={{ width: "100%", padding: "9px 12px", background: C.surface2, border: `1px solid ${versAutreJour ? C.yellow : C.border}`, borderRadius: 12, color: versAutreJour ? C.yellow : C.text, fontSize: 13, fontWeight: versAutreJour ? 600 : 400, boxSizing: "border-box", outline: "none" }} />
             {versAutreJour && (
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: 11, color: C.yellow, fontWeight: 600 }}>
-                <Icone nom="alerte" taille={14} />
-                <span style={{ flex: 1 }}>Les versements iront au {isoVersFr(dateVers)}, pas dans la recette du jour.</span>
+                <span style={{ flex: 1 }}><Icone nom="alerte" taille={14} />Les versements iront au {isoVersFr(dateVers)}, pas dans la recette du jour.</span>
                 <button type="button" data-puce onClick={() => { setDateVers(todayISO()); setDateOuverte(false); }}
                   style={{ background: "transparent", border: `1px solid ${C.yellow}66`, borderRadius: 999, color: C.yellow, fontSize: 11, fontWeight: 700, padding: "2px 8px", cursor: "pointer", flexShrink: 0 }}>
                   Aujourd'hui
@@ -333,8 +332,7 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
 
       <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.yellow}55`, padding: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <Icone nom="credits" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
-          <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 13 }}> {t("carnet_credits").toUpperCase()}</div>
+          <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 13 }}><Icone nom="credits" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("carnet_credits").toUpperCase()}</div>
           <span style={{ background: C.yellow + "22", color: C.yellow, border: `1px solid ${C.yellow}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
             {groupesClients.length} client(s) · {fmt(kpi.dettes)}
           </span>

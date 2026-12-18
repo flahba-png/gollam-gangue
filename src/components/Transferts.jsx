@@ -137,7 +137,7 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
   const badge = (statut) => {
     const map = {
       en_attente: { c: C.yellow, t: "En attente" },
-      recu: { c: C.green, t: "Reçu ✅" },
+      recu: { c: C.green, t: "Reçu" },
       annule: { c: C.red, t: "Refusé" },
     }[statut] || { c: C.muted, t: statut };
     return <span style={{ background: map.c + "22", color: map.c, border: `1px solid ${map.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>{map.t}</span>;
@@ -155,7 +155,8 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
           {recusEnAttente.length > 0 && (
             <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.yellow}55`, padding: 14, marginBottom: 12 }}>
               <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 12, marginBottom: 10 }}>
-                📥 {t("a_receptionner").toUpperCase()} ({recusEnAttente.length})
+                <Icone nom="entrees" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+                {t("a_receptionner").toUpperCase()} ({recusEnAttente.length})
               </div>
               {recusEnAttente.map(t => (
                 <div key={t.id} style={{ background: C.surface2, borderRadius: 8, padding: 12, marginBottom: 8, border: `1px solid ${C.border}` }}>
@@ -164,7 +165,8 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
                   <div style={{ display: "flex", gap: 8 }}>
                     <button onClick={() => valider(t)}
                       style={{ flex: 1, padding: "7px 0", background: C.green, color: C.bg, border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
-                      ✅ J'ai bien reçu
+                      <Icone nom="valide" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+                      J'ai bien reçu
                     </button>
                     <button onClick={() => refuser(t)}
                       style={{ padding: "7px 12px", background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
@@ -192,13 +194,15 @@ export default function Transferts({ produits, boutiques, active, proprietaireId
                 <select value={destId} onChange={e => setDestId(e.target.value)} style={selStyle}>
                   <option value="">— Destination —</option>
                   {autresLieux.map(b => (
-                    <option key={b.id} value={b.id}>{b.type === "entrepot" ? "🏬" : "🏪"} {b.nom}</option>
+                    <option key={b.id} value={b.id}>{b.nom}{b.type === "entrepot" ? " (dépôt)" : ""}</option>
                   ))}
                 </select>
               </div>
               <button onClick={envoyer} disabled={enCours}
                 style={{ padding: 11, background: enCours ? C.muted : C.blue, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: enCours ? "not-allowed" : "pointer" }}>
-                {enCours ? "⏳ Envoi..." : "📤 Envoyer le transfert"}
+                {enCours
+                ? <><Icone nom="attente" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Envoi…</>
+                : <><Icone nom="sorties" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Envoyer le transfert</>}
               </button>
             </div>
           </div>

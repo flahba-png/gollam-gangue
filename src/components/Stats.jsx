@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { C, fmt, todayISO , styleCarte} from "../theme";
 import { t } from "../i18n";
+import { Icone } from "../icones";
 import { ventesParProduit, stocksDormants, caMensuel, exporterAnalyseCSV, exporterAnalysePDF, exporterJournalComptable } from "../analytics";
 import { exporterSYSCOHADA } from "../compta";
 import { imprimerRapportMensuel, envoyerRapportWhatsApp } from "../rapport";
@@ -116,41 +117,48 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
         <button onClick={() => exporterAnalysePDF(dataPDF, boutique)}
           style={{ flex: 1, padding: "10px 0", background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-          📄 Export PDF
+          <Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+          Export PDF
         </button>
         <button onClick={() => exporterAnalyseCSV(palmares, dormants, boutique)}
           style={{ flex: 1, padding: "10px 0", background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-          📊 Export Excel
+          <Icone nom="stats" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+          Export Excel
         </button>
       </div>
 
       {/* EXPORT COMPTABLE : journal de tous les mouvements pour un comptable */}
       <button onClick={() => exporterJournalComptable(historique, boutique, moisISO)}
         style={{ width: "100%", padding: "10px 0", marginBottom: 8, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-        🧮 Export comptable du mois (journal détaillé)
+        <Icone nom="balance" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+        Export comptable du mois (journal détaillé)
       </button>
 
       {/* EXPORT SYSCOHADA : écritures en partie double + balance, pour le comptable */}
       <button onClick={() => exporterSYSCOHADA(historique, boutique, moisISO)}
         style={{ width: "100%", padding: "10px 0", marginBottom: 8, background: C.purple + "18", color: C.purple, border: `1px solid ${C.purple}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-        📚 Export SYSCOHADA du mois (journal + balance)
+        <Icone nom="credits" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+        Export SYSCOHADA du mois (journal + balance)
       </button>
 
       {/* DOSSIER D'ACTIVITÉ 12 MOIS : à présenter à une banque / microfinance */}
       <button onClick={() => imprimerDossierActivite(historique, credits, produits, boutique, dettesFournisseurs)}
         style={{ width: "100%", padding: "12px 0", marginBottom: 8, background: C.green, color: C.bg, border: "none", borderRadius: 8, fontSize: 13, fontWeight: "bold", cursor: "pointer" }}>
-        🏦 Dossier d'activité 12 mois (banque / microfinance)
+        <Icone nom="devise" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+        Dossier d'activité 12 mois (banque / microfinance)
       </button>
 
       {/* RAPPORT MENSUEL DU PATRON : PDF une page + envoi WhatsApp */}
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
         <button onClick={() => imprimerRapportMensuel(historique, credits, boutique, moisISO)}
           style={{ flex: 1.4, padding: "10px 0", background: C.yellow + "18", color: C.yellow, border: `1px solid ${C.yellow}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-          📊 Rapport mensuel (PDF)
+          <Icone nom="stats" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+          Rapport mensuel (PDF)
         </button>
         <button onClick={() => envoyerRapportWhatsApp(historique, credits, boutique, moisISO)}
           style={{ flex: 1, padding: "10px 0", background: "#25D36618", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-          💬 WhatsApp
+          <Icone nom="whatsapp" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+          WhatsApp
         </button>
       </div>
 
@@ -162,7 +170,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
       {/* RÈGLE 80/20 */}
       {nbVitaux > 0 && (
         <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.purple}55`, padding: 14, marginBottom: 12 }}>
-          <div style={{ color: C.purple, fontWeight: "bold", fontSize: 12, marginBottom: 4 }}>🎯 RÈGLE 80/20</div>
+          <div style={{ color: C.purple, fontWeight: "bold", fontSize: 12, marginBottom: 4 }}><Icone nom="cible" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />RÈGLE 80/20</div>
           <div style={{ color: C.text, fontSize: 13 }}>
             <b>{nbVitaux}</b> produit{nbVitaux > 1 ? "s" : ""} génère{nbVitaux > 1 ? "nt" : ""} <b>80%</b> de tes bénéfices.
           </div>
@@ -174,7 +182,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
 
       {/* PALMARÈS — au choix : les plus vendus, ou les plus rentables */}
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🏆 {t("palmares").toUpperCase()}</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="trophee" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />{t("palmares").toUpperCase()}</div>
         <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
           {[["unites", t("plus_vendus")], ["marge", t("plus_rentables")]].map(([cle, libelle]) => (
             <button key={cle} type="button" onClick={() => setTri(cle)}
@@ -207,13 +215,13 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
       {/* STOCKS DORMANTS */}
       <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${capitalDormantTotal > 0 ? C.yellow : C.border}55`, padding: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-          <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 11 }}>💤 STOCKS DORMANTS (+30 jours)</div>
+          <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 11 }}><Icone nom="dormant" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />STOCKS DORMANTS (+30 jours)</div>
           {capitalDormantTotal > 0 && (
             <span style={{ color: C.red, fontSize: 11, fontWeight: "bold" }}>{fmt(capitalDormantTotal)} bloqués</span>
           )}
         </div>
         {dormants.length === 0 ? (
-          <div style={{ color: C.green, fontSize: 12, fontStyle: "italic" }}>👍 Tout ton stock tourne. Aucun capital dormant.</div>
+          <div style={{ color: C.green, fontSize: 12, fontStyle: "italic" }}><Icone nom="valide" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Tout ton stock tourne. Aucun capital dormant.</div>
         ) : (
           dormants.slice(0, 8).map(p => (
             <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
@@ -229,7 +237,7 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
 
       {/* TVA / FISCALITÉ */}
       <div style={{ ...styleCarte(), padding: 14, marginTop: 12 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>💶 TVA & FISCALITÉ</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="devise" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />TVA & FISCALITÉ</div>
         {/* Le RÉGLAGE du taux est parti dans Réglages → Identité sur tes
             documents, à côté du RCCM et du NCC : on ne règle pas sa TVA en
             consultant ses résultats du mois. Cet écran garde les chiffres. */}
@@ -246,7 +254,8 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
             <Row label={`TVA collectée (${taux}%)`} value={`${fmt(tvaCollectee)}`} color={C.yellow} bold />
             <button onClick={exporterFiscal}
               style={{ width: "100%", marginTop: 10, padding: "9px 0", background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-              📄 Exporter le rapport fiscal
+              <Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+              Exporter le rapport fiscal
             </button>
           </>
         ) : (

@@ -58,7 +58,7 @@ export default function InstallPrompt() {
   return (
     <div style={{ position: "fixed", top: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, zIndex: 300, padding: "8px 10px", boxSizing: "border-box" }}>
       <div style={{ background: C.surface, border: `1px solid ${C.green}66`, borderRadius: 12, padding: "10px 12px", display: "flex", alignItems: "center", gap: 10, boxShadow: "0 8px 28px rgba(0,0,0,0.45)" }}>
-        <div style={{ fontSize: 26 }}>📲</div>
+        <div style={{ color: C.green, display: "inline-flex" }}><Icone nom="mobile" taille={26} /></div>
         <div style={{ flex: 1 }}>
           <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>Installer Gollam</div>
           <div style={{ color: C.muted, fontSize: 11, marginTop: 1 }}>

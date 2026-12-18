@@ -599,8 +599,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
         {estPatron && boutiqueId && (
           <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${fid.active ? C.green + "55" : C.border}`, padding: 12, marginBottom: 10 }}>
             <div onClick={() => setCfgOuvert(o => !o)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}>
-              <Icone nom="cadeau" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
-              <span style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}> Programme de fidélité</span>
+              <span style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}><Icone nom="cadeau" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Programme de fidélité</span>
               <span style={{ fontSize: 11, fontWeight: "bold", color: fid.active ? C.green : C.muted }}>{fid.active ? `Actif · 1 pt / ${fmt(fid.seuil)}` : "Désactivé"} {cfgOuvert ? "▲" : "▼"}</span>
             </div>
             {cfgOuvert && (
@@ -627,8 +626,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
         {inactifs.length > 0 && (
           <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${C.yellow}55`, padding: 12, marginBottom: 10 }}>
             <div onClick={() => setRelanceOuvert(o => !o)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}>
-              <Icone nom="dormant" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-              <span style={{ color: C.yellow, fontSize: 12, fontWeight: "bold" }}> {inactifs.length} client(s) sans achat depuis {SEUIL_INACTIF_JOURS} j</span>
+              <span style={{ color: C.yellow, fontSize: 12, fontWeight: "bold" }}><Icone nom="dormant" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />{inactifs.length} client(s) sans achat depuis {SEUIL_INACTIF_JOURS} j</span>
               <span style={{ color: C.muted, fontSize: 11, fontWeight: "bold" }}>{relanceOuvert ? "▲" : "Faire revenir ▼"}</span>
             </div>
             {relanceOuvert && inactifs.map(c => (
@@ -652,8 +650,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
         {/* FORMULAIRE NOUVEAU CLIENT */}
         {ajoutOuvert && (
           <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${C.green}55`, padding: 12, marginBottom: 10 }}>
-            <Icone nom="ajouter" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
-            <div style={{ fontSize: 12, color: C.text, fontWeight: "bold", marginBottom: 8 }}> Nouveau client</div>
+            <div style={{ fontSize: 12, color: C.text, fontWeight: "bold", marginBottom: 8 }}><Icone nom="ajouter" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Nouveau client</div>
             <input value={nvNom} onChange={e => setNvNom(e.target.value)} placeholder="Nom du client"
               style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px", marginBottom: 8, background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
             <input type="tel" value={nvPhone} onChange={e => setNvPhone(e.target.value)} placeholder="Téléphone (facultatif)"
@@ -789,8 +786,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
       {/* Alerte financière épinglée */}
       {clientSel.dette > 0 && (
         <div style={{ background: C.red + "18", borderBottom: `1px solid ${C.red}44`, padding: "8px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-          <span style={{ color: C.red, fontSize: 11, fontWeight: "bold", letterSpacing: 0.5 }}> RESTE À PAYER</span>
+          <span style={{ color: C.red, fontSize: 11, fontWeight: "bold", letterSpacing: 0.5 }}><Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />RESTE À PAYER</span>
           <span style={{ color: C.red, fontSize: 16, fontWeight: "bold" }}>{fmt(clientSel.dette)}</span>
         </div>
       )}

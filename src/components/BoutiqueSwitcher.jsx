@@ -65,7 +65,7 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
     onSupprimee && onSupprimee(supprimee);
   };
 
-  const titre = vueGlobale ? "🌍 Toutes les boutiques" : (active?.nom || "Ma Boutique");
+  const titre = vueGlobale ? "Toutes les boutiques" : (active?.nom || "Ma Boutique");
   const soustitre = vueGlobale ? `${boutiques.length} boutique(s)` : (active?.ville || "");
 
   return (
@@ -92,7 +92,8 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
             {estPatron && boutiques.length > 1 && (
               <button onClick={() => { onGlobale(); setOuvert(false); }}
                 style={{ ...itemStyle, color: vueGlobale ? C.green : C.text, fontWeight: vueGlobale ? "bold" : "normal" }}>
-                🌍 Toutes les boutiques
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+                Toutes les boutiques
               </button>
             )}
 
@@ -104,7 +105,8 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
                   <div style={{ display: "flex", alignItems: "center" }}>
                     <button onClick={() => { onSelect(b); setOuvert(false); }}
                       style={{ ...itemStyle, flex: 1, color: !vueGlobale && active?.id === b.id ? C.green : C.text, fontWeight: !vueGlobale && active?.id === b.id ? "bold" : "normal" }}>
-                      🏪 {b.nom}
+                      <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+                      {b.nom}
                       {b.ville && <span style={{ color: C.muted, fontSize: 11, marginLeft: 6 }}>· {b.ville}</span>}
                     </button>
                     {estPatron && mienne && (
@@ -116,7 +118,8 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
                     <div key={d.id} style={{ display: "flex", alignItems: "center" }}>
                       <button onClick={() => { onSelect(d); setOuvert(false); }}
                         style={{ ...itemStyle, flex: 1, paddingLeft: 28, fontSize: 12, color: !vueGlobale && active?.id === d.id ? C.green : C.muted, fontWeight: !vueGlobale && active?.id === d.id ? "bold" : "normal" }}>
-                        🏬 {d.nom} <span style={{ color: C.blue, fontSize: 11 }}>(dépôt)</span>
+                        <Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+                        {d.nom} <span style={{ color: C.blue, fontSize: 11 }}>(dépôt)</span>
                       </button>
                       {estPatron && d.proprietaire_id === proprietaireId && (
                         <button onClick={() => ouvrirSuppression(d)} title="Supprimer ce dépôt" aria-label="Supprimer ce dépôt"
@@ -132,7 +135,8 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
             {aSupprimer && (
               <div style={{ padding: 12, borderTop: `1px solid ${C.red}44`, background: C.red + "12" }}>
                 <div style={{ color: C.red, fontSize: 12, fontWeight: "bold", marginBottom: 6 }}>
-                  ⚠️ Supprimer « {aSupprimer.nom} » ?
+                  <Icone nom="alerte" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+                  Supprimer « {aSupprimer.nom} » ?
                 </div>
                 <div style={{ color: C.text, fontSize: 11, marginBottom: 8, lineHeight: 1.5 }}>
                   Seront effacés définitivement :
@@ -163,7 +167,7 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
             {estPatron && (creation ? (
               <div style={{ padding: 10, display: "flex", flexDirection: "column", gap: 6 }}>
                 <div style={{ display: "flex", gap: 6 }}>
-                  {[{ id: "boutique", label: "🏪 Boutique" }, ...(boutiquesMeres.length > 0 ? [{ id: "entrepot", label: "🏬 Entrepôt" }] : [])].map(t => (
+                  {[{ id: "boutique", label: "Boutique" }, ...(boutiquesMeres.length > 0 ? [{ id: "entrepot", label: "Entrepôt" }] : [])].map(t => (
                     <button key={t.id} type="button" onClick={() => setTypeLieu(t.id)}
                       style={{ flex: 1, padding: "6px 0", borderRadius: 6, fontSize: 11, fontWeight: "bold", cursor: "pointer",
                         border: `1px solid ${typeLieu === t.id ? C.green : C.border}`,
@@ -176,7 +180,7 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
                 {typeLieu === "entrepot" && (
                   <select value={parentId} onChange={e => setParentId(e.target.value)} style={inputStyle}>
                     <option value="">— Rattacher à quelle boutique ? —</option>
-                    {boutiquesMeres.map(b => <option key={b.id} value={b.id}>🏪 {b.nom}</option>)}
+                    {boutiquesMeres.map(b => <option key={b.id} value={b.id}>{b.nom}</option>)}
                   </select>
                 )}
                 <input value={nom} onChange={e => setNom(e.target.value)} placeholder={typeLieu === "entrepot" ? "Nom de l'entrepôt" : "Nom de la boutique"} style={inputStyle} autoFocus />
@@ -194,7 +198,8 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
               </div>
             ) : (
               <button onClick={() => setCreation(true)} style={{ ...itemStyle, color: C.blue }}>
-                ➕ Nouvelle boutique
+                <Icone nom="ajouter" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+                Nouvelle boutique
               </button>
             ))}
           </div>

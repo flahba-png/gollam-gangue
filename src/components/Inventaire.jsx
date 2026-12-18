@@ -58,7 +58,7 @@ export default function Inventaire({ produits, boutiqueActive, monNom, onRefresh
   return (
     <div style={{ padding: "0 12px 12px" }}>
       <div style={{ marginBottom: 12 }}>
-        <input type="text" placeholder="🔍 Filtrer un produit..." value={recherche} onChange={e => setRecherche(e.target.value)}
+        <input type="text" placeholder="Filtrer un produit…" value={recherche} onChange={e => setRecherche(e.target.value)}
           style={{ width: "100%", padding: "10px 14px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13, boxSizing: "border-box" }} />
       </div>
 
@@ -107,7 +107,7 @@ export default function Inventaire({ produits, boutiqueActive, monNom, onRefresh
         </div>
         <button onClick={valider} disabled={enCours || ajustements.length === 0}
           style={{ width: "100%", padding: 12, background: (enCours || ajustements.length === 0) ? C.muted : C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 14, cursor: "pointer" }}>
-          {enCours ? "..." : "✅ Valider l'inventaire"}
+          {enCours ? "…" : <><Icone nom="valide" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Valider l'inventaire</>}
         </button>
       </div>
     </div>

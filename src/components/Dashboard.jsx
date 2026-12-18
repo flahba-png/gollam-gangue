@@ -133,13 +133,13 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
 
       {boutiqueVide && (
         <div style={{ background: C.surface, borderRadius: 12, border: `1px solid ${C.green}55`, padding: 18, marginBottom: 12 }}>
-          <div style={{ fontSize: 15, fontWeight: "bold", color: C.text, marginBottom: 10 }}>👋 Bienvenue ! Démarre en 2 étapes</div>
+          <div style={{ fontSize: 15, fontWeight: "bold", color: C.text, marginBottom: 10 }}>Bienvenue ! Démarre en 2 étapes</div>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 8 }}>
-            <span style={{ fontSize: 20 }}>📦</span>
+            <span style={{ display: "inline-flex", color: C.blue }}><Icone nom="stock" taille={20} /></span>
             <div style={{ fontSize: 13, color: C.muted }}><b style={{ color: C.text }}>1. Ajoute tes produits</b><br />Onglet ➕ Saisie → « Stock » → mets prix d'achat, prix de vente et quantité.</div>
           </div>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-            <span style={{ fontSize: 20 }}>🛒</span>
+            <span style={{ display: "inline-flex", color: C.green }}><Icone nom="panier" taille={20} /></span>
             <div style={{ fontSize: 13, color: C.muted }}><b style={{ color: C.text }}>2. Enregistre ta première vente</b><br />Onglet ➕ Saisie → ajoute au panier → choisis le paiement → valide.</div>
           </div>
         </div>
@@ -262,7 +262,8 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
                 <span style={{ color: C.text }}>{h.texte}</span>
                 {(h.details_facture?.beneficiaire || h.vendeur_nom) && (
                   <span style={{ color: h.type === "depense" ? C.red : C.muted, fontSize: 11, marginLeft: 6, fontWeight: h.type === "depense" ? "bold" : "normal" }}>
-                    👤 {h.details_facture?.beneficiaire || h.vendeur_nom}
+                    <Icone nom="personne" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />
+                    {h.details_facture?.beneficiaire || h.vendeur_nom}
                     {h.details_facture?.beneficiaire && h.vendeur_nom && (
                       <span style={{ color: C.muted, fontWeight: "normal" }}> · saisi par {h.vendeur_nom}</span>
                     )}

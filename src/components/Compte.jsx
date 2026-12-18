@@ -284,8 +284,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
       <div style={{ position: "sticky", top: 0, zIndex: 2, background: C.bg, padding: `calc(${ESP.lg}px + var(--marge-haut)) ${ESP.lg}px ${ESP.md}px` }}>
         <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: ESP.sm }}>
-            <Icone nom="profil" taille={20} couleur={C.green} />
-            <div style={{ fontSize: TAILLES.gros, fontWeight: 600, color: C.text }}>Réglages</div>
+            <div style={{ fontSize: TAILLES.gros, fontWeight: 600, color: C.text }}><Icone nom="profil" taille={20} couleur={C.green} />Réglages</div>
           </div>
           <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: "none", borderRadius: R.bouton, color: C.text, cursor: "pointer" }}><Icone nom="fermer" taille={18} /></button>
         </div>
@@ -375,7 +374,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
                   <input value={siege} onChange={e => setSiege(e.target.value)} placeholder="Siège (ex: Daloa)"
                     style={{ flex: 1, boxSizing: "border-box", padding: "9px 12px", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
                 </div>
-                <input value={infosPaiement} onChange={e => setInfosPaiement(e.target.value)} placeholder="💳 Paiement (ex: Wave 07 69 69 14 15 · OM 05 xx)"
+                <input value={infosPaiement} onChange={e => setInfosPaiement(e.target.value)} placeholder="Paiement (ex: Wave 07 69 69 14 15 · OM 05 xx)"
                   title="Affiché sur tes bons de vente pour que tes clients sachent où payer"
                   style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px", marginBottom: 8, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
                 <button onClick={sauverMentions}

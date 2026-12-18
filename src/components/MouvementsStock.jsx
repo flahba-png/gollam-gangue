@@ -110,7 +110,9 @@ export default function MouvementsStock({ mode = "sortie", produits, historique 
       {/* FORMULAIRE */}
       <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${couleur}55`, padding: 14, marginBottom: 12 }}>
         <div style={{ fontWeight: "bold", color: C.text, fontSize: 14, marginBottom: 10 }}>
-          {estSortie ? "📤 Nouvelle sortie de stock" : "📥 Nouvelle entrée de stock"}
+          <>{estSortie
+              ? <><Icone nom="sorties" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Nouvelle sortie de stock</>
+              : <><Icone nom="entrees" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Nouvelle entrée de stock</>}</>
         </div>
 
         <label style={lbl}>PRODUIT</label>
@@ -122,7 +124,7 @@ export default function MouvementsStock({ mode = "sortie", produits, historique 
           onNouveau={n => { setProduitSel(null); setNouveauNom(n); }}
         />
         {!estSortie && !produitSel && nouveauNom && (
-          <div style={{ fontSize: 11, color: C.green, marginTop: 4 }}>➕ Nouveau produit : « {nouveauNom} »</div>
+          <div style={{ fontSize: 11, color: C.green, marginTop: 4 }}><Icone nom="ajouter" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />Nouveau produit : « {nouveauNom} »</div>
         )}
 
         {/* Rappel du stock en direct */}
@@ -137,7 +139,7 @@ export default function MouvementsStock({ mode = "sortie", produits, historique 
             </span>
           </div>
         )}
-        {trop && <div style={{ color: C.red, fontSize: 11, marginTop: 6, fontWeight: "bold" }}>⚠️ Tu ne peux pas sortir plus que le stock disponible.</div>}
+        {trop && <div style={{ color: C.red, fontSize: 11, marginTop: 6, fontWeight: "bold" }}><Icone nom="alerte" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />Tu ne peux pas sortir plus que le stock disponible.</div>}
 
         {/* Quantité (+ carton si applicable) */}
         <div style={{ display: "grid", gridTemplateColumns: produitSel?.unites_par_carton > 1 ? "1fr 1fr" : "1fr", gap: 8, marginTop: 10 }}>
@@ -196,7 +198,9 @@ export default function MouvementsStock({ mode = "sortie", produits, historique 
       {/* LES 30 DERNIERS MOUVEMENTS, JUSTE EN DESSOUS */}
       <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>
-          {estSortie ? "📤 30 DERNIÈRES SORTIES" : "📥 30 DERNIÈRES ENTRÉES"} ({derniers.length})
+          {estSortie
+            ? <><Icone nom="sorties" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />30 DERNIÈRES SORTIES</>
+            : <><Icone nom="entrees" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />30 DERNIÈRES ENTRÉES</>} ({derniers.length})
         </div>
         {derniers.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun mouvement pour l'instant.</div>}
         {derniers.map(h => (
@@ -206,7 +210,7 @@ export default function MouvementsStock({ mode = "sortie", produits, historique 
                 <div style={{ color: C.text, fontSize: 12 }}>{h.texte}</div>
                 <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
                   {h.date_iso} · {h.heure}
-                  {h.vendeur_nom && <span style={{ color: couleur, fontWeight: "bold" }}> · 👤 {h.vendeur_nom}</span>}
+                  {h.vendeur_nom && <span style={{ color: couleur, fontWeight: "bold" }}> · <Icone nom="personne" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{h.vendeur_nom}</span>}
                 </div>
               </div>
               {h.details_facture?.valeur > 0 && (

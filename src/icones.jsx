@@ -8,6 +8,7 @@ import {
   Globe, Banknote, LogOut, ChevronRight, ShieldAlert, ShieldCheck, Delete,
   Mic, SendHorizontal, Paperclip,
   Gift, Star, Check, MessageSquareText, Smartphone, Receipt, Undo2, Volume2,
+  Target, Trophy, Bell, PenLine, Hourglass, User,
   FileSignature, Moon as Dormant,
 } from "lucide-react";
 import { C } from "./theme";
@@ -29,7 +30,7 @@ const ICONES = {
   supprimer: Trash2, modifier: Pencil, pub: Megaphone, photo: Camera,
   imprimer: Printer, appeler: Phone, panier: ShoppingCart, whatsapp: MessageSquare,
   // Écran Réglages
-  boutique: Store, email: Mail, cle: KeyRound, oeil_ferme: EyeOff,
+  boutique: Store, email: Mail, cle: KeyRound, oeil: Eye, oeil_ferme: EyeOff,
   restaurer: RotateCcw, aide: HelpCircle, theme: Palette, nuit: Moon, jour: Sun,
   langue: Globe, devise: Banknote, deconnexion: LogOut, fleche: ChevronRight,
   danger: ShieldAlert,
@@ -47,6 +48,8 @@ const ICONES = {
   cadeau: Gift, etoile: Star, valide: Check, sms: MessageSquareText,
   mobile: Smartphone, recu: Receipt, annulation: Undo2, devis: FileSignature,
   dormant: Dormant, ajouter: Plus, livraison: Truck, ecouter: Volume2,
+  cible: Target, trophee: Trophy, cloche: Bell, crayon: PenLine,
+  attente: Hourglass, personne: User,
 };
 
 // Icône simple : <Icone nom="stock" taille={20} />

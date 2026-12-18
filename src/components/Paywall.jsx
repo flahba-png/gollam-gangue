@@ -1,5 +1,6 @@
 import React from "react";
 import { C, fmt, envoyerWhatsApp, styleCarte } from "../theme";
+import { Icone } from "../icones";
 import { nettoyer, messageErreur, rechargerApp } from "../codes";
 import { supabase } from "../supabase";
 import { ADMIN_WHATSAPP, PAIEMENT_INFOS } from "../config";
@@ -108,7 +109,7 @@ export default function Paywall({
   const Ligne = ({ ok, children }) => (
     <div style={{ display: "flex", gap: 7, alignItems: "flex-start", marginBottom: 3 }}>
       <span style={{ color: ok ? C.green : C.muted, fontSize: 12, lineHeight: "18px", flexShrink: 0 }}>
-        {ok ? "✓" : "—"}
+        {ok ? <Icone nom="valide" taille={14} /> : "—"}
       </span>
       <span style={{ color: ok ? C.text : C.muted, fontSize: 12, lineHeight: "18px" }}>{children}</span>
     </div>

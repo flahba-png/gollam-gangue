@@ -239,11 +239,13 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
               accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,*/*" />
             <button type="button" onClick={() => refFichier.current?.click()}
               style={{ display: "block", width: "100%", boxSizing: "border-box", padding: "26px 16px", background: "transparent", border: `2px dashed ${C.border}`, borderRadius: 10, textAlign: "center", cursor: "pointer", color: C.green, fontWeight: "bold", fontSize: 14 }}>
-              📂 Choisir un fichier
+              <Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+              Choisir un fichier
             </button>
             <a href="/modele-import-stock.xlsx" download
               style={{ display: "block", textAlign: "center", marginTop: 12, fontSize: 12, color: C.blue, textDecoration: "none" }}>
-              ⬇️ Pas de fichier ? Télécharge le modèle Excel à remplir
+              <Icone nom="sauvegarde" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+              Pas de fichier ? Télécharge le modèle Excel à remplir
             </a>
           </div>
         ) : (
@@ -297,14 +299,14 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
             {/* ÉTAPE 3 : APERÇU + DOUBLONS */}
             <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 8 }}>2. APERÇU</div>
             <div style={{ display: "flex", gap: 8, marginBottom: 8, fontSize: 12 }}>
-              <span style={{ color: C.green }}>✓ {nbNouveaux} nouveaux</span>
-              {nbDoublons > 0 && <span style={{ color: C.yellow }}>⚠️ {nbDoublons} déjà existants</span>}
+              <span style={{ color: C.green }}><Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{nbNouveaux} nouveaux</span>
+              {nbDoublons > 0 && <span style={{ color: C.yellow }}><Icone nom="alerte" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{nbDoublons} déjà existants</span>}
             </div>
             <div style={{ background: C.surface2, borderRadius: 8, border: `1px solid ${C.border}`, padding: 8, marginBottom: 12, maxHeight: 180, overflowY: "auto" }}>
               {aperçu.map((p, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 12, borderBottom: `1px solid ${C.border}` }}>
                   <span style={{ color: C.text, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {p.existant && <span title="Déjà dans le catalogue" style={{ color: C.yellow }}>⚠️ </span>}{p.nom}
+                    {p.existant && <span title="Déjà dans le catalogue" style={{ color: C.yellow }}><Icone nom="alerte" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} /></span>}{p.nom}
                   </span>
                   <span style={{ color: C.muted, marginLeft: 8 }}>{fmt(p.prix_vente)} · {p.stock} u</span>
                 </div>
@@ -338,7 +340,9 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
               </button>
               <button onClick={importer} disabled={enCours || mapping.nom == null || prepares.length === 0}
                 style={{ flex: 1, padding: 10, background: enCours || mapping.nom == null ? C.muted : C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 14, cursor: enCours ? "not-allowed" : "pointer" }}>
-                {enCours ? "⏳ Import en cours..." : `✅ Importer ${prepares.length} produit(s)`}
+                {enCours
+                  ? <><Icone nom="attente" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Import en cours…</>
+                  : <><Icone nom="valide" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Importer {prepares.length} produit(s)</>}
               </button>
             </div>
           </>

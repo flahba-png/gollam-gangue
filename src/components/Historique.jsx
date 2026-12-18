@@ -84,7 +84,8 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
           {(filtreDate || filtreType !== "tous") && (
             <button onClick={() => { setFiltreDate(""); setFiltreType("tous"); }}
               style={{ padding: "6px 10px", background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 6, fontSize: 12, cursor: "pointer" }}>
-              ✕ Reset
+              <Icone nom="fermer" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />
+              Reset
             </button>
           )}
         </div>
@@ -108,7 +109,8 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
           <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}>FLUX ({histoFiltre.length})</div>
           <button onClick={() => exporterCSV(histoFiltre)}
             style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, padding: "4px 10px", borderRadius: 6, fontSize: 11, cursor: "pointer" }}>
-            ⬇️ Export CSV
+            <Icone nom="sauvegarde" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+            Export CSV
           </button>
         </div>
         <div>
@@ -123,7 +125,7 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
                     {h.heure} · {h.date_iso}
                     {(h.details_facture?.beneficiaire || h.vendeur_nom) && (
                       <span style={{ color: h.type === "depense" ? C.red : C.muted, fontWeight: h.type === "depense" ? "bold" : "normal" }}>
-                        {" · 👤 "}{h.details_facture?.beneficiaire || h.vendeur_nom}
+                        {" · "}<Icone nom="personne" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{h.details_facture?.beneficiaire || h.vendeur_nom}
                         {h.details_facture?.beneficiaire && h.vendeur_nom && <span style={{ color: C.muted, fontWeight: "normal" }}> (saisi par {h.vendeur_nom})</span>}
                       </span>
                     )}
@@ -166,7 +168,8 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
               {supprId === h.id && peutModifier && onSupprimer && (
                 <div style={{ background: C.surface2, borderRadius: 8, border: `1px solid ${C.red}44`, padding: 10, marginBottom: 8 }}>
                   <div style={{ fontSize: 11, color: C.red, marginBottom: 8 }}>
-                    ⚠️ Supprimer ce mouvement ? Le stock sera réajusté. L'action est tracée (audit).
+                    <Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+                    Supprimer ce mouvement ? Le stock sera réajusté. L'action est tracée (audit).
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
                     <button onClick={() => { onSupprimer(h); setSupprId(null); }}
@@ -240,11 +243,12 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
         {!showReset ? (
           <button onClick={() => setShowReset(true)}
             style={{ background: "transparent", color: C.muted, border: `1px solid ${C.border}`, padding: "6px 14px", borderRadius: 6, fontSize: 11, cursor: "pointer" }}>
-            🗑️ Effacer tout l'historique
+            <Icone nom="supprimer" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+            Effacer tout l'historique
           </button>
         ) : (
           <div style={{ background: C.surface, padding: 12, borderRadius: 8, border: `1px solid ${C.red}` }}>
-            <div style={{ color: C.red, fontSize: 12, marginBottom: 8 }}>⚠️ Confirmer la suppression de tout l'historique ?</div>
+            <div style={{ color: C.red, fontSize: 12, marginBottom: 8 }}><Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Confirmer la suppression de tout l'historique ?</div>
             <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
               <button onClick={resetDonnees} style={{ background: C.red, color: "#fff", border: "none", padding: "6px 16px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>Confirmer</button>
               <button onClick={() => setShowReset(false)} style={{ background: C.surface2, color: C.text, border: `1px solid ${C.border}`, padding: "6px 16px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>Annuler</button>

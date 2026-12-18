@@ -128,7 +128,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
             <span style={{ color: C.text }}>{fmt(detail.ventesPures)}</span>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", fontSize: 12 }}>
-            <span style={{ color: C.muted }}>📒 Règlements créanciers</span>
+            <span style={{ color: C.muted }}><Icone nom="credits" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Règlements créanciers</span>
             <span style={{ color: C.text }}>{fmt(detail.reglements)}</span>
           </div>
         </div>
@@ -137,7 +137,7 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
 
       {/* COMPTAGE ESPÈCES */}
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🧮 {t("comptage_especes").toUpperCase()}</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="balance" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />{t("comptage_especes").toUpperCase()}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <Ligne label={t("fond_caisse")} >
             <input type="number" inputMode="numeric" value={fond} onChange={e => setFond(e.target.value)} placeholder="0" style={inp} />
@@ -149,7 +149,8 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
             <Ligne label={t("attendu_caisse")}><span style={{ color: C.text, fontWeight: "bold" }}>{fmt(attendu)}</span></Ligne>
           ) : (
             <div style={{ fontSize: 11, color: C.muted, fontStyle: "italic", padding: "2px 0" }}>
-              🔒 Compte la caisse à l'aveugle. L'écart sera vérifié par le gérant.
+              <Icone nom="verrou" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+              Compte la caisse à l'aveugle. L'écart sera vérifié par le gérant.
             </div>
           )}
           <Ligne label={t("compte_physique")}>
@@ -161,12 +162,12 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
               <div style={{ fontSize: 20, fontWeight: "bold", color: ecart === 0 ? C.green : C.red }}>
                 {ecart > 0 ? "+" : ""}{fmt(ecart)}
               </div>
-              <div style={{ fontSize: 11, color: C.muted }}>{ecart === 0 ? "Caisse juste ✅" : ecart > 0 ? "Excédent" : "Manquant"}</div>
+              <div style={{ fontSize: 11, color: C.muted }}>{ecart === 0 ? "Caisse juste" : ecart > 0 ? "Excédent" : "Manquant"}</div>
             </div>
           )}
           <button onClick={cloturer} disabled={enCours}
             style={{ padding: 12, background: enCours ? C.muted : C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 14, cursor: "pointer", marginTop: 4 }}>
-            {enCours ? "..." : `🔒 ${t("cloturer_caisse")}`}
+            {enCours ? "…" : <><Icone nom="verrou" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />{t("cloturer_caisse")}</>}
           </button>
         </div>
       </div>

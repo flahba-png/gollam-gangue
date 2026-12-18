@@ -81,7 +81,7 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
       <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 16, width: "100%", maxWidth: 480, marginTop: 24, maxHeight: "85vh", display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 14 }}>
           <input ref={inputRef} value={q} onChange={e => setQ(e.target.value)}
-            placeholder="🔍 Produit, client, facture..."
+            placeholder="Produit, client, facture…"
             style={{ flex: 1, padding: "11px 14px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 14, outline: "none" }} />
           <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 18, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button>
         </div>
@@ -93,7 +93,7 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
             </div>
           ) : (
             <>
-              <Section titre={`📦 PRODUITS (${resultats.produitsR.length})`} vide={resultats.produitsR.length === 0}>
+              <Section titre={`PRODUITS (${resultats.produitsR.length})`} vide={resultats.produitsR.length === 0}>
                 {resultats.produitsR.map(p => ligne(
                   "p" + p.id, p.nom,
                   p.reference_oem ? `réf. ${p.reference_oem}` : null,
@@ -102,7 +102,7 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
                 ))}
               </Section>
 
-              <Section titre={`👥 CLIENTS (${resultats.clientsR.length})`} vide={resultats.clientsR.length === 0}>
+              <Section titre={`CLIENTS (${resultats.clientsR.length})`} vide={resultats.clientsR.length === 0}>
                 {resultats.clientsR.map((c, i) => ligne(
                   "c" + i, c.client,
                   // Les autres orthographes se disent, sinon la ligne semble
@@ -113,7 +113,7 @@ export default function RechercheGlobale({ produits, credits, historique, onNavi
                 ))}
               </Section>
 
-              <Section titre={`🧾 MOUVEMENTS (${resultats.mouvementsR.length})`} vide={resultats.mouvementsR.length === 0}>
+              <Section titre={`MOUVEMENTS (${resultats.mouvementsR.length})`} vide={resultats.mouvementsR.length === 0}>
                 {resultats.mouvementsR.map(h => ligne(
                   "h" + h.id, h.texte,
                   `${h.heure || ""} · ${h.date_iso || ""}`,

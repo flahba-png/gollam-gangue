@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { C } from "../theme";
+import { Icone } from "../icones";
 import { moteurReconnaissance } from "../vocal";
 
 /* Le micro de la recherche : le commerçant dit le nom, la liste se réduit.
@@ -89,7 +90,7 @@ export default function MicroRecherche({ onTexte, onStatut }) {
         color: ecoute ? C.red : C.green,
         border: `1px solid ${ecoute ? C.red + "66" : C.border}`,
         fontSize: 17, lineHeight: 1 }}>
-      {ecoute ? "⏹" : "🎤"}
+      <Icone nom={ecoute ? "fermer" : "micro"} taille={16} />
     </button>
   );
 }

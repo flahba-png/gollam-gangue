@@ -129,11 +129,11 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
     <div style={{ padding: "0 12px 12px" }}>
       {/* AJOUTER UN EMPLOYÉ */}
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>➕ {t("ajouter_employe").toUpperCase()}</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="ajouter" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />{t("ajouter_employe").toUpperCase()}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <input value={nom} onChange={e => setNom(e.target.value)} placeholder="Nom de l'employé" style={inp} />
           <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email de l'employé" style={inp} />
-          <input type="tel" value={tel} onChange={e => setTel(e.target.value)} placeholder="📱 Téléphone (pour appeler)" style={inp} />
+          <input type="tel" value={tel} onChange={e => setTel(e.target.value)} placeholder="Téléphone (pour appeler)" style={inp} />
           <div style={{ display: "flex", gap: 6 }}>
             {[{ id: "vendeur", label: "Vendeur" }, { id: "gerant", label: "Gérant" }].map(r => (
               <button key={r.id} type="button" onClick={() => choisirRole(r.id)}
@@ -149,7 +149,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
           {/* ACCORDÉON : PERSONNALISER LES ACCÈS */}
           <button type="button" onClick={() => setAccesOuvert(o => !o)}
             style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 10px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, cursor: "pointer", color: C.text, fontSize: 12, fontWeight: "bold" }}>
-            <span>🛠️ Personnaliser les accès de l'employé</span>
+            <span><Icone nom="profil" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Personnaliser les accès de l'employé</span>
             <span style={{ color: C.muted }}>{accesOuvert ? "▲" : "▼"}</span>
           </button>
           {accesOuvert && (
@@ -241,7 +241,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
                 <div style={{ color: C.text, fontSize: 13, fontWeight: "bold", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.nom}</div>
                 <div style={{ color: C.muted, fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   <span style={{ color: m.role === "gerant" ? C.purple : C.blue, fontWeight: 600 }}>{m.role}</span>
-                  {m.telephone ? ` · 📱 ${m.telephone}` : ""} · {m.user_id ? "actif" : "en attente"}
+                  {m.telephone ? ` · ${m.telephone}` : ""} · {m.user_id ? "actif" : "en attente"}
                 </div>
               </div>
             </div>
@@ -267,7 +267,9 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
         {caisseParVendeur.map(v => (
           <div key={v.nom} style={{ padding: "9px 0", borderBottom: `1px solid ${C.border}` }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{v.nom === "Patron" ? "🏪 Patron" : `👤 ${v.nom}`}</div>
+              <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{v.nom === "Patron"
+                  ? <><Icone nom="boutique" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />Patron</>
+                  : <><Icone nom="personne" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />{v.nom}</>}</div>
               <div style={{ color: C.green, fontWeight: "bold", fontSize: 13 }}>{fmt(v.total)}</div>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>

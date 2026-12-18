@@ -166,7 +166,8 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
               <div style={{ display: "flex", gap: 8 }}>
                 <button onClick={() => recevoir(cmd)}
                   style={{ flex: 1, padding: "7px 0", background: C.green, color: C.bg, border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
-                  ✅ Marquer reçue
+                  <Icone nom="valide" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+                  Marquer reçue
                 </button>
                 <button onClick={() => annuler(cmd)}
                   style={{ padding: "7px 12px", background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
@@ -180,14 +181,16 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
 
       {/* RÉASSORT SUGGÉRÉ */}
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>🔔 {t("reassort_suggere").toUpperCase()}</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="cloche" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />{t("reassort_suggere").toUpperCase()}</div>
         {cles.length === 0 ? (
-          <div style={{ color: C.green, fontSize: 12, fontStyle: "italic" }}>👍 Aucun produit sous le seuil. Stock OK.</div>
+          <div style={{ color: C.green, fontSize: 12, fontStyle: "italic" }}><Icone nom="valide" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Aucun produit sous le seuil. Stock OK.</div>
         ) : (
           cles.map(fId => (
             <div key={fId} style={{ marginBottom: 14 }}>
               <div style={{ color: fId === "sans" ? C.muted : C.blue, fontSize: 12, fontWeight: "bold", marginBottom: 6 }}>
-                {fId === "sans" ? "⚠️ Sans fournisseur assigné" : `🚚 ${nomF(fId)}`}
+                {fId === "sans"
+                      ? <><Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Sans fournisseur assigné</>
+                      : <><Icone nom="livraison" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />{nomF(fId)}</>}
               </div>
               {reassort[fId].map(p => (
                 <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 0", borderBottom: `1px solid ${C.border}` }}>
@@ -206,12 +209,13 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
               {fId !== "sans" && (
                 <button onClick={() => commander(fId, reassort[fId])}
                   style={{ width: "100%", marginTop: 8, padding: "8px 0", background: "#25D366", color: "#fff", border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 12, cursor: "pointer" }}>
-                  💬 Commander via WhatsApp
+                  <Icone nom="whatsapp" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+                  Commander via WhatsApp
                 </button>
               )}
               {fId === "sans" && (
                 <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
-                  Assigne un fournisseur à ces produits (onglet Stock → ✏️) pour pouvoir commander.
+                  Assigne un fournisseur à ces produits (onglet Stock → <Icone nom="modifier" taille={12} style={{ verticalAlign: -2 }} />) pour pouvoir commander.
                 </div>
               )}
             </div>
@@ -241,7 +245,8 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
           <div key={f.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
             <div>
               <div style={{ color: C.text }}>{f.nom}</div>
-              {f.telephone && <div style={{ color: C.muted, fontSize: 11 }}>📱 {f.telephone}</div>}
+              <Icone nom="mobile" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />
+              {f.telephone && <div style={{ color: C.muted, fontSize: 11 }}> {f.telephone}</div>}
             </div>
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
               {f.telephone && (

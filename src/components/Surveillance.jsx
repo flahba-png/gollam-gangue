@@ -72,7 +72,7 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "calc(16px + var(--marge-haut)) 16px 16px", overflowY: "auto", overscrollBehavior: "contain" }}>
       <div onClick={e => e.stopPropagation()} style={{ ...styleCarte(), padding: 16, width: "100%", maxWidth: 540, marginTop: 24 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}>👁️ Surveillance — {boutiqueActive?.nom || ""}</div>
+          <div style={{ fontSize: 16, fontWeight: "bold", color: C.text }}><Icone nom="oeil" taille={16} style={{ verticalAlign: -2, marginRight: 6 }} />Surveillance — {boutiqueActive?.nom || ""}</div>
           <button onClick={onClose} aria-label="Fermer" style={{ width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 18, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button>
         </div>
 
@@ -96,7 +96,8 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
             ))}
             <button onClick={ajouterLigne}
               style={{ width: "100%", padding: 9, marginBottom: 10, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
-              ➕ Ajouter une caméra
+              <Icone nom="ajouter" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+              Ajouter une caméra
             </button>
             {err && <div style={{ color: C.red, fontSize: 12, marginBottom: 8 }}>{err}</div>}
             <div style={{ display: "flex", gap: 8 }}>
@@ -106,7 +107,7 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
               )}
               <button onClick={sauvegarder} disabled={sauve}
                 style={{ flex: 1, padding: 10, background: sauve ? C.muted : C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 14, cursor: "pointer" }}>
-                {sauve ? "..." : "✅ Enregistrer les caméras"}
+                {sauve ? "…" : <><Icone nom="valide" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Enregistrer les caméras</>}
               </button>
             </div>
           </div>
@@ -119,7 +120,8 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
                 <button key={i} onClick={() => setActive(i)}
                   style={{ whiteSpace: "nowrap", padding: "6px 12px", borderRadius: 16, fontSize: 12, fontWeight: "bold", cursor: "pointer",
                     border: `1px solid ${active === i ? C.green : C.border}`, background: active === i ? C.green + "22" : "transparent", color: active === i ? C.green : C.muted }}>
-                  📹 {c.nom || `Caméra ${i + 1}`}
+                  <Icone nom="photo" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+                  {c.nom || `Caméra ${i + 1}`}
                 </button>
               ))}
             </div>
@@ -128,7 +130,8 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
               <video ref={videoRef} controls autoPlay muted playsInline
                 style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000" }} />
             </div>
-            {err && <div style={{ color: C.yellow, fontSize: 12, marginTop: 8 }}>⚠️ {err}</div>}
+            <Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+            {err && <div style={{ color: C.yellow, fontSize: 12, marginTop: 8 }}> {err}</div>}
             <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>
               Flux en direct de « {cameras[active]?.nom} ». La latence dépend de ta caméra et de ta connexion.
             </div>
@@ -136,7 +139,8 @@ export default function Surveillance({ boutiqueActive, estPatron = false, onRefr
             {estPatron && (
               <button onClick={() => { setListe(cameras.length ? cameras.map(c => ({ ...c })) : [{ nom: "", url: "" }]); setGestion(true); }}
                 style={{ width: "100%", padding: 9, marginTop: 12, background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12, cursor: "pointer" }}>
-                ⚙️ Gérer les caméras
+                <Icone nom="profil" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+                Gérer les caméras
               </button>
             )}
           </div>

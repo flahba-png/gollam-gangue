@@ -103,7 +103,7 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "8px 0" }}>
             {arts.map(nom => (
               <span key={nom} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 14, padding: "4px 10px", fontSize: 12, color: C.text }}>
-                {nom} <span onClick={() => retirerArt(nom)} role="button" aria-label="Retirer l'article" style={{ color: C.red, cursor: "pointer", fontWeight: "bold", padding: "6px 8px", margin: "-6px -8px -6px -2px" }}>✕</span>
+                {nom} <span onClick={() => retirerArt(nom)} role="button" aria-label="Retirer l'article" style={{ color: C.red, cursor: "pointer", fontWeight: "bold", padding: "6px 8px", margin: "-6px -8px -6px -2px" }}><Icone nom="fermer" taille={12} /></span>
               </span>
             ))}
             {arts.length === 0 && <span style={{ fontSize: 11, color: C.muted, fontStyle: "italic" }}>Aucun article sélectionné.</span>}
@@ -139,11 +139,13 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
               <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                 <button onClick={() => partagerAffiche(p, produits, boutique, onStatut)}
                   style={{ flex: 1, padding: "8px 0", background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                  🖼️ Affiche
+                  <Icone nom="photo" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+                  Affiche
                 </button>
                 <button onClick={() => setAnnonceId(annonceId === p.id ? null : p.id)}
                   style={{ flex: 1.6, padding: "8px 0", background: "#25D36618", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                  📢 Annoncer aux clients ({clientsConnus.filter(c => c.phone).length})
+                  <Icone nom="pub" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+                  Annoncer aux clients ({clientsConnus.filter(c => c.phone).length})
                 </button>
               </div>
             )}
@@ -160,10 +162,11 @@ export default function Promotions({ produits, boutiqueId, monNom, onStatut, onR
                   <div key={cl.nom} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", borderBottom: `1px solid ${C.border}` }}>
                     <span style={{ color: C.text, fontSize: 13 }}>{cl.nom}</span>
                     {envoyes[`${p.id}_${cl.nom}`]
-                      ? <span style={{ color: C.green, fontSize: 12, fontWeight: "bold" }}>✅ Envoyé</span>
+                      ? <span style={{ color: C.green, fontSize: 12, fontWeight: "bold" }}><Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />Envoyé</span>
                       : <button onClick={() => envoyerA(p, cl)}
                           style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                          💬 Envoyer
+                          <Icone nom="whatsapp" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+                          Envoyer
                         </button>}
                   </div>
                 ))}

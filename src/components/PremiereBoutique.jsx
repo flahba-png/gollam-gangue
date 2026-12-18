@@ -39,7 +39,7 @@ export default function PremiereBoutique({ email, proprietaireId, onCreated, onL
     <div style={{ background: C.bg, color: C.text, minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
       <div style={{ width: "100%", maxWidth: 420 }}>
         <div style={{ textAlign: "center", marginBottom: 24 }}>
-          <div style={{ fontSize: 44, marginBottom: 8 }}>🏪</div>
+          <div style={{ marginBottom: 8, color: C.green }}><Icone nom="boutique" taille={44} /></div>
           <div style={{ fontSize: 19, fontWeight: "bold" }}>Crée ta boutique</div>
           <div style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>
             Ton compte n'a encore aucune boutique. Donne-lui un nom pour commencer.
@@ -77,7 +77,7 @@ export default function PremiereBoutique({ email, proprietaireId, onCreated, onL
           </div>
           <button onClick={onRafraichir}
             style={{ width: "100%", padding: 10, marginTop: 10, background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-            🔄 C'est fait, vérifier
+            
           </button>
         </div>
 
