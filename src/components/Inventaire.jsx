@@ -13,7 +13,7 @@ const MOTIFS = [
 
 export default function Inventaire({ produits, boutiqueActive, monNom, onRefresh, onStatut }) {
   const [recherche, setRecherche] = useState("");
-  const [comptes, setComptes] = useState({}); // id -> compté
+  const [comptes, setComptes] = useState({}); // id -> borne
   const [motifs, setMotifs] = useState({});   // id -> motif
   const [enCours, setEnCours] = useState(false);
 
@@ -23,7 +23,10 @@ export default function Inventaire({ produits, boutiqueActive, monNom, onRefresh
   const ajustements = produits
     .map(p => ({ p, compte: comptes[p.id] }))
     .filter(({ p, compte }) => compte !== undefined && compte !== "" && (parseInt(compte) || 0) !== (p.stock || 0))
-    .map(({ p, compte }) => ({ p, compte: parseInt(compte) || 0, ecart: (parseInt(compte) || 0) - (p.stock || 0), motif: motifs[p.id] || "comptage" }));
+    .map(({ p, compte }) => {
+      const borne = Math.max(0, parseInt(compte) || 0);
+      return { p, compte: borne, ecart: borne - (p.stock || 0), motif: motifs[p.id] || "comptage" };
+    });
 
   const valeurEcart = ajustements.reduce((s, a) => s + a.ecart * ((a.p.prix_achat || 0) + (a.p.frais_unitaire || 0)), 0);
 
@@ -79,7 +82,7 @@ export default function Inventaire({ produits, boutiqueActive, monNom, onRefresh
                   {ecart !== null && ecart !== 0 && (
                     <span style={{ color: ecart > 0 ? C.green : C.red, fontSize: 11, fontWeight: "bold" }}>{ecart > 0 ? "+" : ""}{ecart}</span>
                   )}
-                  <input type="number" inputMode="numeric" placeholder="compté" value={compte ?? ""}
+                  <input type="number" inputMode="numeric" placeholder="borne" value={compte ?? ""}
                     onChange={e => setComptes(prev => ({ ...prev, [p.id]: e.target.value }))}
                     style={{ width: 64, padding: "6px", background: C.surface2, border: `1px solid ${ecart ? (ecart > 0 ? C.green : C.red) : C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "center" }} />
                 </div>

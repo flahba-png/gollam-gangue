@@ -35,7 +35,7 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
     const f = fournisseurs.find(x => String(x.id) === fournisseurId);
     const nomF = f?.nom || nomLibre.trim();
     const tot = parseInt(montant) || 0;
-    const av = Math.min(parseInt(avance) || 0, tot);
+    const av = Math.min(Math.max(0, parseInt(avance) || 0), tot);
     if (!nomF) { onStatut("⚠️ Indique le fournisseur."); return; }
     if (tot <= 0) { onStatut("⚠️ Montant invalide."); return; }
     setEnCours(true);

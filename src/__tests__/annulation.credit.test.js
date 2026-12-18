@@ -13,6 +13,7 @@
    Ces tests gardent les deux dangers : en effacer trop, et effacer celle sur
    laquelle le client a déjà versé. */
 import { describe, it, expect } from "vitest";
+import fs from "node:fs";
 import { choisirCreditAAnnuler } from "../operations";
 
 const fiche = (id, avance, jour) => ({
@@ -70,5 +71,37 @@ describe("Annuler une vente à crédit : une seule dette retirée", () => {
       fiche("datee", 0, "07"),
     ]);
     expect(cible.id).toBe("datee");
+  });
+
+  /* ET SI LA SUPPRESSION ELLE-MÊME RATE ?
+
+     Le choix de la bonne fiche ne sert à rien si on ne regarde pas si elle
+     part. C'est le pire moment pour un échec muet : quand on en arrive là, le
+     stock est DÉJÀ remis et la ligne du journal DÉJÀ effacée. Si la dette
+     reste au carnet sans que rien ne le dise, le commerçant réclame à son
+     client l'argent d'une vente qui n'existe plus.
+
+     Le correctif vit dans App.jsx, qu'on ne peut pas monter ici sans toute
+     l'application ; on verrouille donc l'invariant sur le code, comme pour le
+     titre des documents. */
+  const blocAnnulation = () => {
+    const src = fs.readFileSync("src/App.jsx", "utf8");
+    const d = src.indexOf("choisirCreditAAnnuler(candidates)");
+    expect(d).toBeGreaterThan(-1);
+    return src.slice(d, d + 1600);
+  };
+
+  it("l'échec de la suppression de la dette est lu, pas ignoré", () => {
+    const bloc = blocAnnulation();
+    expect(bloc).toMatch(/const\s*\{\s*error[^}]*\}\s*=\s*await supabase\.from\("credits"\)\.delete\(\)/);
+  });
+
+  it("et il est DIT au commerçant, avec le nom du client", () => {
+    const bloc = blocAnnulation();
+    const i = bloc.search(/if \(err[A-Za-z]*\)/);
+    expect(i).toBeGreaterThan(-1);
+    const apres = bloc.slice(i, i + 500);
+    expect(apres).toMatch(/setStatut/);
+    expect(apres).toMatch(/client/);
   });
 });

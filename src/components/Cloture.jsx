@@ -61,9 +61,10 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
   }, [historique, dateF, vendeurFiltre]);
 
   const ventesEspeces = totaux.especes || 0;
-  const fondF = parseInt(fond) || 0;
+  const fondF = Math.max(0, parseInt(fond) || 0);
   const attendu = fondF + ventesEspeces;
-  const ecart = (parseInt(compte) || 0) - attendu;
+  const compteF = Math.max(0, parseInt(compte) || 0);
+  const ecart = compteF - attendu;
   const totalGlobal = MODES_PAIEMENT.reduce((s, m) => s + (totaux[m.id] || 0), 0);
 
   const cloturer = async () => {
@@ -73,10 +74,10 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
       boutique_id: boutiqueActive.id,
       vendeur_nom: vendeurFiltre === "tous" ? "Tous" : vendeurFiltre,
       date: dateF,
-      fond_caisse: parseInt(fond) || 0,
+      fond_caisse: fondF,
       ventes_especes: ventesEspeces,
       attendu_especes: attendu,
-      compte_especes: parseInt(compte) || 0,
+      compte_especes: compteF,
       ecart,
       totaux_modes: totaux,
     });

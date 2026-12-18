@@ -1045,8 +1045,17 @@ export default function App() {
           const { data: candidates } = await q;
           const cible = choisirCreditAAnnuler(candidates);
           if (cible) {
-            await supabase.from("credits").delete().eq("id", cible.id);
-            if (cible.avance > 0) {
+            /* L'ÉCHEC DE CETTE SUPPRESSION ÉTAIT IGNORÉ, et c'est le pire
+               moment pour ça. Le reste de l'annulation a déjà eu lieu : le
+               stock est remis, la ligne du journal effacée. Si la dette, elle,
+               reste au carnet, le commerçant réclame à son client l'argent
+               d'une vente qui n'existe plus — et rien à l'écran ne le
+               prévient. On le dit, en nommant le client, pour qu'il puisse
+               retirer la dette à la main. */
+            const { error: errDette } = await supabase.from("credits").delete().eq("id", cible.id);
+            if (errDette) {
+              setStatut(`⚠️ Vente annulée, MAIS la dette de ${h.details_facture.client} est restée au carnet (${errDette.message}). Retire-la à la main, sinon tu réclameras de l'argent pour une vente annulée.`);
+            } else if (cible.avance > 0) {
               setStatut(`⚠️ Vente annulée. La dette retirée avait déjà reçu ${fmt(cible.avance)} de versement : vérifie la fiche du client avant de le relancer.`);
             }
           }

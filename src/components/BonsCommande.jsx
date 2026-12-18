@@ -44,7 +44,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
   const totalForm = lignes.reduce((s, l) => s + l.qte * l.prix, 0);
   const ajouterLigne = () => {
     if (!selProduit) { onStatut && onStatut("⚠️ Choisis un article."); return; }
-    const q = parseInt(qte) || 1, p = parseInt(prix) || selProduit.prix_achat || 0;
+    const q = Math.max(1, parseInt(qte) || 1), p = Math.max(0, parseInt(prix) || selProduit.prix_achat || 0);
     setLignes(prev => {
       const i = prev.findIndex(l => l.nom.toLowerCase() === selProduit.nom.toLowerCase());
       if (i >= 0) { const c = [...prev]; c[i] = { ...c[i], qte: c[i].qte + q }; return c; }

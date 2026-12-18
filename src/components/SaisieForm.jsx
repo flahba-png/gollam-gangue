@@ -111,7 +111,14 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
   const totalNet = totalPanier;
 
   // Paiement mixte : montant à encaisser maintenant + somme répartie
-  const cibleEncaisse = type === "credit" ? (parseInt(avance) || 0) : totalNet;
+  /* L'écran doit montrer CE QUI SERA ENREGISTRÉ. operations.js borne déjà
+     l'avance entre 0 et le total ; sans la même borne ici, un « - » tapé par
+     erreur affichait « Reste : 50 000 » pour une vente de 45 000, et la base
+     recevait 45 000. L'écran mentait, puis la correction se faisait en
+     silence. La borne vit toujours dans operations.js — ici elle ne fait que
+     dire la vérité au commerçant avant qu'il valide. */
+  const avanceValide = Math.min(Math.max(0, parseInt(avance) || 0), totalNet);
+  const cibleEncaisse = type === "credit" ? avanceValide : totalNet;
   const sommeRepart = MODES_PAIEMENT.reduce((s, m) => s + (parseInt(repart[m.id]) || 0), 0);
 
   // Scan : ajoute au panier (vente/crédit) ou sélectionne (stock)
@@ -176,7 +183,7 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
       isCredit: type === "credit",
       client: client.trim() || (type === "credit" ? "Client Inconnu" : ""),
       clientPhone: clientPhone.trim(),
-      avance: parseInt(avance) || 0,
+      avance: avanceValide,
       modePaiement,
       paiements,
     });
@@ -434,7 +441,7 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
               <div style={{ marginBottom: 10 }}>
                 <label style={labelStyle}>AVANCE VERSÉE (F)</label>
                 <input type="number" inputMode="numeric" value={avance} onChange={e => setAvance(e.target.value)} placeholder="0" style={inputStyle} />
-                {totalNet > 0 && avance && <div style={{ fontSize: 11, color: C.red, marginTop: 4, textAlign: "right" }}>Reste : {fmt(totalNet - (parseInt(avance) || 0))}</div>}
+                {totalNet > 0 && avance && <div style={{ fontSize: 11, color: C.red, marginTop: 4, textAlign: "right" }}>Reste : {fmt(totalNet - avanceValide)}</div>}
               </div>
             </>
           )}

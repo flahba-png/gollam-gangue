@@ -143,7 +143,7 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
   const majMode = (i, mode) => setLignes(prev => prev.map((l, j) => j === i ? recalcLigne({ ...l, mode }) : l));
 
   const sousTotal = lignes.reduce((s, l) => s + l.qte * l.pu, 0);
-  const remiseF = Math.min(parseInt(remise) || 0, sousTotal);
+  const remiseF = Math.min(Math.max(0, parseInt(remise) || 0), sousTotal);
   const ht = sousTotal - remiseF;
   const tvaF = Math.round(ht * tauxTva / 100);
   const ttc = ht + tvaF;

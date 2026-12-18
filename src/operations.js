@@ -137,13 +137,33 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
 
     const totalBrut = resolues.reduce((s, r) => s + r.total, 0);
     const gainBrut = resolues.reduce((s, r) => s + r.gain, 0);
-    const remise = Math.min(donnees.remise || 0, totalBrut); // la remise sort de la marge
+    /* REMISE ET AVANCE SONT BORNÉES DES DEUX CÔTÉS.
+
+       Le plafond existait déjà ; le plancher manquait. Une remise négative
+       AUGMENTE le total — le client paie plus que le prix affiché, et la
+       marge calculée est fausse dans le même mouvement.
+
+       Sur l'avance c'est pire, parce qu'elle décide de la dette :
+         · avance négative sur une vente de 45 000 → reste 50 000. Le carnet
+           réclame plus que la marchandise emportée, et le journal enregistre
+           un encaissement NÉGATIF, qui diminue la recette du jour.
+         · avance supérieure au total → reste négatif. Une dette en moins-value
+           qui RETRANCHE de ce que doivent les autres clients partout où les
+           restes sont additionnés : plafond de crédit, recherche globale,
+           total dû de la fiche.
+
+       Un « - » se tape par erreur sur un clavier numérique de téléphone, et
+       rien à l'écran ne disait que le chiffre était absurde. On borne ici,
+       dans le seul endroit qui écrit un crédit, plutôt que dans chaque
+       formulaire : un écran oublié ne peut plus passer à côté. */
+    const remise = Math.min(Math.max(0, donnees.remise || 0), totalBrut); // la remise sort de la marge
     const totalVente = totalBrut - remise;
     const gain = gainBrut - remise;
     const lignesFacture = resolues.map(r => ({ nom: r.nom, qte: r.qte, pu: r.pu, total: r.total }));
     const resume = resolues.map(r => `${r.qte}x ${r.nom}`).join(", ");
     const nbArticles = resolues.length;
-    const reste = totalVente - avance;
+    const avanceValide = Math.min(Math.max(0, parseInt(avance) || 0), totalVente);
+    const reste = totalVente - avanceValide;
 
     /* 2. Plafond de crédit : on vérifie AVANT de toucher au stock.
 
@@ -200,7 +220,7 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
 
     if (isCredit) {
       log.texte = `📉 [CRÉDIT] ${resume} → ${client}`;
-      log.montant = avance;
+      log.montant = avanceValide;
       log.benefice_etabli = gain;
       log.details_facture = { client, clientPhone, article: resume, lignes: lignesFacture, remise, total: totalVente, reste, type: "Vente à Crédit" };
       // La dette du client. Si elle n'est pas écrite, la marchandise est
@@ -208,7 +228,7 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
       // On s'arrête avant d'enregistrer la vente : mieux vaut que le
       // commerçant recommence que de perdre une créance.
       if (!etapeFaite(opId, "credit")) {
-        const { error: errCredit } = await supabase.from("credits").insert({ boutique_id: uid, client, client_phone: clientPhone, article: resume, total: totalVente, avance, reste_a_payer: reste, date: isoVersFr(dateIso), mode_paiement: modePaiement });
+        const { error: errCredit } = await supabase.from("credits").insert({ boutique_id: uid, client, client_phone: clientPhone, article: resume, total: totalVente, avance: avanceValide, reste_a_payer: reste, date: isoVersFr(dateIso), mode_paiement: modePaiement });
         if (errCredit) return { ok: false, err: `La dette de ${client} n'a pas pu être enregistrée (${errCredit.message}). Recommence la vente.` };
         noterEtape(opId, "credit");
       }
@@ -239,25 +259,46 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
     if (!(quantite > 0)) {
       return { ok: false, err: "Quantité invalide : une entrée de stock doit être positive." };
     }
+    /* LES PRIX AUSSI, ET C'EST LE PLUS DURABLE DES DÉGÂTS.
+
+       La quantité était bornée, les prix non. Un prix de vente négatif tapé
+       une fois SE GRAVE SUR L'ARTICLE : chaque vente suivante s'enregistre
+       alors en montant négatif, et la recette du jour baisse à chaque fois
+       qu'on vend cet article. Un seul « - » et le mal dure, sans que rien ne
+       le rattache à la réception où il a été tapé.
+
+       Même verrou que pour la quantité, et pour la même raison : la
+       synchronisation hors-ligne rejoue des opérations saisies avant ce
+       correctif, donc l'écran ne suffit pas. */
+    const pv = Math.max(0, parseInt(prixVente) || 0);
+    const pa = Math.max(0, parseInt(prixAchat) || 0);
     const fId = donnees.fournisseurId || null;
     const { data: existant } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", echapperLike(nom)).maybeSingle();
     if (existant) {
-      await supabase.from("produits").update({
+      /* L'ÉCHEC DE CETTE ÉCRITURE ÉTAIT IGNORÉ. L'application annonçait
+         « Reçu 10x », le journal l'écrivait, et le stock n'avait pas bougé :
+         la marchandise sur l'étagère, absente de l'application. Un écart de
+         stock sans cause visible, que l'inventaire découvre des semaines
+         plus tard. On le dit, et on n'écrit pas la ligne de journal. */
+      const { error: errStock } = await supabase.from("produits").update({
         stock: (existant.stock || 0) + quantite,
-        ...(prixVente ? { prix_vente: prixVente } : {}),
-        ...(prixAchat ? { prix_achat: prixAchat } : {}),
+        ...(pv ? { prix_vente: pv } : {}),
+        ...(pa ? { prix_achat: pa } : {}),
         ...(fId ? { fournisseur_id: fId } : {}),
       }).eq("id", existant.id);
+      if (errStock) {
+        return { ok: false, err: `Le stock de ${nom} n'a pas pu être mis à jour (${errStock.message}). Rien n'a été enregistré — réessaie.` };
+      }
       await marquerMouvement(existant.id, dateIso);
     } else {
       const { data: cree } = await supabase.from("produits")
-        .insert({ boutique_id: uid, nom, prix_achat: prixAchat || 0, prix_vente: prixVente || 0, stock: quantite, fournisseur_id: fId })
+        .insert({ boutique_id: uid, nom, prix_achat: pa, prix_vente: pv, stock: quantite, fournisseur_id: fId })
         .select("id");
       await marquerMouvement((cree || []).map(p => p.id), dateIso);
     }
     noterEtape(opId, "stock");
     log.texte = `🟢 Reçu +${quantite}x ${nom}`;
-    log.montant = (prixVente || 0) * quantite;
+    log.montant = pv * quantite;
   }
 
   // DERNIÈRE ÉCRITURE, et la plus importante : sans elle, l'opération
