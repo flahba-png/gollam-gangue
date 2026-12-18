@@ -599,7 +599,8 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
         {estPatron && boutiqueId && (
           <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${fid.active ? C.green + "55" : C.border}`, padding: 12, marginBottom: 10 }}>
             <div onClick={() => setCfgOuvert(o => !o)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}>
-              <span style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>🎁 Programme de fidélité</span>
+              <Icone nom="cadeau" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+              <span style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}> Programme de fidélité</span>
               <span style={{ fontSize: 11, fontWeight: "bold", color: fid.active ? C.green : C.muted }}>{fid.active ? `Actif · 1 pt / ${fmt(fid.seuil)}` : "Désactivé"} {cfgOuvert ? "▲" : "▼"}</span>
             </div>
             {cfgOuvert && (
@@ -616,7 +617,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
           </div>
         )}
         <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-          <input type="text" placeholder="🔍 Rechercher un client..." value={recherche} onChange={e => setRecherche(e.target.value)}
+          <input type="text" placeholder="Rechercher un client..." value={recherche} onChange={e => setRecherche(e.target.value)}
             style={{ flex: 1, padding: "11px 14px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 13, boxSizing: "border-box" }} />
           <button onClick={() => setAjoutOuvert(o => !o)} title="Nouveau client"
             style={{ flexShrink: 0, padding: "0 14px", background: C.green, color: C.bg, border: "none", borderRadius: 10, fontSize: 18, fontWeight: "bold", cursor: "pointer" }}>＋</button>
@@ -626,7 +627,8 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
         {inactifs.length > 0 && (
           <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${C.yellow}55`, padding: 12, marginBottom: 10 }}>
             <div onClick={() => setRelanceOuvert(o => !o)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}>
-              <span style={{ color: C.yellow, fontSize: 12, fontWeight: "bold" }}>😴 {inactifs.length} client(s) sans achat depuis {SEUIL_INACTIF_JOURS} j</span>
+              <Icone nom="dormant" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+              <span style={{ color: C.yellow, fontSize: 12, fontWeight: "bold" }}> {inactifs.length} client(s) sans achat depuis {SEUIL_INACTIF_JOURS} j</span>
               <span style={{ color: C.muted, fontSize: 11, fontWeight: "bold" }}>{relanceOuvert ? "▲" : "Faire revenir ▼"}</span>
             </div>
             {relanceOuvert && inactifs.map(c => (
@@ -636,10 +638,11 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
                   <div style={{ color: C.muted, fontSize: 11 }}>Dernier achat : {jourLabel(new Date(c.dernierTs).toISOString())}</div>
                 </div>
                 {relances[c.nom]
-                  ? <span style={{ color: C.green, fontSize: 12, fontWeight: "bold", flexShrink: 0 }}>✅ Relancé</span>
+                  ? <span style={{ color: C.green, fontSize: 12, fontWeight: "bold", flexShrink: 0 }}><Icone nom="valide" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />Relancé</span>
                   : <button onClick={() => relancerInactif(c)}
                       style={{ flexShrink: 0, background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                      💬 Relancer
+                      <Icone nom="whatsapp" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+                      Relancer
                     </button>}
               </div>
             ))}
@@ -649,10 +652,11 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
         {/* FORMULAIRE NOUVEAU CLIENT */}
         {ajoutOuvert && (
           <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${C.green}55`, padding: 12, marginBottom: 10 }}>
-            <div style={{ fontSize: 12, color: C.text, fontWeight: "bold", marginBottom: 8 }}>➕ Nouveau client</div>
+            <Icone nom="ajouter" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+            <div style={{ fontSize: 12, color: C.text, fontWeight: "bold", marginBottom: 8 }}> Nouveau client</div>
             <input value={nvNom} onChange={e => setNvNom(e.target.value)} placeholder="Nom du client"
               style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px", marginBottom: 8, background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
-            <input type="tel" value={nvPhone} onChange={e => setNvPhone(e.target.value)} placeholder="📱 Téléphone (facultatif)"
+            <input type="tel" value={nvPhone} onChange={e => setNvPhone(e.target.value)} placeholder="Téléphone (facultatif)"
               style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px", marginBottom: 8, background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13 }} />
             <div style={{ display: "flex", gap: 8 }}>
               <button onClick={() => { setAjoutOuvert(false); setNvNom(""); setNvPhone(""); }}
@@ -690,7 +694,9 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
                 )}
                 {fid.active && pointsDe(c.totalAchats, c.nom) > 0 && (
                   <div style={{ marginTop: 3, fontSize: 11, fontWeight: "bold", color: pointsDe(c.totalAchats, c.nom) >= fid.palier ? C.green : C.yellow }}>
-                    {pointsDe(c.totalAchats, c.nom) >= fid.palier ? "🎁 récompense" : `⭐ ${pointsDe(c.totalAchats, c.nom)} pt`}
+                    {pointsDe(c.totalAchats, c.nom) >= fid.palier
+                      ? <><Icone nom="cadeau" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />récompense</>
+                      : <><Icone nom="etoile" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{pointsDe(c.totalAchats, c.nom)} pt</>}
                   </div>
                 )}
               </div>
@@ -745,7 +751,8 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
             <div style={{ display: "flex", gap: 6, flex: 1, minWidth: 0 }}>
               <button type="button" onClick={() => refCam.current?.click()}
                 style={{ flex: 1, minWidth: 0, padding: "9px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-                📷 Photo
+                <Icone nom="photo" taille={15} style={{ verticalAlign: -2, marginRight: 6 }} />
+                Photo
               </button>
               <button type="button" onClick={() => refGal.current?.click()}
                 style={{ flex: 1, minWidth: 0, padding: "9px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
@@ -782,7 +789,8 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
       {/* Alerte financière épinglée */}
       {clientSel.dette > 0 && (
         <div style={{ background: C.red + "18", borderBottom: `1px solid ${C.red}44`, padding: "8px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ color: C.red, fontSize: 11, fontWeight: "bold", letterSpacing: 0.5 }}>⚠️ RESTE À PAYER</span>
+          <Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+          <span style={{ color: C.red, fontSize: 11, fontWeight: "bold", letterSpacing: 0.5 }}> RESTE À PAYER</span>
           <span style={{ color: C.red, fontSize: 16, fontWeight: "bold" }}>{fmt(clientSel.dette)}</span>
         </div>
       )}
@@ -795,7 +803,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
             const reco = fid.palier > 0 && pts >= fid.palier;
             return (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                <span style={{ color: reco ? C.green : C.yellow, fontWeight: "bold" }}>🎁 {pts} pt{reco ? ` · ${fmt(fid.valeur)} dispo` : ` (à ${fid.palier})`}</span>
+                <span style={{ color: reco ? C.green : C.yellow, fontWeight: "bold" }}><Icone nom="cadeau" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />{pts} pt{reco ? ` · ${fmt(fid.valeur)} dispo` : ` (à ${fid.palier})`}</span>
                 {reco && (
                   <button onClick={() => utiliserRecompense(clientSel)}
                     style={{ background: C.green, color: C.bg, border: "none", borderRadius: 8, padding: "3px 9px", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}>
@@ -843,7 +851,9 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
                 <div style={{ display: "flex", justifyContent: "flex-start", marginBottom: 8 }}>
                   <div style={{ maxWidth: "85%", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: "10px 12px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                      <span style={{ fontSize: 14 }}>{it.kind === "paiement" ? "💰" : it.kind === "retour" ? "↩️" : "🧾"}</span>
+                      <span style={{ display: "inline-flex", alignItems: "center" }}>
+                        <Icone nom={it.kind === "paiement" ? "argent" : it.kind === "retour" ? "annulation" : "recu"} taille={15} />
+                      </span>
                       <span style={{ fontSize: 11, fontWeight: "bold", color: it.kind === "paiement" ? C.green : it.kind === "retour" ? C.red : C.blue }}>
                         {it.kind === "paiement" ? "VERSEMENT" : it.kind === "retour" ? "RETOUR" : "ACHAT / REÇU"}
                       </span>
@@ -852,7 +862,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
                       <span style={{ color: it.kind === "retour" ? C.red : C.green, fontWeight: "bold", fontSize: 13 }}>{fmt(it.h.montant || 0)}</span>
                       {it.kind === "achat" && onImprimer && (
-                        <button onClick={() => onImprimer(it.h)} style={{ background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 6, padding: "3px 8px", fontSize: 11, cursor: "pointer", fontWeight: "bold" }}>📄 Reçu</button>
+                        <button onClick={() => onImprimer(it.h)} style={{ background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 6, padding: "3px 8px", fontSize: 11, cursor: "pointer", fontWeight: "bold" }}><Icone nom="imprimer" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />Reçu</button>
                       )}
                     </div>
                   </div>
@@ -869,19 +879,23 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
         <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
           <button onClick={() => onNouvelleVente && onNouvelleVente(clientSel.nom)}
             style={{ flex: 1, padding: "8px 0", background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-            🛒 Vente
+            <Icone nom="panier" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+            Vente
           </button>
           <button onClick={() => { setPaiementOuvert(o => !o); setMontantPaiement(""); }}
             style={{ flex: 1, padding: "8px 0", background: (clientSel.dette > 0 ? C.yellow : C.muted) + "18", color: clientSel.dette > 0 ? C.yellow : C.muted, border: `1px solid ${(clientSel.dette > 0 ? C.yellow : C.border)}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-            💰 Paiement
+            <Icone nom="argent" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+            Paiement
           </button>
           <button onClick={() => onDevis && onDevis(clientSel.nom, clientSel.phone)}
             style={{ flex: 1, padding: "8px 0", background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-            📝 Devis
+            <Icone nom="devis" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+            Devis
           </button>
           <button onClick={etatDeCompte}
             style={{ flex: 1, padding: "8px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-            📄 État
+            <Icone nom="documents" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+            État
           </button>
         </div>
 
@@ -904,7 +918,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
         <form onSubmit={envoyer} style={{ display: "flex", gap: 8 }}>
           <input value={texte} onChange={e => setTexte(e.target.value)} placeholder="Écrire une note sur ce client..."
             style={{ flex: 1, padding: "10px 14px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 20, color: C.text, fontSize: 13, outline: "none" }} />
-          <button type="submit" style={{ width: 42, height: 42, background: C.green, color: C.bg, border: "none", borderRadius: "50%", fontSize: 16, cursor: "pointer" }}>➤</button>
+          <button type="submit" aria-label="Envoyer la note" style={{ width: 42, height: 42, background: C.green, color: C.bg, border: "none", borderRadius: "50%", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><Icone nom="envoyer" taille={18} /></button>
         </form>
       </div>
     </div>

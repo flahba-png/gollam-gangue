@@ -292,7 +292,8 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
           {!fileRelance ? (
             <button onClick={ouvrirFileRelance}
               style={{ width: "100%", minHeight: 44, background: "#25D366", color: "#fff", border: "none", borderRadius: R.bouton, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-              💬 Relancer les retards un par un ({avecNumero.length})
+              <Icone nom="whatsapp" taille={15} style={{ verticalAlign: -2, marginRight: 6 }} />
+              Relancer les retards un par un ({avecNumero.length})
             </button>
           ) : (
             <div style={{ background: C.surface, borderRadius: R.carte, padding: 12, border: `1px solid ${C.border}` }}>
@@ -312,7 +313,8 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
               </div>
               <button onClick={relancerCourant}
                 style={{ width: "100%", minHeight: 46, background: "#25D366", color: "#fff", border: "none", borderRadius: R.bouton, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-                💬 Ouvrir WhatsApp pour {fileRelance.liste[fileRelance.position].client}
+                <Icone nom="whatsapp" taille={15} style={{ verticalAlign: -2, marginRight: 6 }} />
+                Ouvrir WhatsApp pour {fileRelance.liste[fileRelance.position].client}
               </button>
               <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                 <button onClick={avancerFile}
@@ -331,7 +333,8 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
 
       <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.yellow}55`, padding: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 13 }}>📒 {t("carnet_credits").toUpperCase()}</div>
+          <Icone nom="credits" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+          <div style={{ color: C.yellow, fontWeight: "bold", fontSize: 13 }}> {t("carnet_credits").toUpperCase()}</div>
           <span style={{ background: C.yellow + "22", color: C.yellow, border: `1px solid ${C.yellow}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>
             {groupesClients.length} client(s) · {fmt(kpi.dettes)}
           </span>
@@ -422,7 +425,8 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
                 <button onClick={() => encaisserCredit(c.id)}
                   style={{ width: "100%", minHeight: 46, marginTop: 8, background: C.yellow, color: C.bg,
                     border: "none", borderRadius: R.bouton, fontWeight: 700, cursor: "pointer", fontSize: TAILLES.moyen }}>
-                  💰 {t("encaisser")}
+                  <Icone nom="argent" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+                  {t("encaisser")}
                 </button>
 
                 {/* RELANCER : deux boutons lisibles, avec leur nom écrit. */}
@@ -437,7 +441,8 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
                     style={{ flex: 1, minHeight: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
                       background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: R.bouton,
                       fontWeight: 600, cursor: "pointer", fontSize: TAILLES.texte }}>
-                    📩 SMS
+                    <Icone nom="sms" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+                    SMS
                   </button>
                 </div>
               </div>

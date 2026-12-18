@@ -7,6 +7,8 @@ import {
   Store, Mail, KeyRound, EyeOff, RotateCcw, HelpCircle, Palette, Moon, Sun,
   Globe, Banknote, LogOut, ChevronRight, ShieldAlert, ShieldCheck, Delete,
   Mic, SendHorizontal, Paperclip,
+  Gift, Star, Check, MessageSquareText, Smartphone, Receipt, Undo2,
+  FileSignature, Moon as Dormant,
 } from "lucide-react";
 import { C } from "./theme";
 
@@ -33,6 +35,18 @@ const ICONES = {
   danger: ShieldAlert,
   // Verrou par code
   verrou: ShieldCheck, retour: Delete,
+  /* Ajoutées le 18 déc. 2026 en remplaçant les emojis des boutons. Les
+     libellés portaient encore 🎁 ⭐ ✅ 📩 📱 🧾 ↩️ 📝 ➕ à côté d'icônes au
+     trait : deux styles dans le même bouton. Ces neuf-là manquaient au
+     catalogue, c'est tout ce qui empêchait d'uniformiser.
+
+     Un mot sur deux choix : « devis » prend une feuille signée et « documents »
+     une feuille simple, sinon le devis et l'état de compte porteraient la même
+     image. Et « dormant » est une lune — c'est déjà l'icône du thème nuit, mais
+     ici elle dit un client qui n'achète plus depuis trente jours. */
+  cadeau: Gift, etoile: Star, valide: Check, sms: MessageSquareText,
+  mobile: Smartphone, recu: Receipt, annulation: Undo2, devis: FileSignature,
+  dormant: Dormant, ajouter: Plus,
 };
 
 // Icône simple : <Icone nom="stock" taille={20} />

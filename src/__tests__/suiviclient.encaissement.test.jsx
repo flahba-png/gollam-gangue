@@ -46,7 +46,7 @@ async function ouvrirEtEncaisser(montant, onStatut) {
     onStatut={onStatut} onRefresh={() => {}} />);
 
   await userEvent.click(await screen.findByText(/MME KONE/));
-  const bouton = await screen.findByText(/Encaisser|💰/);
+  const bouton = await screen.findByText("Paiement");
   await userEvent.click(bouton);
   const champ = await screen.findByPlaceholderText(/Montant reçu/);
   await userEvent.type(champ, String(montant));

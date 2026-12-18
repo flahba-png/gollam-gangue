@@ -424,7 +424,7 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
               {!clientPhone.trim() && (
                 <div style={{ display: "flex", gap: 6, alignItems: "flex-start", marginBottom: 10,
                   background: C.yellow + "14", border: `1px solid ${C.yellow}44`, borderRadius: 10, padding: "8px 10px" }}>
-                  <span style={{ flexShrink: 0 }}>⚠️</span>
+                  <Icone nom="alerte" taille={15} couleur={C.yellow} style={{ flexShrink: 0, marginTop: 1 }} />
                   <span style={{ fontSize: 11, color: C.text, lineHeight: 1.35 }}>
                     Sans numéro, tu ne pourras pas le relancer par WhatsApp, et ses
                     dettes ne se regrouperont pas avec ses autres achats.
