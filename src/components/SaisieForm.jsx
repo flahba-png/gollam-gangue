@@ -499,7 +499,7 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
         return (
           <button type="submit" disabled={off}
             style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", padding: 13, marginTop: 4, background: off ? C.muted : C.green, color: "#FFFFFF", border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 14, cursor: off ? "not-allowed" : "pointer", opacity: venteBloquee ? 0.7 : 1 }}>
-            {chargement ? "…" : <><Icone nom="inventaire" taille={17} />{estPanier ? `${t("enregistrer_vente")}${totalPanier > 0 ? ` (${fmt(totalNet)})` : ""}` : t("enregistrer")}</>}
+            {chargement ? "…" : <><Icone nom="inventaire" taille={17} />{estPanier ? `${type === "credit" ? t("enregistrer_credit") : t("enregistrer_vente")}${totalPanier > 0 ? ` (${fmt(totalNet)})` : ""}` : t("enregistrer")}</>}
           </button>
         );
       })()}

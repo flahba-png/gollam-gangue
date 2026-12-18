@@ -1,21 +1,24 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import ClientSelect from "./ClientSelect";
+import ProduitSelect from "./ProduitSelect";
+import Scanner from "./Scanner";
+import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
 import { C, fmt, today , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { fusionnerParTel, normNom } from "../clients";
 import { lireTout } from "../pagination";
 import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
-import { imprimerDocument, envoyerDocumentWhatsApp, envoyerDocumentSMS, LIBELLE_DOC, texteDocument } from "../documents";
+import { imprimerDocument, envoyerDocumentWhatsApp, envoyerDocumentSMS, LIBELLE_DOC, PLURIEL_DOC, texteDocument } from "../documents";
 import { t } from "../i18n";
 
 const PREFIX = { devis: "DEV", facture: "FAC", bon_livraison: "BL" };
 
-export default function Documents({ produits, boutiqueActive, boutique, credits = [], historique = [], clientsExtra = [], onStatut, prefill, onPrefillDone }) {
+export default function Documents({ produits, vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, credits = [], historique = [], clientsExtra = [], onStatut, prefill, onPrefillDone }) {
   const TYPES = [
-    { id: "devis", label: `📝 ${t("devis")}` },
-    { id: "facture", label: `🧾 ${t("facture")}` }, // identifiant "facture" conservé en base
-    { id: "bon_livraison", label: `🚚 ${t("bon_livr")}` },
+    { id: "devis", label: t("devis"), icone: "devis" },
+    { id: "facture", label: t("facture"), icone: "recu" }, // identifiant "facture" conservé en base
+    { id: "bon_livraison", label: t("bon_livr"), icone: "livraison" },
   ];
   const [type, setType] = useState("facture");
   const [creation, setCreation] = useState(false);
@@ -25,10 +28,8 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
   const [client, setClient] = useState("");
   const [clientPhone, setClientPhone] = useState("");
   const [lignes, setLignes] = useState([]);
-  const [produitId, setProduitId] = useState("");
   const [libreNom, setLibreNom] = useState("");
-  const [qte, setQte] = useState("1");
-  const [pu, setPu] = useState("");
+  const [scanOuvert, setScanOuvert] = useState(false);
   const [remise, setRemise] = useState("");
   const [validite, setValidite] = useState("");
   const [notes, setNotes] = useState("");
@@ -77,17 +78,69 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
     onPrefillDone && onPrefillDone();
   }, [prefill]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const reset = () => { setClient(""); setClientPhone(""); setLignes([]); setProduitId(""); setLibreNom(""); setQte("1"); setPu(""); setRemise(""); setValidite(""); setNotes(""); };
+  const reset = () => { setClient(""); setClientPhone(""); setLignes([]); setLibreNom(""); setRemise(""); setValidite(""); setNotes(""); };
 
-  const ajouterLigne = () => {
-    const prod = produits.find(p => String(p.id) === String(produitId));
-    const nom = prod ? prod.nom : libreNom.trim();
-    if (!nom) { onStatut("⚠️ Choisis un produit ou tape un nom."); return; }
-    const q = parseInt(qte) || 1;
-    const prix = parseInt(pu) || (prod?.prix_vente || 0);
-    setLignes(prev => [...prev, { nom, qte: q, pu: prix }]);
-    setProduitId(""); setLibreNom(""); setQte("1"); setPu("");
+  /* LES LIGNES SE CONSTRUISENT COMME DANS L'ÉCRAN DE VENTE.
+     Avant, Documents avait sa propre manière : une liste déroulante portant
+     TOUS les articles à faire défiler, puis la quantité et le prix tapés à
+     la main. L'écran de vente, lui, était passé au panier depuis longtemps.
+     Deux façons de saisir le même geste dans la même application.
+
+     Le prix est le vrai motif du changement. Ici il prenait TOUJOURS le prix
+     de détail, alors que la vente applique les paliers selon la quantité. Un
+     devis pour 50 bidons sortait au détail, le client acceptait, et le bon de
+     vente appliquait le gros : le papier remis au client ne correspondait plus
+     à la vente. Les deux écrans partagent maintenant tarifs.js. */
+  /* `tarifs` garde les NOMS DE CHAMPS DE LA BASE. palierAuto et prixDuPalier
+     lisent prix_vente / prix_demi_gros / seuil_gros… : leur passer d'autres
+     noms ne lève aucune erreur, chaque lecture vaut simplement 0 et toutes
+     les lignes sortent à 0 F. L'écran de vente, lui, reconvertit ses noms à
+     chaque recalcul ; ici on ne les renomme jamais, il n'y a rien à reconvertir. */
+  const recalcLigne = (l) => {
+    if (l.mode === "manuel" || !l.tarifs) return l;
+    const palier = l.mode === "auto" ? palierAuto(l.tarifs, l.qte) : l.mode;
+    return { ...l, palier, pu: prixDuPalier(l.tarifs, palier) };
   };
+
+  const ajouterProduit = (p) => {
+    if (!p) return;
+    setLignes(prev => {
+      const i = prev.findIndex(l => l.produitId === p.id);
+      if (i >= 0) {
+        const copie = [...prev];
+        copie[i] = recalcLigne({ ...copie[i], qte: copie[i].qte + 1 });
+        return copie;
+      }
+      const ligne = {
+        produitId: p.id, nom: p.nom, qte: 1, mode: "auto", palier: "detail", pu: 0,
+        aPaliers: aDesPaliers(p),
+        tarifs: { prix_vente: p.prix_vente || 0, prix_demi_gros: p.prix_demi_gros || 0, prix_gros: p.prix_gros || 0, seuil_demi_gros: p.seuil_demi_gros || 0, seuil_gros: p.seuil_gros || 0 },
+      };
+      return [...prev, recalcLigne(ligne)];
+    });
+  };
+
+  /* La désignation libre reste. Un devis porte souvent une ligne qui n'est pas
+     un article du stock — « main d'œuvre », « transport ». La supprimer pour
+     uniformiser aurait retiré une possibilité utile. */
+  const ajouterLibre = () => {
+    const nom = libreNom.trim();
+    if (!nom) { onStatut("⚠️ Choisis un article ou tape une désignation."); return; }
+    setLignes(prev => [...prev, { nom, qte: 1, pu: 0, mode: "manuel", palier: "detail", aPaliers: false, tarifs: null }]);
+    setLibreNom("");
+  };
+
+  const majQte = (i, v) => setLignes(prev => prev.map((l, j) => j === i ? (l.tarifs ? recalcLigne({ ...l, qte: Math.max(1, parseInt(v) || 1) }) : { ...l, qte: Math.max(1, parseInt(v) || 1) }) : l));
+  const majPu = (i, v) => setLignes(prev => prev.map((l, j) => j === i ? { ...l, pu: Math.max(0, parseInt(v) || 0), mode: "manuel" } : l));
+  const onScan = (code) => {
+    setScanOuvert(false);
+    const p = produits.find(x => x.code_barre && x.code_barre === code);
+    if (!p) { onStatut(`⚠️ Code ${code} non reconnu. Associe-le dans l'onglet Stock.`); return; }
+    ajouterProduit(p);
+    onStatut(`✅ ${p.nom} ajouté au document.`);
+  };
+
+  const majMode = (i, mode) => setLignes(prev => prev.map((l, j) => j === i ? recalcLigne({ ...l, mode }) : l));
 
   const sousTotal = lignes.reduce((s, l) => s + l.qte * l.pu, 0);
   const remiseF = Math.min(parseInt(remise) || 0, sousTotal);
@@ -172,7 +225,13 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
     const ecrire = (num) => supabase.from("documents").insert({
       boutique_id: boutiqueActive.id, type, numero: num,
       client: client.trim() || "Client", client_phone: clientPhone.trim(),
-      lignes, remise: remiseF, taux_tva: tauxTva,
+      /* ON N'ENREGISTRE QUE CE QUI SE LIT SUR LE PAPIER.
+         Le palier, le mode et la grille de tarifs servent à construire la
+         ligne à l'écran ; une fois le prix fixé, ils ne regardent plus le
+         document. Les stocker changerait la forme des lignes en base et les
+         anciens documents n'auraient pas ces champs. */
+      lignes: lignes.map(l => ({ nom: l.nom, qte: l.qte, pu: l.pu })),
+      remise: remiseF, taux_tva: tauxTva,
       total_ht: ht, total_ttc: ttc,
       statut: type === "devis" ? "en_attente" : type === "facture" ? "impayee" : "a_livrer",
       date: today(), validite: validite || null, notes: notes.trim() || null,
@@ -270,12 +329,14 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
+      {scanOuvert && <Scanner onScan={onScan} onClose={() => setScanOuvert(false)} />}
       {/* SÉLECTEUR TYPE */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 12 }}>
         {TYPES.map(ty => (
           <button key={ty.id} onClick={() => { setType(ty.id); setCreation(false); }}
             style={{ padding: "9px 4px", borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer",
               border: `1px solid ${type === ty.id ? C.green : C.border}`, background: type === ty.id ? C.green + "22" : "transparent", color: type === ty.id ? C.green : C.muted }}>
+            <Icone nom={ty.icone} taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
             {ty.label}
           </button>
         ))}
@@ -284,7 +345,8 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
       {!creation ? (
         <button onClick={() => setCreation(true)}
           style={{ width: "100%", padding: 12, background: C.green, color: C.bg, border: "none", borderRadius: 10, fontWeight: "bold", fontSize: 14, cursor: "pointer", marginBottom: 12 }}>
-          ➕ Nouveau {LIBELLE_DOC[type].toLowerCase()}
+          <Icone nom="ajouter" taille={16} style={{ verticalAlign: -3, marginRight: 6 }} />
+          Nouveau {LIBELLE_DOC[type].toLowerCase()}
         </button>
       ) : (
         <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
@@ -297,28 +359,53 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
             <input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="Téléphone" type="tel" style={inp} />
           </div>
 
-          {/* Constructeur de ligne */}
-          <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-            <select value={produitId} onChange={e => { const v = e.target.value; setProduitId(v); const p = produits.find(x => String(x.id) === v); if (p) setPu(String(p.prix_vente || "")); }} style={{ ...inp, flex: 1 }}>
-              <option value="">— Produit / libre —</option>
-              {produits.map(p => <option key={p.id} value={p.id}>{p.nom}</option>)}
-            </select>
+          {/* Constructeur de ligne — le même que l'écran de vente */}
+          <div style={{ display: "flex", gap: 6, marginBottom: 6, alignItems: "flex-start" }}>
+            <div style={{ flex: 1 }}>
+              <ProduitSelect produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix}
+                placeholder="Rechercher un article à ajouter…" onSelect={ajouterProduit} />
+            </div>
+            <button type="button" onClick={() => setScanOuvert(true)} aria-label="Scanner un code-barres"
+              style={{ background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 10, padding: "9px 11px", cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
+              <Icone nom="photo" taille={18} />
+            </button>
           </div>
-          {!produitId && <input value={libreNom} onChange={e => setLibreNom(e.target.value)} placeholder="Désignation libre" style={{ ...inp, marginBottom: 6 }} />}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 6, marginBottom: 10 }}>
-            <input type="number" value={qte} onChange={e => setQte(e.target.value)} placeholder="Qté" style={inp} />
-            <input type="number" value={pu} onChange={e => setPu(e.target.value)} placeholder="Prix unit." style={inp} />
-            <button onClick={ajouterLigne} style={{ padding: "0 14px", background: C.green + "22", color: C.green, border: `1px solid ${C.green}55`, borderRadius: 8, fontWeight: "bold", cursor: "pointer" }}>+</button>
+          <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+            <input value={libreNom} onChange={e => setLibreNom(e.target.value)} placeholder="… ou une désignation libre (transport, main d'œuvre…)"
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); ajouterLibre(); } }} style={{ ...inp, flex: 1 }} />
+            <button type="button" onClick={ajouterLibre} aria-label="Ajouter la désignation libre"
+              style={{ padding: "0 14px", background: C.green + "22", color: C.green, border: `1px solid ${C.green}55`, borderRadius: 8, fontWeight: "bold", cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
+              <Icone nom="ajouter" taille={16} />
+            </button>
           </div>
 
           {/* Lignes */}
           {lignes.map((l, i) => (
-            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "5px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
-              <span style={{ color: C.text }}>{l.qte}x {l.nom}</span>
-              <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <span style={{ color: C.muted }}>{fmt(l.qte * l.pu)}</span>
-                <button onClick={() => setLignes(prev => prev.filter((_, j) => j !== i))} aria-label="Retirer la ligne" style={{ background: C.red + "22", color: C.red, border: "none", borderRadius: 8, padding: "8px 11px", cursor: "pointer", fontSize: 13 }}><Icone nom="fermer" taille={16} /></button>
-              </span>
+            <div key={i} style={{ padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                <span style={{ color: C.text, flex: 1 }}>{l.nom}</span>
+                <input type="number" inputMode="numeric" value={l.qte} onChange={e => majQte(i, e.target.value)} aria-label={`Quantité de ${l.nom}`}
+                  style={{ ...inp, width: 52, padding: "4px 6px", textAlign: "center" }} />
+                <input type="number" inputMode="numeric" value={l.pu} onChange={e => majPu(i, e.target.value)} aria-label={`Prix unitaire de ${l.nom}`}
+                  style={{ ...inp, width: 76, padding: "4px 6px", textAlign: "right" }} />
+                <button onClick={() => setLignes(prev => prev.filter((_, j) => j !== i))} aria-label={`Retirer ${l.nom}`} style={{ background: C.red + "22", color: C.red, border: "none", borderRadius: 8, padding: "8px 11px", cursor: "pointer", fontSize: 13 }}><Icone nom="fermer" taille={16} /></button>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 3 }}>
+                <span style={{ color: C.muted }}>{l.qte} × {fmt(l.pu)} = <strong style={{ color: C.text }}>{fmt(l.qte * l.pu)}</strong></span>
+                {l.aPaliers && (
+                  <span style={{ display: "flex", gap: 5, alignItems: "center" }}>
+                    <select value={l.mode} onChange={e => majMode(i, e.target.value)} aria-label={`Tarif de ${l.nom}`}
+                      style={{ padding: "3px 5px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 11 }}>
+                      <option value="auto">Auto (quantité)</option>
+                      {TARIFS.map(tr => <option key={tr.id} value={tr.id}>{tr.label}</option>)}
+                      {l.mode === "manuel" && <option value="manuel">Manuel</option>}
+                    </select>
+                    <span style={{ fontSize: 11, fontWeight: "bold", color: l.mode === "manuel" ? C.yellow : C.blue, background: (l.mode === "manuel" ? C.yellow : C.blue) + "18", borderRadius: 8, padding: "1px 6px" }}>
+                      {l.mode === "manuel" ? "prix manuel" : labelPalier(l.palier)}
+                    </span>
+                  </span>
+                )}
+              </div>
             </div>
           ))}
 
@@ -339,7 +426,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
 
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
             <button onClick={enregistrer} disabled={enCours} style={{ flex: 1, padding: 11, background: enCours ? C.muted : C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", cursor: "pointer" }}>
-              {enCours ? "..." : "💾 Créer + imprimer"}
+              {enCours ? "..." : <><Icone nom="imprimer" taille={15} style={{ verticalAlign: -3, marginRight: 6 }} />Créer + imprimer</>}
             </button>
             <button onClick={() => { reset(); setCreation(false); }} style={{ padding: "11px 16px", background: C.surface2, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 8, cursor: "pointer" }}>Annuler</button>
           </div>
@@ -348,7 +435,7 @@ export default function Documents({ produits, boutiqueActive, boutique, credits 
 
       {/* LISTE */}
       <div style={{ ...styleCarte(), padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>{LIBELLE_DOC[type]}S ({docsFiltres.length})</div>
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>{PLURIEL_DOC[type]} ({docsFiltres.length})</div>
         {docsFiltres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun document. Crée le premier ci-dessus.</div>}
         {docsFiltres.map(d => (
           <div key={d.id} style={{ padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>

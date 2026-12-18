@@ -7,7 +7,7 @@ import {
   Store, Mail, KeyRound, EyeOff, RotateCcw, HelpCircle, Palette, Moon, Sun,
   Globe, Banknote, LogOut, ChevronRight, ShieldAlert, ShieldCheck, Delete,
   Mic, SendHorizontal, Paperclip,
-  Gift, Star, Check, MessageSquareText, Smartphone, Receipt, Undo2,
+  Gift, Star, Check, MessageSquareText, Smartphone, Receipt, Undo2, Volume2,
   FileSignature, Moon as Dormant,
 } from "lucide-react";
 import { C } from "./theme";
@@ -46,7 +46,7 @@ const ICONES = {
      ici elle dit un client qui n'achète plus depuis trente jours. */
   cadeau: Gift, etoile: Star, valide: Check, sms: MessageSquareText,
   mobile: Smartphone, recu: Receipt, annulation: Undo2, devis: FileSignature,
-  dormant: Dormant, ajouter: Plus,
+  dormant: Dormant, ajouter: Plus, livraison: Truck, ecouter: Volume2,
 };
 
 // Icône simple : <Icone nom="stock" taille={20} />

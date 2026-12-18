@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import { LIBELLE_DOC, imprimerDocument } from "../documents";
+import { LIBELLE_DOC, PLURIEL_DOC, imprimerDocument } from "../documents";
 
 /* LE MOT « FACTURE » NE DOIT JAMAIS S'IMPRIMER.
 
@@ -134,5 +134,30 @@ describe("l'avertissement retiré l'est vraiment", () => {
     // Pour que personne ne réintroduise « FACTURE » en croyant bien faire.
     expect(src).toContain("BON DE VENTE");
     expect(src.toLowerCase()).toContain("amende");
+  });
+
+  /* LE PLURIEL S'ÉCRIT, IL NE SE FABRIQUE PAS.
+
+     Le titre de la liste collait un « S » à la fin du libellé. L'écran
+     affichait « DEVISS », « BON DE VENTES » et « BON DE LIVRAISONS ». En
+     français le S va sur « bons », et « devis » ne bouge pas.
+
+     Ce n'est pas qu'une faute de frappe : c'est le titre que le commerçant a
+     sous les yeux quand il tourne son téléphone vers un client. */
+  it("les pluriels sont écrits, pas fabriqués avec un S", () => {
+    expect(PLURIEL_DOC.devis).toBe("DEVIS");
+    expect(PLURIEL_DOC.facture).toBe("BONS DE VENTE");
+    expect(PLURIEL_DOC.bon_livraison).toBe("BONS DE LIVRAISON");
+  });
+
+  it("aucun pluriel n'est le libellé suivi d'un S", () => {
+    for (const cle of Object.keys(LIBELLE_DOC)) {
+      expect(PLURIEL_DOC[cle]).not.toBe(LIBELLE_DOC[cle] + "S");
+    }
+  });
+
+  it("l'écran n'ajoute plus de S au libellé", () => {
+    const src = fs.readFileSync("src/components/Documents.jsx", "utf8");
+    expect(src).not.toContain("LIBELLE_DOC[type]}S");
   });
 });

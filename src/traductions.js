@@ -77,6 +77,7 @@ export const TRADUCTIONS = {
   description:     { fr: "Description",     en: "Description",   bm: "", ff: "" },
   montant:         { fr: "Montant",         en: "Amount",        bm: "", ff: "" },
   enregistrer_vente: { fr: "Enregistrer la vente", en: "Save sale", bm: "", ff: "" },
+  enregistrer_credit: { fr: "Enregistrer le crédit", en: "Save credit",   bm: "", ff: "" },
 
   // ---- Stock ----
   catalogue:       { fr: "Catalogue",       en: "Catalog",       bm: "", ff: "" },

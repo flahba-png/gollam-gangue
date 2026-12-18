@@ -15,6 +15,17 @@ export const LIBELLE_DOC = {
   bon_livraison: "BON DE LIVRAISON",
 };
 
+// Le pluriel s'écrit, il ne se fabrique pas en collant un « S » à la fin.
+// L'écran affichait « DEVISS », « BON DE VENTES » et « BON DE LIVRAISONS » :
+// en français le S va sur « bons », pas sur « vente », et « devis » ne bouge
+// pas. C'est le titre que le commerçant a sous les yeux en montrant son
+// téléphone à un client.
+export const PLURIEL_DOC = {
+  devis: "DEVIS",
+  facture: "BONS DE VENTE",
+  bon_livraison: "BONS DE LIVRAISON",
+};
+
 // La mention « Ce document n'est pas une facture normalisée électronique »
 // a été retirée le 11 déc. 2026, à la demande du patron. Elle répondait à
 // une question que la clientèle ne pose pas : on vend une bougie et un pneu

@@ -229,7 +229,7 @@ export default function ProduitSelect({
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6,
           background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, padding: "6px 10px" }}>
           <span style={{ flex: 1, minWidth: 0, color: C.muted, fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            🎤 tu as dit : « {dit} »
+            <Icone nom="micro" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />tu as dit : « {dit} »
           </span>
           <button type="button" onMouseDown={(e) => { e.preventDefault(); oublierVocal(); }}
             aria-label="Annuler la recherche vocale"
@@ -274,7 +274,7 @@ export default function ProduitSelect({
                         style={{ position: "absolute", top: 10, right: 10, zIndex: 2, width: 30, height: 30,
                           borderRadius: 15, border: "none", background: C.surface, color: C.green,
                           fontSize: 14, cursor: "pointer", boxShadow: "0 1px 4px rgba(0,0,0,0.3)" }}>
-                        {joue && (g.ids || [g.id]).includes(joue) ? "…" : "🔊"}
+                        {joue && (g.ids || [g.id]).includes(joue) ? "…" : <Icone nom="ecouter" taille={14} />}
                       </button>
                     )}
                     {img
@@ -316,7 +316,7 @@ export default function ProduitSelect({
                     onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); ecouter(g); }}
                     style={{ flexShrink: 0, marginLeft: 6, width: 30, height: 30, borderRadius: 15,
                       border: "none", background: "transparent", color: C.green, fontSize: 14, cursor: "pointer" }}>
-                    {joue && (g.ids || [g.id]).includes(joue) ? "…" : "🔊"}
+                    {joue && (g.ids || [g.id]).includes(joue) ? "…" : <Icone nom="ecouter" taille={14} />}
                   </button>
                 )}
                 <span style={{ flexShrink: 0, marginLeft: 8, fontSize: 11, fontWeight: "bold",
