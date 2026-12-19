@@ -173,45 +173,65 @@ describe("cet écran ne sait qu'une chose : désigner un article", () => {
     }
   });
 
-  it("TERMINÉ FERME MÊME SI LE NAVIGATEUR NE RAPPELLE JAMAIS", async () => {
-    /* Une première version reculait dans l'historique et attendait que le
-       navigateur rappelle pour fermer. Ce rappel est asynchrone : s'il
-       tarde ou se perd, « Terminé » ne fait rien et le commerçant reste
-       enfermé dans le catalogue, son panier derrière lui.
+  it("VALIDER FERME, ET NE TOUCHE PAS À L'HISTORIQUE", async () => {
+    /* Le défaut du 19 déc. 2026, signalé par le patron : « on clique sur
+       terminer et puis c'est fini, ça revient dans l'accueil ». La vente
+       entière disparaissait, panier compris.
 
-       La suite complète l'a attrapé en machine chargée, mais relancée au
-       calme elle repassait au vert — donc rien ne retenait la correction.
-       Ce test enlève le rappel pour de bon : la fermeture doit tenir
-       sans lui. */
+       La cause : cet écran empilait sa propre entrée d'historique puis
+       reculait d'un cran. Or Gollam tient déjà un compteur unique des
+       panneaux ouverts (retour.js) qui pose les entrées lui-même. Reculer
+       dans son dos lui faisait voir la couche « onglet » comme la plus
+       haute, et il faisait ce qu'on lui demande alors : revenir à l'écran
+       précédent, l'accueil.
+
+       Le catalogue ne doit donc PLUS JAMAIS toucher à l'historique. On le
+       vérifie en comportement, pas en lisant le texte du fichier : un appel
+       ailleurs dans le code passerait sous un garde textuel. */
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    const avant = vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+    const go = vi.spyOn(window.history, "go").mockImplementation(() => {});
     try {
       const { onFermer, user } = poser({ panier: [{ produitId: 2, qte: 1, pu: 2000 }] });
-      await user.click(screen.getByRole("button", { name: /^terminé$/i }));
+      await user.click(screen.getByRole("button", { name: /^valider$/i }));
+      /* Le mot compte : « Terminé » se lisait comme « je m'en vais », et
+         sortir peut vouloir dire annuler pour qui lit mal. */
       expect(onFermer).toHaveBeenCalled();
-      // L'entrée d'historique est quand même dépilée, pour que le bouton
-      // retour du téléphone reste juste.
-      expect(back).toHaveBeenCalled();
-    } finally { back.mockRestore(); }
+      expect(back).not.toHaveBeenCalled();
+      expect(avant).not.toHaveBeenCalled();
+      expect(go).not.toHaveBeenCalled();
+    } finally { back.mockRestore(); avant.mockRestore(); go.mockRestore(); }
   });
 
-  it("la flèche de retour ferme aussi sans le rappel", async () => {
+  it("la flèche de retour ferme aussi, sans toucher à l'historique", async () => {
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    const avant = vi.spyOn(window.history, "pushState").mockImplementation(() => {});
     try {
       const { onFermer, user } = poser();
       await user.click(screen.getByLabelText("Revenir à la saisie"));
       expect(onFermer).toHaveBeenCalled();
-    } finally { back.mockRestore(); }
+      expect(back).not.toHaveBeenCalled();
+      expect(avant).not.toHaveBeenCalled();
+    } finally { back.mockRestore(); avant.mockRestore(); }
   });
 
-  it("le bouton retour du téléphone ferme l'écran, pas la vente", () => {
-    /* Sans ça, sur Android, le retour quitterait l'écran de saisie en
-       emportant le panier en cours. Et toutes les fermetures passent par
-       le même chemin, sinon une entrée d'historique resterait derrière. */
-    const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
-    expect(s).toMatch(/window\.history\.pushState/);
-    expect(s).toMatch(/addEventListener\("popstate"/);
-    expect(s).toMatch(/window\.history\.back\(\)/);
-    expect(s).not.toMatch(/onClick=\{onFermer\}/);
+  it("UN SEUL GARDIEN DE L'HISTORIQUE DANS TOUTE L'APPLICATION", () => {
+    /* retour.js est le seul endroit qui a le droit d'empiler ou de dépiler.
+       Deux autorités sur l'historique, c'est la garantie qu'il devienne
+       faux — c'est exactement ce qui est arrivé. */
+    const cat = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    expect(cat).not.toMatch(/history/);
+  });
+
+  it("le catalogue s'annonce comme une couche, et l'app gère le retour", () => {
+    /* C'est le remplacement : l'écran de vente dit « une couche est
+       ouverte, voilà comment la fermer », et le compteur unique fait le
+       reste — comme pour Réglages ou la Recherche. */
+    const saisie = readFileSync("src/components/SaisieForm.jsx", "utf8");
+    expect(saisie).toMatch(/onCouche/);
+    const app = readFileSync("src/App.jsx", "utf8");
+    expect(app).toMatch(/nom: "catalogue"/);
+    expect(app).toMatch(/onCouche=\{setCoucheVente\}/);
   });
 
   it("l'écran de saisie ouvre bien le catalogue", () => {

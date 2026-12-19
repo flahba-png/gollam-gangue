@@ -46,41 +46,28 @@ export default function CatalogueArticles({
      et celui qui ne sait pas le referme d'un geste pour voir les photos. */
   useEffect(() => { champ.current && champ.current.focus(); }, []);
 
-  /* FERMER AVEC LE BOUTON RETOUR DU TÉLÉPHONE. Sans ça, sur Android, le
-     retour quitterait l'écran de saisie en emportant le panier en cours.
+  /* FERMER AVEC LE BOUTON RETOUR DU TÉLÉPHONE : PAS NOUS, L'APPLICATION.
 
-     TOUTES LES FERMETURES PASSENT PAR LE MÊME CHEMIN. On empile une entrée
-     d'historique à l'ouverture ; « Terminé » et la flèche ne ferment pas
-     directement, ils reculent d'un cran, ce qui déclenche la même sortie.
-     Sinon l'entrée empilée resterait derrière, et le premier appui sur le
-     bouton retour du téléphone ne ferait rien du tout — le commerçant
-     appuierait deux fois et sortirait de sa vente. */
-  const pousse = useRef(false);
-  useEffect(() => {
-    window.history.pushState({ catalogue: true }, "");
-    pousse.current = true;
-    const onPop = () => { pousse.current = false; onFermer && onFermer(); };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, [onFermer]);
+     Première version : cet écran empilait lui-même une entrée d'historique
+     et reculait d'un cran pour se fermer. C'était faux, et le patron l'a vu
+     tout de suite sur son téléphone le 19 déc. 2026 : « on clique sur
+     terminer et puis c'est fini, ça revient dans l'accueil » — la vente
+     entière disparaissait, panier compris.
 
-  /* ON FERME TOUT DE SUITE, SANS ATTENDRE LE NAVIGATEUR.
+     La raison. Gollam gère déjà le geste de retour, dans retour.js : un
+     compteur suit exactement le nombre de panneaux ouverts et pose ou retire
+     les entrées d'historique lui-même. En empilant une entrée dans son dos,
+     puis en reculant, on déclenchait son gestionnaire avec un cran qu'il
+     n'attendait pas. Il voyait alors la couche « onglet » comme la plus
+     haute ouverte, et faisait ce qu'on lui demande dans ce cas : revenir à
+     l'écran précédent, c'est-à-dire l'accueil.
 
-     Une première version reculait dans l'historique et laissait le
-     navigateur rappeler pour fermer. C'était fragile : le rappel est
-     asynchrone, et s'il tarde — ou se perd — « Terminé » ne fait rien et
-     le commerçant reste enfermé dans le catalogue, son panier derrière.
-     Les tests l'ont attrapé en machine chargée avant que le terrain ne le
-     fasse.
-
-     On ferme donc directement, et on dépile l'entrée d'historique en
-     parallèle pour que le bouton retour du téléphone reste juste. Le
-     rappel finira par arriver et refermera un écran déjà fermé : sans
-     effet. */
-  const fermer = () => {
-    if (pousse.current) { pousse.current = false; window.history.back(); }
-    onFermer && onFermer();
-  };
+     On ne touche donc plus du tout à l'historique ici. Le catalogue
+     s'annonce comme une couche auprès de l'application (voir la prop
+     onCouche dans SaisieForm), exactement comme Réglages ou la Recherche,
+     et c'est le compteur unique qui s'occupe du retour. Une seule autorité
+     sur l'historique : c'est la seule façon qu'il reste juste. */
+  const fermer = () => { onFermer && onFermer(); };
 
   const groupes = useMemo(() => grouperProduits(produits), [produits]);
 
@@ -273,7 +260,7 @@ export default function CatalogueArticles({
       {nbPanier > 0 && (
         <div style={{
           /* Et en bas, au-dessus des trois boutons d'Android, sinon
-             « Terminé » se retrouve sous le bouton retour du téléphone. */
+             « Valider » se retrouve sous le bouton retour du téléphone. */
           display: "flex", alignItems: "center", gap: 10,
           padding: "11px 13px", paddingBottom: "calc(11px + var(--marge-bas))",
           background: C.surface, borderTop: `1px solid ${C.green}55`, flexShrink: 0,
@@ -286,7 +273,11 @@ export default function CatalogueArticles({
             style={{
               background: C.green, color: "#FFFFFF", fontWeight: "bold", fontSize: 14,
               border: "none", borderRadius: 9, padding: "11px 20px", cursor: "pointer",
-            }}>Terminé</button>
+            }}>{/* « Terminé » se lisait comme « j'ai fini, je m'en vais ». Pour
+                   quelqu'un qui lit mal, sortir peut vouloir dire annuler —
+                   le patron a eu le doute lui-même le 19 déc. 2026, donc les
+                   commerçants l'auront. « Valider » dit ce que la personne
+                   croit faire : je confirme mon choix. */}Valider</button>
         </div>
       )}
     </div>

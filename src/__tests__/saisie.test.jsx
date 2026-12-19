@@ -35,7 +35,7 @@ const choisirDansCatalogue = async (user, nom) => {
   const champ = await screen.findByLabelText(/rechercher un article/i);
   await user.type(champ, nom.slice(0, 6));
   await user.click(await screen.findByLabelText(`Ajouter ${nom}`));
-  await user.click(screen.getByRole("button", { name: /^terminé$/i }));
+  await user.click(screen.getByRole("button", { name: /^valider$/i }));
   await waitFor(() => expect(screen.queryByLabelText(/rechercher un article/i)).toBeNull());
 };
 

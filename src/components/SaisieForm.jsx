@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import ClientSelect from "./ClientSelect";
 import { C, fmt, MODES_PAIEMENT, styleCarte, R, todayISO, isoVersFr } from "../theme";
 import { Icone } from "../icones";
@@ -9,7 +9,7 @@ import CatalogueArticles from "./CatalogueArticles";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
 
 // Formulaire de saisie : panier multi-articles pour vente/crédit, simple pour stock/dépense
-export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [], journal = [], moi = "" }) {
+export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [], journal = [], moi = "", onCouche = null }) {
   const [type, setType] = useState(estEntrepot ? "ajout" : "vente"); // vente | ajout | depense | credit
 
   /* LE GRAND ÉCRAN DE CHOIX D'ARTICLES.
@@ -19,6 +19,20 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
      catalogue en plein écran : de grandes photos, et on en prend plusieurs
      de suite sans aller-retour. */
   const [catalogueOuvert, setCatalogueOuvert] = useState(false);
+
+  /* LE CATALOGUE S'ANNONCE À L'APPLICATION, QUI SEULE GÈRE LE RETOUR.
+
+     Gollam tient un compteur unique des panneaux ouverts (retour.js) et pose
+     lui-même les entrées d'historique. Un écran qui en empile une de son
+     côté le fait mentir, et le geste de retour renvoie alors à l'accueil en
+     emportant la vente — c'est ce qui s'est passé le 19 déc. 2026. On se
+     contente donc de dire « une couche est ouverte, voilà comment la
+     fermer », et l'application fait le reste, comme pour Réglages. */
+  useEffect(() => {
+    if (!onCouche) return;
+    if (catalogueOuvert) onCouche({ fermer: () => setCatalogueOuvert(false) });
+    else onCouche(null);
+  }, [catalogueOuvert, onCouche]);
 
   // DATE DE L'OPÉRATION (date métier, pas l'instant de la saisie).
   // Par défaut aujourd'hui. On peut reculer pour rattraper un jour non saisi

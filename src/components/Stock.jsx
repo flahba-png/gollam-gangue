@@ -111,6 +111,57 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   // les chercher ici, une seule fois à l'ouverture de l'onglet Stock.
   const [photos, setPhotos] = useState({});     // id produit -> data URL pleine
   const [vignettes, setVignettes] = useState({}); // id produit -> data URL mini
+  /* ===== LES ANCIENNES PHOTOS REDEVIENNENT VISIBLES EN VENTE =====
+
+     Chaque article porte deux images : la photo pleine, et une miniature
+     légère fabriquée à partir d'elle. L'écran de vente ne charge QUE la
+     miniature — charger les photos pleines de tout le stock sur un téléphone
+     en données mobiles serait insupportable. Conséquence : un article
+     photographié AVANT l'arrivée des miniatures a bien sa photo, mais aucune
+     miniature, et il sort donc sans image en vente. Ici, dans Stock, il
+     s'affiche quand même (voir vignetteDe plus bas) — d'où le signalement du
+     patron le 19 déc. 2026 : « les anciennes photos là ne sont pas là par
+     hasard ». Il les voit dans Stock, pas en vente.
+
+     Les réparer à la main n'était une réponse que pour lui. Chacun des
+     commerçants a ses propres anciens articles, et personne ne peut aller
+     les corriger chez eux. La réparation doit donc se faire toute seule.
+
+     Cet écran a déjà téléchargé la photo pleine : la miniature se fabrique
+     sur place, sans un octet de plus, et s'enregistre. Chaque commerçant
+     répare son propre stock en ouvrant Stock une fois.
+
+     Trois précautions.
+     On n'écrit QUE la colonne de la miniature, et seulement là où elle est
+     vide : la photo d'origine n'est jamais touchée.
+     On n'essaie chaque article qu'une fois par session (dejaTente) : sans ça
+     un article dont l'écriture échoue serait repris à chaque passage de
+     l'effet, en boucle.
+     On y va un par un, avec une pause : ces téléphones ont deux cœurs, et
+     redimensionner vingt images d'affilée ferait saccader l'écran pendant
+     que le commerçant s'en sert. Personne n'attend après cette réparation —
+     elle peut prendre son temps. */
+  const dejaTente = useRef(new Set());
+  const reparerVignettes = async (data) => {
+    const aFaire = (data || []).filter(p =>
+      p.photo && !p.photo_min && !dejaTente.current.has(p.id));
+    for (const p of aFaire) {
+      dejaTente.current.add(p.id);
+      try {
+        const mini = await vignetteDepuisDataUrl(p.photo, VIGNETTE_PX, VIGNETTE_Q);
+        if (!mini) continue;
+        const { error } = await supabase.from("produits")
+          .update({ photo_min: mini }).eq("id", p.id).is("photo_min", null);
+        /* Hors ligne ou base occupée : on ne dit rien et on ne casse rien.
+           L'article reste exactement comme avant, et la prochaine ouverture
+           de Stock retentera. */
+        if (error) continue;
+        setVignettes(v => ({ ...v, [p.id]: mini }));
+      } catch { /* une photo illisible ne doit pas arrêter les suivantes */ }
+      await new Promise(r => setTimeout(r, 120));
+    }
+  };
+
   useEffect(() => {
     let annule = false;
     if (!boutiqueId) { setPhotos({}); setVignettes({}); return; }
@@ -133,6 +184,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
           return;
         }
         ranger(data);
+        reparerVignettes(data);
       });
     return () => { annule = true; };
   }, [boutiqueId, produits.length]);

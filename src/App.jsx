@@ -220,6 +220,16 @@ export default function App() {
   const [compteOuvert, setCompteOuvert] = useState(false);
   const [rechercheOuverte, setRechercheOuverte] = useState(false);
 
+  /* LE CATALOGUE D'ARTICLES EST UNE COUCHE COMME LES AUTRES.
+
+     Il est ouvert depuis l'écran de vente, pas d'ici, mais le geste de
+     retour n'a qu'un seul gardien : le compteur de retour.js. L'écran de
+     vente nous dit donc qu'une couche est ouverte et comment la fermer,
+     et c'est tout. Quand le catalogue gérait son propre historique, le
+     retour — et même le bouton « Terminé » — renvoyaient à l'accueil en
+     emportant la vente en cours (19 déc. 2026). */
+  const [coucheVente, setCoucheVente] = useState(null);
+
   /* Le geste « retour » (glisser depuis le bord, ou le bouton d'Android).
      Avant, ce geste QUITTAIT l'app, même avec un panneau ouvert en pleine
      vente. Les couches sont listées du dessous vers le dessus : le retour
@@ -240,6 +250,9 @@ export default function App() {
       { nom: "choixLieu", actif: choixLieu, fermer: () => setChoixLieu(false) },
       { nom: "compte", actif: compteOuvert, fermer: () => setCompteOuvert(false) },
       { nom: "recherche", actif: rechercheOuverte, fermer: () => setRechercheOuverte(false) },
+      /* En dernier : c'est la couche la plus haute. Le catalogue est posé
+         par-dessus la vente, et le retour doit le fermer lui d'abord. */
+      { nom: "catalogue", actif: !!coucheVente, fermer: () => coucheVente && coucheVente.fermer() },
     ],
     () => true
   );
@@ -1948,7 +1961,7 @@ export default function App() {
                 <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Vue globale active.<br />Choisis une boutique précise en haut pour enregistrer une opération.
               </div>
             ) : (
-              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} />
+              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} onCouche={setCoucheVente} />
             )}
           </div>
         )}
