@@ -136,7 +136,17 @@ export default function CatalogueArticles({
     }}>
       {/* BARRE DU HAUT : revenir, chercher, parler. */}
       <div style={{
-        display: "flex", alignItems: "center", gap: 9, padding: "11px 12px",
+        /* SOUS L'HEURE ET LA BATTERIE, PAS DEDANS.
+
+           L'app est dessinée bord à bord. Un écran posé en `fixed inset: 0`
+           commence donc tout en haut du téléphone — c'est-à-dire derrière la
+           barre de statut. Signalé par le patron le 19 déc. 2026 : « la
+           recherche se coince en haut à la barre des heures et les batteries
+           les réseaux ». Tout le reste de l'app passe déjà par
+           --marge-haut / --marge-bas (voir index.css) ; ce nouvel écran avait
+           été écrit sans. Même variable, pour que les deux bougent ensemble. */
+        display: "flex", alignItems: "center", gap: 9,
+        padding: "11px 12px", paddingTop: "calc(11px + var(--marge-haut))",
         borderBottom: `1px solid ${C.border}`, flexShrink: 0,
       }}>
         <button type="button" onClick={fermer} aria-label="Revenir à la saisie"
@@ -183,7 +193,13 @@ export default function CatalogueArticles({
       )}
 
       {/* LES ARTICLES. */}
-      <div style={{ flex: 1, overflowY: "auto", padding: 9, WebkitOverflowScrolling: "touch" }}>
+      {/* Quand le panier est vide il n'y a pas de barre en bas : c'est la
+          grille elle-même qui doit s'arrêter avant les boutons du téléphone,
+          sinon le dernier rang d'articles est inatteignable. */}
+      <div style={{
+        flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch",
+        padding: 9, paddingBottom: `calc(9px + ${nbPanier > 0 ? "0px" : "var(--marge-bas)"})`,
+      }}>
         {filtres.length === 0 ? (
           <div style={{ color: C.muted, fontSize: 13, fontStyle: "italic", padding: "18px 4px", textAlign: "center" }}>
             {famille ? `Aucun article dans « ${famille} » ne correspond.` : "Aucun article ne correspond."}
@@ -256,7 +272,10 @@ export default function CatalogueArticles({
       {/* LE PANIER, EN BAS, TOUJOURS VISIBLE. */}
       {nbPanier > 0 && (
         <div style={{
-          display: "flex", alignItems: "center", gap: 10, padding: "11px 13px",
+          /* Et en bas, au-dessus des trois boutons d'Android, sinon
+             « Terminé » se retrouve sous le bouton retour du téléphone. */
+          display: "flex", alignItems: "center", gap: 10,
+          padding: "11px 13px", paddingBottom: "calc(11px + var(--marge-bas))",
           background: C.surface, borderTop: `1px solid ${C.green}55`, flexShrink: 0,
         }}>
           <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: C.muted }}>

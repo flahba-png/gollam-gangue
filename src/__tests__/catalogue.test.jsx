@@ -292,3 +292,25 @@ describe("détrompeurs : rendre l'erreur visible avant qu'elle coûte", () => {
     expect(corps).toMatch(/qte: copie\[i\]\.qte \+ q/);
   });
 });
+
+/* ========================================================================
+   LES BARRES DU TÉLÉPHONE
+
+   Un écran en `fixed inset: 0` commence derrière l'heure, la batterie et le
+   réseau, et finit derrière les boutons d'Android. Tout le reste de l'app
+   s'en protège depuis le 7 déc. 2026 avec --marge-haut / --marge-bas ; ce
+   nouvel écran, lui, avait été écrit sans — vu sur le téléphone du patron le
+   19 déc. 2026. Le garde est au niveau du fichier : jsdom n'applique pas
+   env(safe-area-inset-*), donc aucun rendu ne pourrait l'attraper.
+   ======================================================================== */
+describe("Le catalogue reste à l'écart des barres du téléphone", () => {
+  const src = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+
+  it("laisse la place de la barre de statut au-dessus de la recherche", () => {
+    expect(src).toMatch(/paddingTop:\s*"calc\([^"]*var\(--marge-haut\)\)"/);
+  });
+
+  it("laisse la place des boutons du téléphone en bas", () => {
+    expect(src).toMatch(/var\(--marge-bas\)/);
+  });
+});
