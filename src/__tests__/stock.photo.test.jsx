@@ -137,7 +137,16 @@ describe("Photo de l'article : atteindre l'appareil photo", () => {
     // réduite : c'est la vignette qui rend la grille de vente transportable.
     expect(tailles).toContain(undefined);
     const mini = tailles.find(t => typeof t === "number");
-    expect(mini).toBeLessThanOrEqual(200);
+    /* La borne dit « BIEN PLUS PETITE QUE LA PHOTO D'ORIGINE » (900 px), pas
+       un chiffre précis. Elle valait 200 ; la vignette est passée à 320 le
+       18 déc. 2026 pour rester nette quand on l'agrandit, puisqu'un écran
+       ordinaire demande deux vrais pixels pour chaque pixel affiché.
+
+       On garde une borne, parce que ce qu'elle protège tient toujours : un
+       catalogue entier doit pouvoir se synchroniser sur un réseau faible.
+       Si quelqu'un remonte la vignette vers la pleine taille, ce test doit
+       encore sauter. */
+    expect(mini).toBeLessThanOrEqual(400);
     expect(mini).toBeGreaterThan(0);
   });
 });

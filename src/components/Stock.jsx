@@ -49,8 +49,27 @@ const TRIS = [
 // Vignette de la grille de vente : ~2 Ko par article au lieu de ~50 Ko pour
 // la photo pleine. C'est l'écart qui décide si un catalogue entier peut
 // s'afficher en images sur un téléphone en réseau faible, ou pas.
-const VIGNETTE_PX = 200;
-const VIGNETTE_Q = 0.62;
+/* LA MINIATURE DOIT RESTER NETTE QUAND ON L'AGRANDIT.
+
+   À 200 px elle était nette tant qu'on l'affichait à 94 px. Dès qu'on
+   l'affiche plus grand — et c'est tout l'intérêt des photos pour un
+   commerçant qui ne lit pas — elle devient floue : un écran ordinaire
+   demande deux vrais pixels pour chaque pixel affiché.
+
+   320 px couvre un affichage jusqu'à 160 px sur ces écrans. Le prix : une
+   douzaine de kilo-octets par article au lieu de quelques-uns, donc une
+   synchronisation un peu plus lourde au premier chargement. Arbitrage
+   assumé par le patron le 18 déc. 2026 : « il faut faire tout pour que
+   les photos soient lisibles ».
+
+   Les articles déjà photographiés gardent leur miniature de 200 px
+   jusqu'à leur prochaine modification ; la photo d'origine (900 px)
+   reste en base, donc rien n'est perdu.
+
+   Les photos de CLIENTS gardent 200 px (voir SuiviClient.jsx) : elles
+   s'affichent en petit, les agrandir coûterait du poids pour rien. */
+const VIGNETTE_PX = 320;
+const VIGNETTE_Q = 0.68;
 
 export default function Stock({ produits, boutiqueId, boutique, onRefresh, fournisseurs = [], onTransfer, voirPrixAchat = true, peutModifier = true, onAudit, onStatut }) {
   const [recherche, setRecherche] = useState("");

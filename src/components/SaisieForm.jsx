@@ -103,8 +103,54 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
   };
 
   const retirerLigne = (id) => setPanier(prev => prev.filter(l => l.produitId !== id));
-  const majQte = (id, q) => setPanier(prev => prev.map(l => l.produitId === id ? recalcLigne({ ...l, qte: Math.max(1, parseInt(q) || 1) }) : l));
-  const majPu = (id, v) => setPanier(prev => prev.map(l => l.produitId === id ? { ...l, pu: Math.max(0, parseInt(v) || 0), mode: "manuel" } : l));
+  /* ON POUVAIT PAS EFFACER LE 1.
+
+     L'ancien code faisait `parseInt(q) || 1` à chaque frappe : effacer le
+     chiffre laissait le champ vide une fraction de seconde, puis le 1
+     revenait tout seul. Pour mettre 3, le commerçant devait se battre avec
+     son propre champ — signalé par le patron le 18 déc. 2026 : « c'est
+     comme si le 1 vient automatiquement ».
+
+     On garde donc le texte EN COURS DE FRAPPE à part du panier. Le champ
+     peut rester vide le temps qu'on tape ; le panier, lui, ne reçoit qu'un
+     nombre valide, et la remise à 1 n'a lieu qu'en QUITTANT le champ. Le
+     reste de l'écran ne voit jamais de quantité absurde. */
+  const [qteEnCours, setQteEnCours] = useState({});
+
+  const majQte = (id, q) => {
+    setQteEnCours(prev => ({ ...prev, [id]: q }));
+    const n = parseInt(q, 10);
+    if (Number.isFinite(n) && n >= 1) {
+      setPanier(prev => prev.map(l => l.produitId === id ? recalcLigne({ ...l, qte: n }) : l));
+    }
+  };
+
+  /* En quittant le champ, on range le brouillon et l'affichage retrouve la
+     DERNIÈRE QUANTITÉ VALIDE — pas 1. Quelqu'un qui efface puis renonce
+     récupère ce qu'il avait, au lieu de voir son 3 redevenir 1 en silence.
+     Le repli sur 1 ne sert que si le panier tenait déjà une valeur absurde. */
+  const finQte = (id) => {
+    setQteEnCours(prev => { const c = { ...prev }; delete c[id]; return c; });
+    setPanier(prev => prev.map(l =>
+      l.produitId === id ? recalcLigne({ ...l, qte: Math.max(1, parseInt(l.qte, 10) || 1) }) : l));
+  };
+  // Le prix souffrait du même défaut : effacer le dernier chiffre remettait
+  // 0 aussitôt, donc impossible de retaper un montant proprement.
+  const [puEnCours, setPuEnCours] = useState({});
+
+  const majPu = (id, v) => {
+    setPuEnCours(prev => ({ ...prev, [id]: v }));
+    const n = parseInt(v, 10);
+    if (Number.isFinite(n) && n >= 0) {
+      setPanier(prev => prev.map(l => l.produitId === id ? { ...l, pu: n, mode: "manuel" } : l));
+    }
+  };
+
+  const finPu = (id) => {
+    setPuEnCours(prev => { const c = { ...prev }; delete c[id]; return c; });
+    setPanier(prev => prev.map(l =>
+      l.produitId === id ? { ...l, pu: Math.max(0, parseInt(l.pu, 10) || 0) } : l));
+  };
   const setModeLigne = (id, mode) => setPanier(prev => prev.map(l => l.produitId === id ? recalcLigne({ ...l, mode }) : l));
 
   const totalPanier = panier.reduce((s, l) => s + l.qte * l.pu, 0);
@@ -358,28 +404,47 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
             <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 8 }}><Icone nom="panier" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />PANIER ({panier.length})</div>
             {panier.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun article. Ajoute des produits ci-dessus.</div>}
             {panier.length > 0 && (
-              <div style={{ display: "flex", gap: 6, fontSize: 11, color: C.muted, fontWeight: "bold", padding: "0 0 4px", letterSpacing: 0.3 }}>
-                <span style={{ flex: 1 }}>ARTICLE</span>
-                <span style={{ width: 82, textAlign: "center" }}>PRIX UNIT.</span>
-                <span style={{ width: 46, textAlign: "center" }}>QTÉ</span>
-                <span style={{ width: 18 }} />
+              <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", padding: "0 0 4px", letterSpacing: 0.3 }}>
+                ARTICLE · PRIX · QUANTITÉ
               </div>
             )}
             {panier.map(l => (
               <div key={l.produitId} style={{ padding: "6px 0", borderBottom: `1px solid ${C.border}` }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ color: C.text, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {l.nom}
-                      {l.promo > 0 && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: "bold", color: C.red, background: C.red + "18", borderRadius: 8, padding: "1px 6px" }}><Icone nom="promotions" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />−{l.promo}%</span>}
-                    </div>
-                    <div style={{ color: C.muted, fontSize: 11 }}>{fmt(l.pu)} × {l.qte} = <b style={{ color: C.green }}>{fmt(l.pu * l.qte)}</b></div>
+                {/* LA PHOTO RESTE JUSQU'À L'ENREGISTREMENT. Le commerçant
+                    vient de choisir son article par l'image ; sans elle ici,
+                    il ne peut plus vérifier ce qu'il vend sans lire. */}
+                <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                  {vignettes[l.produitId]
+                    ? <img src={vignettes[l.produitId]} alt="" style={{ width: 38, height: 38, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} />
+                    : <div style={{ width: 38, height: 38, borderRadius: 7, background: C.surface, flexShrink: 0 }} />}
+                  <div style={{ flex: 1, minWidth: 0, color: C.text, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {l.nom}
+                    {l.promo > 0 && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: "bold", color: C.red, background: C.red + "18", borderRadius: 8, padding: "1px 6px" }}><Icone nom="promotions" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />−{l.promo}%</span>}
                   </div>
-                  <input type="number" min="0" inputMode="numeric" value={l.pu} onChange={e => majPu(l.produitId, e.target.value)} title="Prix unitaire (modifiable)"
-                    style={{ width: 82, padding: "5px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "right" }} />
-                  <input type="number" min="1" value={l.qte} onChange={e => majQte(l.produitId, e.target.value)} title="Quantité"
-                    style={{ width: 46, padding: "5px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "center" }} />
-                  <button type="button" onClick={() => retirerLigne(l.produitId)} aria-label="Retirer du panier" style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "9px 11px", borderRadius: 8, fontSize: 13, cursor: "pointer" }}><Icone nom="fermer" taille={16} /></button>
+                  {/* LE RETRAIT S'ÉLOIGNE DU CHIFFRE. Collé à la quantité, un
+                      doigt qui glisse effaçait l'article au lieu de le compter. */}
+                  <button type="button" onClick={() => retirerLigne(l.produitId)} aria-label="Retirer du panier"
+                    style={{ background: "none", border: "none", color: C.muted, padding: "6px 2px 6px 14px",
+                             fontSize: 13, cursor: "pointer", flexShrink: 0 }}><Icone nom="fermer" taille={16} /></button>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, paddingLeft: 47 }}>
+                  <input type="number" min="0" inputMode="numeric" title="Prix unitaire (modifiable)"
+                    value={puEnCours[l.produitId] ?? l.pu}
+                    onFocus={e => e.target.select()}
+                    onChange={e => majPu(l.produitId, e.target.value)}
+                    onBlur={() => finPu(l.produitId)}
+                    style={{ width: 76, padding: "7px 6px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 7, color: C.text, fontSize: 12, textAlign: "right" }} />
+                  {/* LE CHIFFRE EST SÉLECTIONNÉ DÈS QU'ON TOUCHE LE CHAMP :
+                      taper 3 remplace le 1, sans avoir à l'effacer d'abord. */}
+                  <input type="number" min="1" inputMode="numeric" title="Quantité"
+                    value={qteEnCours[l.produitId] ?? l.qte}
+                    onFocus={e => e.target.select()}
+                    onChange={e => majQte(l.produitId, e.target.value)}
+                    onBlur={() => finQte(l.produitId)}
+                    style={{ width: 62, padding: "7px 6px", background: C.surface, border: `1px solid ${C.green}66`, borderRadius: 7, color: C.text, fontSize: 15, fontWeight: "bold", textAlign: "center" }} />
+                  <span style={{ flex: 1, textAlign: "right", fontSize: 13, fontWeight: "bold", color: C.green }}>
+                    {fmt(l.pu * l.qte)}
+                  </span>
                 </div>
                 {/* Sélecteur de tarif (uniquement si le produit a des prix de gros) */}
                 {l.aPaliers && (
@@ -460,7 +525,17 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
           </div>
 
           {!mixte ? (
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            /* UNE VRAIE GRILLE, PAS UN ENROULEMENT.
+
+               Avant : « prends un tiers, et étire-toi s'il reste de la place ».
+               La première rangée tenait trois boutons à un tiers chacun, la
+               seconde n'en avait plus que deux — qui s'étiraient à la moitié.
+               Les bords ne tombaient pas en face. Signalé le 18 déc. 2026.
+
+               Trois colonnes fixes : MTN et Moov gardent la largeur d'un
+               tiers, alignés sous Espèces et Wave, et la dernière case reste
+               vide. Tient quel que soit le nombre de modes de paiement. */
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
               {MODES_PAIEMENT.map(m => (
                 <button key={m.id} type="button" onClick={() => setModePaiement(m.id)}
                   style={{ flex: "1 1 30%", padding: "8px 4px", borderRadius: 8, fontSize: 11, fontWeight: "bold", cursor: "pointer",
