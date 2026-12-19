@@ -5,6 +5,7 @@ import MicroRecherche from "./MicroRecherche";
 import { meilleursNoms } from "../vocal";
 import { grouperProduits, filtrerGroupes, vignetteDeGroupe, famillesDe, garderFamille } from "../catalogue";
 import { useEcoute } from "../useEcoute";
+import { useCouche } from "../couches";
 
 /* LE GRAND ÉCRAN POUR CHOISIR SES ARTICLES.
 
@@ -67,6 +68,12 @@ export default function CatalogueArticles({
      onCouche dans SaisieForm), exactement comme Réglages ou la Recherche,
      et c'est le compteur unique qui s'occupe du retour. Une seule autorité
      sur l'historique : c'est la seule façon qu'il reste juste. */
+  /* Il s'inscrit depuis ici, et non chez ceux qui l'ouvrent : la vente et
+     la réception de stock s'en trouvent couvertes d'un coup, et un
+     troisième écran le serait aussi. Le composant n'existe que lorsqu'il
+     est à l'image, d'où le `true`. */
+  useCouche("catalogue", true, () => onFermer && onFermer());
+
   const fermer = () => { onFermer && onFermer(); };
 
   const groupes = useMemo(() => grouperProduits(produits), [produits]);

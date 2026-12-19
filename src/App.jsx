@@ -56,6 +56,7 @@ import { synchroniserFilets, tailleFilet } from "./fallback";
 import { ecrireOperation, choisirCreditAAnnuler } from "./operations";
 import { Squelette, SqueletteKpi } from "./components/Etats";
 import Verrou from "./components/Verrou";
+import { ContexteCouches, usePileCouches, useCouche } from "./couches";
 import {
   verrouPose, verrouPossible, retirerVerrou, poserVerrou,
   listeComptes, retirerCompte, compteActif, oublierCompteActif,
@@ -220,15 +221,17 @@ export default function App() {
   const [compteOuvert, setCompteOuvert] = useState(false);
   const [rechercheOuverte, setRechercheOuverte] = useState(false);
 
-  /* LE CATALOGUE D'ARTICLES EST UNE COUCHE COMME LES AUTRES.
+  /* LES PANNEAUX POSÉS PAR-DESSUS LES ÉCRANS S'INSCRIVENT TOUT SEULS.
 
-     Il est ouvert depuis l'écran de vente, pas d'ici, mais le geste de
-     retour n'a qu'un seul gardien : le compteur de retour.js. L'écran de
-     vente nous dit donc qu'une couche est ouverte et comment la fermer,
-     et c'est tout. Quand le catalogue gérait son propre historique, le
-     retour — et même le bouton « Terminé » — renvoyaient à l'accueil en
-     emportant la vente en cours (19 déc. 2026). */
-  const [coucheVente, setCoucheVente] = useState(null);
+     Le geste de retour n'a qu'un seul gardien : le compteur de retour.js.
+     Un panneau qui s'en occupe lui-même le fait mentir, et un panneau qui
+     ne s'annonce pas du tout le laisse croire que rien n'est ouvert — dans
+     les deux cas le retour quitte l'écran en emportant ce qui était en
+     train d'être fait. C'est arrivé le 19 déc. 2026 avec le catalogue
+     d'articles, puis on l'a retrouvé sur le scanner et huit autres
+     panneaux. Chacun s'inscrit maintenant depuis chez lui, en une ligne
+     (voir couches.js). */
+  const { couches: couchesPosees, api: apiCouches } = usePileCouches();
 
   /* Le geste « retour » (glisser depuis le bord, ou le bouton d'Android).
      Avant, ce geste QUITTAIT l'app, même avec un panneau ouvert en pleine
@@ -250,13 +253,17 @@ export default function App() {
       { nom: "choixLieu", actif: choixLieu, fermer: () => setChoixLieu(false) },
       { nom: "compte", actif: compteOuvert, fermer: () => setCompteOuvert(false) },
       { nom: "recherche", actif: rechercheOuverte, fermer: () => setRechercheOuverte(false) },
-      /* En dernier : c'est la couche la plus haute. Le catalogue est posé
-         par-dessus la vente, et le retour doit le fermer lui d'abord. */
-      { nom: "catalogue", actif: !!coucheVente, fermer: () => coucheVente && coucheVente.fermer() },
+      /* Puis les panneaux inscrits par les écrans eux-mêmes, dans leur
+         ordre d'ouverture : le dernier ouvert est le plus haut, c'est donc
+         lui que le retour ferme en premier. */
+      ...couchesPosees.map(c => ({ nom: c.nom, actif: true, fermer: c.fermer })),
     ],
     () => true
   );
   const [surveillanceOuverte, setSurveillanceOuverte] = useState(false);
+  /* La surveillance est posée par-dessus l'écran : un geste de retour doit
+     la refermer, pas changer d'écran derrière elle. */
+  useCouche("surveillance", surveillanceOuverte, () => setSurveillanceOuverte(false));
   const [docPrefill, setDocPrefill] = useState(null);
   const [clientsManuels, setClientsManuels] = useState([]);
   const [promotions, setPromotions] = useState([]);
@@ -1736,6 +1743,7 @@ export default function App() {
   }
 
   return (
+    <ContexteCouches.Provider value={apiCouches}>
     <div className="app-shell" style={{ background: C.bg, color: C.text, minHeight: "100dvh", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", maxWidth: 480, margin: "0 auto" }}>
 
       {/* Deux rangées : le nom du lieu a la première pour lui seul. Sur une
@@ -1961,7 +1969,7 @@ export default function App() {
                 <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Vue globale active.<br />Choisis une boutique précise en haut pour enregistrer une opération.
               </div>
             ) : (
-              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} onCouche={setCoucheVente} />
+              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} />
             )}
           </div>
         )}
@@ -1999,7 +2007,8 @@ export default function App() {
             </div>
           ) : (
             <MouvementsStock mode={onglet === "sorties" ? "sortie" : "entree"}
-              produits={produits} historique={historique} boutiqueId={boutiqueActive?.id}
+              produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix}
+              historique={historique} boutiqueId={boutiqueActive?.id}
               fournisseurs={fournisseurs} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
           )
         )}
@@ -2243,5 +2252,6 @@ export default function App() {
         )}
       </div>
     </div>
+    </ContexteCouches.Provider>
   );
 }

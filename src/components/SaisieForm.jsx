@@ -1,15 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import ClientSelect from "./ClientSelect";
 import { C, fmt, MODES_PAIEMENT, styleCarte, R, todayISO, isoVersFr } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import Scanner from "./Scanner";
-import ProduitSelect from "./ProduitSelect";
 import CatalogueArticles from "./CatalogueArticles";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
 
 // Formulaire de saisie : panier multi-articles pour vente/crédit, simple pour stock/dépense
-export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [], journal = [], moi = "", onCouche = null }) {
+export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [], journal = [], moi = "" }) {
   const [type, setType] = useState(estEntrepot ? "ajout" : "vente"); // vente | ajout | depense | credit
 
   /* LE GRAND ÉCRAN DE CHOIX D'ARTICLES.
@@ -20,19 +19,6 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
      de suite sans aller-retour. */
   const [catalogueOuvert, setCatalogueOuvert] = useState(false);
 
-  /* LE CATALOGUE S'ANNONCE À L'APPLICATION, QUI SEULE GÈRE LE RETOUR.
-
-     Gollam tient un compteur unique des panneaux ouverts (retour.js) et pose
-     lui-même les entrées d'historique. Un écran qui en empile une de son
-     côté le fait mentir, et le geste de retour renvoie alors à l'accueil en
-     emportant la vente — c'est ce qui s'est passé le 19 déc. 2026. On se
-     contente donc de dire « une couche est ouverte, voilà comment la
-     fermer », et l'application fait le reste, comme pour Réglages. */
-  useEffect(() => {
-    if (!onCouche) return;
-    if (catalogueOuvert) onCouche({ fermer: () => setCatalogueOuvert(false) });
-    else onCouche(null);
-  }, [catalogueOuvert, onCouche]);
 
   // DATE DE L'OPÉRATION (date métier, pas l'instant de la saisie).
   // Par défaut aujourd'hui. On peut reculer pour rattraper un jour non saisi
@@ -67,6 +53,17 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
 
   const [uniteSaisie, setUniteSaisie] = useState("piece"); // piece | carton (réception stock)
   const [scanOuvert, setScanOuvert] = useState(false);
+
+  /* Le catalogue et le scanner sont posés par-dessus la vente : un geste de
+     retour doit fermer celui qui est à l'image, pas quitter l'écran en
+     emportant ce qui est en cours. Voir couches.js — c'est le défaut du
+     19 déc. 2026 et sa réparation. Le catalogue et le scanner s'inscrivent
+     depuis leurs propres fichiers, puisqu'ils sont ouverts depuis
+     plusieurs écrans. */
+
+  /* Réception de stock : le chemin « article nouveau », déplié à la
+     demande. Voir le bloc correspondant dans le formulaire. */
+  const [creerOuvert, setCreerOuvert] = useState(false);
   // Message sous le champ produit. Le ton est porté par l'état, plus par un
   // préfixe emoji dans le texte : la couleur ne dépend plus de la ponctuation.
   const [scanMsg, setScanMsg] = useState(null); // { texte, ton: ok|alerte|erreur }
@@ -279,11 +276,41 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
         <CatalogueArticles
           produits={produits} vignettes={vignettes}
           avecVoix={avecVoix} chargerVoix={chargerVoix}
-          panier={panier}
-          /* Le badge vert sur la carte confirme pendant qu'on choisit ;
-             le message, lui, reste lisible APRÈS la fermeture du
-             catalogue. On garde les deux : l'un ne remplace pas l'autre. */
-          onAjouter={p => { ajouterAuPanier(p, 1); msgOk(`${p.nom} ajouté`); setTimeout(() => setScanMsg(null), 1500); }}
+          /* DEUX USAGES, DEUX COMPORTEMENTS.
+
+             En vente on prend PLUSIEURS articles de suite, et le catalogue
+             reste ouvert : c'est tout l'intérêt. En réception de stock on
+             enregistre UN article avec son prix d'achat et sa quantité, donc
+             le catalogue se referme dès qu'il est pris. Le panier n'existe
+             pas dans ce cas : lui envoyer un article le ferait apparaître
+             dans une vente. */
+          panier={estPanier ? panier : []}
+          onAjouter={p => {
+            if (estPanier) {
+              /* Le badge vert sur la carte confirme pendant qu'on choisit ;
+                 le message, lui, reste lisible APRÈS la fermeture du
+                 catalogue. On garde les deux : l'un ne remplace pas
+                 l'autre. */
+              ajouterAuPanier(p, 1);
+              msgOk(`${p.nom} ajouté`);
+              /* 3 secondes, comme la confirmation du scanner juste au-dessus.
+                 C'était 1,5 s ici : le même message, deux durées, et la plus
+                 courte des deux pour celui qui lit lentement — or c'est
+                 exactement le commerçant pour qui cet écran existe. Une
+                 confirmation qu'on n'a pas le temps de lire ne confirme
+                 rien. Trouvé le 19 déc. 2026 en vérifiant toute l'app. */
+              setTimeout(() => setScanMsg(null), 3000);
+              return;
+            }
+            setProduitId(String(p.id));
+            setNouveauNom(""); setCreerOuvert(false);
+            /* On reprend les prix de la fiche : à la réception, le prix
+               d'achat et le prix de vente sont presque toujours les mêmes
+               que la dernière fois. Modifiables juste en dessous. */
+            setPrixAchat(String(p.prix_achat || ""));
+            setPrixUnit(String(p.prix_vente || ""));
+            setCatalogueOuvert(false);
+          }}
           onFermer={() => setCatalogueOuvert(false)}
         />
       )}
@@ -364,12 +391,24 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
             <label style={labelStyle}>PRODUIT (existant ou nouveau)</label>
             <div style={{ display: "flex", gap: 6 }}>
               <div style={{ flex: 1 }}>
-                <ProduitSelect
-                  produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} value={produitId} autoriserNouveau
-                  placeholder="Rechercher ou créer un produit..."
-                  onSelect={p => { setProduitId(p ? String(p.id) : ""); setNouveauNom(""); }}
-                  onNouveau={nom => { setProduitId(""); setNouveauNom(nom); }}
-                />
+                {/* RÉCEPTION DE STOCK : LE MÊME GRAND ÉCRAN QUE LA VENTE.
+
+                    Demandé par le patron le 19 déc. 2026. C'est le moment où
+                    le commerçant a les cartons dans les mains et pas de
+                    clavier : il doit reconnaître son article à la photo. */}
+                <button type="button" onClick={() => setCatalogueOuvert(true)}
+                  style={{ width: "100%", display: "flex", alignItems: "center", gap: 9,
+                    background: C.surface, border: `1px solid ${produitSel ? C.green + "88" : C.border}`,
+                    borderRadius: 9, padding: "9px 11px", cursor: "pointer", textAlign: "left" }}>
+                  {produitSel && vignettes[produitSel.id]
+                    ? <img src={vignettes[produitSel.id]} alt="" style={{ width: 34, height: 34, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} />
+                    : <span style={{ color: C.muted, display: "inline-flex", flexShrink: 0 }}><Icone nom="recherche" taille={16} /></span>}
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: produitSel ? C.text : C.muted,
+                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {produitSel ? produitSel.nom : "Quel article as-tu reçu ?"}
+                  </span>
+                  {produitSel && <span style={{ color: C.muted, fontSize: 11, flexShrink: 0 }}>changer</span>}
+                </button>
               </div>
               <button type="button" onClick={() => setScanOuvert(true)} title="Scanner" style={scanBtn}><Icone nom="photo" taille={16} /></button>
             </div>
@@ -378,10 +417,31 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
             )}
             <Message />
           </div>
-          {!produitId && nouveauNom && (
+          {/* L'ARTICLE QUI N'EXISTE PAS ENCORE.
+
+              L'ancien menu proposait de créer un article en tapant son nom.
+              En le remplaçant par le catalogue, ce chemin aurait disparu —
+              et un commerçant qui reçoit une marchandise nouvelle n'aurait
+              plus pu l'enregistrer du tout. Il est donc rétabli, déplié à la
+              demande pour ne pas encombrer le choix courant. */}
+          {creerOuvert || nouveauNom ? (
             <div style={{ marginBottom: 10 }}>
-              <input value={nouveauNom} onChange={e => setNouveauNom(e.target.value)} placeholder="Nom du nouveau produit..." style={inputStyle} />
+              <input value={nouveauNom} autoFocus
+                onChange={e => { setNouveauNom(e.target.value); if (e.target.value) setProduitId(""); }}
+                placeholder="Nom du nouvel article"
+                aria-label="Nom du nouvel article" style={inputStyle} />
+              <button type="button" onClick={() => { setNouveauNom(""); setCreerOuvert(false); }}
+                style={{ background: "none", border: "none", color: C.muted, fontSize: 11,
+                  padding: "5px 0 0", cursor: "pointer", textDecoration: "underline" }}>
+                Finalement, choisir un article existant
+              </button>
             </div>
+          ) : (
+            <button type="button" onClick={() => setCreerOuvert(true)}
+              style={{ background: "none", border: "none", color: C.muted, fontSize: 12,
+                padding: "0 0 10px", cursor: "pointer", textDecoration: "underline" }}>
+              L'article n'existe pas encore
+            </button>
           )}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 10 }}>
             <div><label style={labelStyle}>{t("quantite").toUpperCase()}</label><input type="number" inputMode="numeric" min="1" value={quantite} onChange={e => setQuantite(e.target.value)} style={inputStyle} /></div>

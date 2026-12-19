@@ -7,9 +7,23 @@ import { useEffect, useRef, useState } from "react";
    appuyait sur le bouton retour d'Android — ne fermait pas le panneau : il
    QUITTAIT l'app. En pleine vente.
 
-   Le principe. Chaque écran posé par-dessus les autres (Réglages, Recherche,
-   menu Plus, Scanner) ajoute une entrée d'historique en s'ouvrant ; le geste
-   de retour la consomme et ferme ce panneau au lieu de quitter.
+   Le principe. Chaque écran posé par-dessus les autres ajoute une entrée
+   d'historique en s'ouvrant ; le geste de retour la consomme et ferme ce
+   panneau au lieu de quitter.
+
+   CE FICHIER EST LA SEULE AUTORITÉ SUR L'HISTORIQUE. Aucun écran ne doit
+   empiler ou dépiler de son côté : le compteur ci-dessous deviendrait faux.
+   Le catalogue d'articles l'a fait un jour, et le 19 déc. 2026 valider une
+   vente renvoyait à l'accueil en emportant le panier. Un écran s'annonce
+   donc comme une COUCHE, il ne touche pas à l'historique.
+
+   Et il doit vraiment s'annoncer : un panneau ouvert qui ne figure dans
+   aucune couche laisse croire que rien n'est ouvert, et le retour ferme
+   alors ce qu'il y a en dessous — il change d'écran pendant que le panneau
+   est encore à l'image. Ce commentaire affirmait que le Scanner était géré
+   alors qu'il ne figurait nulle part ; corrigé le 19 déc. 2026. Avant
+   d'ajouter un écran par-dessus un autre, on l'ajoute à la liste des
+   couches dans App.jsx.
 
    LA SENTINELLE. Au démarrage, on pose une entrée supplémentaire qui ne
    correspond à aucun écran. Sans elle, au niveau de l'accueil il n'y a rien

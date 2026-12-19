@@ -10,6 +10,7 @@ import { supabase } from "../supabase";
 import { fusionnerParTel, normNom } from "../clients";
 import { lireTout } from "../pagination";
 import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
+import { useCouche } from "../couches";
 import { imprimerDocument, envoyerDocumentWhatsApp, envoyerDocumentSMS, LIBELLE_DOC, PLURIEL_DOC, texteDocument } from "../documents";
 import { t } from "../i18n";
 
@@ -221,6 +222,9 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
      le soir même, pour une vente qu'il a bien encaissée. Il chercherait de
      l'argent qui n'a jamais dû être là. */
   const [aEncaisser, setAEncaisser] = useState(null);
+  /* Posée par-dessus l'écran : le retour la referme au lieu de changer
+     d'écran pendant qu'on choisit le mode de paiement. Voir couches.js. */
+  useCouche("encaissement", !!aEncaisser, () => setAEncaisser(null));
 
   const SORT_LE_STOCK = ["bon_livraison"];
 

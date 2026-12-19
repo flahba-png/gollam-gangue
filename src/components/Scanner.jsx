@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { C } from "../theme";
 import { Icone } from "../icones";
 import { useBloquerFond } from "../defilement";
+import { useCouche } from "../couches";
 
 // Modal de scan code-barres via la caméra arrière du téléphone.
 // La librairie html5-qrcode (~350 Ko) est chargée dynamiquement à l'ouverture
@@ -9,6 +10,17 @@ import { useBloquerFond } from "../defilement";
 // Robuste : si la caméra est refusée/indisponible, on affiche un message
 // au lieu de planter (toutes les opérations html5-qrcode sont protégées).
 export default function Scanner({ onScan, onClose }) {
+  /* LE SCANNER S'INSCRIT ICI, PAS CHEZ CEUX QUI L'OUVRENT.
+
+     Il est ouvert depuis trois écrans — la vente, les documents et le
+     stock — et aucun des trois ne le déclarait. Un geste de retour avec le
+     scanner à l'image changeait donc d'écran, et en pleine vente cela
+     faisait perdre le panier. Le commentaire en tête de retour.js
+     affirmait pourtant qu'il était géré ; trouvé le 19 déc. 2026 en
+     vérifiant toute l'application. En s'inscrivant depuis ici, les trois
+     emplacements sont couverts d'un coup, et un quatrième le serait aussi.
+     Le composant n'existe que lorsqu'il est à l'image, d'où le `true`. */
+  useCouche("scanner", true, () => onClose && onClose());
   // Tant que ce panneau est ouvert, la page du fond ne défile plus.
   useBloquerFond(true);
   const [erreur, setErreur] = useState("");

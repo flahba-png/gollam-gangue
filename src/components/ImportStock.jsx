@@ -7,6 +7,7 @@ import { useBloquerFond } from "../defilement";
 import { msgErreur } from "../erreurs";
 import { estIndisponible } from "../fallback";
 import { decouper, memesColonnes } from "../import-feuilles";
+import { useCouche } from "../couches";
 
 // Import de stock en masse depuis un fichier Excel (.xlsx/.xls) ou CSV.
 // Étapes : 1) fichier → 2) mappage colonnes → 3) aperçu + doublons → 4) import.
@@ -33,6 +34,11 @@ const toNum = (v) => {
 };
 
 export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut, onClose }) {
+  /* Ce panneau est posé par-dessus l'écran : un geste de retour doit le
+     refermer, pas changer d'écran derrière lui en emportant ce qui est en
+     train d'être tapé. Voir couches.js. Il n'existe que lorsqu'il est
+     ouvert, d'où le `true`. */
+  useCouche("import-stock", true, () => onClose && onClose());
   // Tant que ce panneau est ouvert, la page du fond ne défile plus.
   useBloquerFond(true);
   // Toutes les feuilles du classeur : [{ nom, entetes, lignes, ligneEntete }]

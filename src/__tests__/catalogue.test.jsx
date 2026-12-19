@@ -223,22 +223,28 @@ describe("cet écran ne sait qu'une chose : désigner un article", () => {
     expect(cat).not.toMatch(/history/);
   });
 
-  it("le catalogue s'annonce comme une couche, et l'app gère le retour", () => {
-    /* C'est le remplacement : l'écran de vente dit « une couche est
-       ouverte, voilà comment la fermer », et le compteur unique fait le
-       reste — comme pour Réglages ou la Recherche. */
-    const saisie = readFileSync("src/components/SaisieForm.jsx", "utf8");
-    expect(saisie).toMatch(/onCouche/);
+  it("le catalogue s'inscrit lui-même comme couche", () => {
+    /* Première réparation : l'écran de vente déclarait le catalogue à sa
+       place. Ça marchait, mais il fallait y penser dans CHAQUE écran qui
+       ouvre le catalogue — et c'est précisément l'oubli qui a causé le
+       défaut. Il s'inscrit donc depuis son propre fichier : la vente et la
+       réception de stock sont couvertes d'un coup. Le détail du mécanisme
+       est tenu par couches.test.jsx. */
+    const cat = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    expect(cat).toMatch(/useCouche\(/);
     const app = readFileSync("src/App.jsx", "utf8");
-    expect(app).toMatch(/nom: "catalogue"/);
-    expect(app).toMatch(/onCouche=\{setCoucheVente\}/);
+    expect(app).toMatch(/usePileCouches\(\)/);
+    expect(app).toMatch(/ContexteCouches\.Provider/);
   });
 
   it("l'écran de saisie ouvre bien le catalogue", () => {
     const s = readFileSync("src/components/SaisieForm.jsx", "utf8");
     expect(s).toMatch(/import CatalogueArticles from "\.\/CatalogueArticles"/);
     expect(s).toMatch(/setCatalogueOuvert\(true\)/);
-    expect(s).toMatch(/onAjouter=\{p => \{ ajouterAuPanier\(p, 1\);/);
+    /* L'article choisi part bien au panier — et le comportement, lui, est
+       vérifié en vrai dans saisie.test.jsx. Ici on tient seulement le
+       câblage. */
+    expect(s).toMatch(/ajouterAuPanier\(p, 1\)/);
     // La confirmation reste lisible après la fermeture du catalogue.
     expect(s).toMatch(/msgOk\(`\$\{p\.nom\} ajouté`\)/);
   });

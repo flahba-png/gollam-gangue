@@ -5,6 +5,7 @@ import { supabase } from "../supabase";
 import { useBloquerFond } from "../defilement";
 import { msgErreur } from "../erreurs";
 import ClientSelect from "./ClientSelect";
+import { useCouche } from "../couches";
 
 /* ===== FAIRE ENTRER LE CARNET DE CRÉDITS DANS GOLLAM =====
 
@@ -34,6 +35,11 @@ const chiffres = (v) => String(v || "").replace(/[^\d]/g, "");
 const nu = (t) => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 export default function DetteAvant({ boutiqueId, credits = [], clientsConnus = [], monNom = "Patron", onFait, onStatut, onClose }) {
+  /* Ce panneau est posé par-dessus l'écran : un geste de retour doit le
+     refermer, pas changer d'écran derrière lui en emportant ce qui est en
+     train d'être tapé. Voir couches.js. Il n'existe que lorsqu'il est
+     ouvert, d'où le `true`. */
+  useCouche("dette-avant", true, () => onClose && onClose());
   useBloquerFond(true);
   const [client, setClient] = useState("");
   const [tel, setTel] = useState("");

@@ -4,7 +4,7 @@ import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 import { ecrireOperation } from "../operations";
-import ProduitSelect from "./ProduitSelect";
+import CatalogueArticles from "./CatalogueArticles";
 
 // Écrans dédiés Entrée / Sortie de stock.
 // Principe repris des logiciels de gestion : saisie guidée (motif obligatoire),
@@ -21,10 +21,30 @@ export const MOTIFS_SORTIE = [
   { id: "autre", label: "Autre" },
 ];
 
-export default function MouvementsStock({ mode = "sortie", produits, historique = [], boutiqueId, fournisseurs = [], monNom, onRefresh, onStatut }) {
+export default function MouvementsStock({ mode = "sortie", produits, vignettes = {}, avecVoix, chargerVoix, historique = [], boutiqueId, fournisseurs = [], monNom, onRefresh, onStatut }) {
   const estSortie = mode === "sortie";
   const [produitSel, setProduitSel] = useState(null);
   const [nouveauNom, setNouveauNom] = useState("");
+
+  /* ON CHOISIT SON ARTICLE AVEC LES PHOTOS, ICI AUSSI.
+
+     Demandé par le patron le 19 déc. 2026 : « n'oublie pas l'enregistrement
+     des stocks aussi, ça doit s'afficher comme ce qu'on vient de faire du
+     côté saisie de vente ». C'était criant : cet écran passait le petit
+     menu SANS AUCUNE vignette — le commerçant qui ne lit pas n'avait donc
+     rien pour reconnaître son article au moment de recevoir sa marchandise.
+     Et c'est justement le moment où il manipule des cartons, pas un clavier.
+
+     Même écran que la vente, même recherche, mêmes familles. Une seule
+     différence : ici on choisit UN article, donc le catalogue se referme dès
+     qu'il est pris. */
+  const [catalogueOuvert, setCatalogueOuvert] = useState(false);
+  /* Le catalogue s'inscrit depuis son propre fichier. */
+
+  /* Entrée de stock : on reçoit parfois un article qui n'existe pas encore.
+     Ce chemin doit rester, mais il ne doit plus encombrer le choix courant —
+     il se déplie à la demande. */
+  const [creerOuvert, setCreerOuvert] = useState(false);
   const [quantite, setQuantite] = useState("1");
   const [motif, setMotif] = useState("casse");
   const [note, setNote] = useState("");
@@ -116,15 +136,72 @@ export default function MouvementsStock({ mode = "sortie", produits, historique 
         </div>
 
         <label style={lbl}>PRODUIT</label>
-        <ProduitSelect
-          produits={produits} value={produitSel ? String(produitSel.id) : ""}
-          autoriserNouveau={!estSortie}
-          placeholder={estSortie ? "Quel produit sort du stock ?" : "Produit reçu…"}
-          onSelect={p => { setProduitSel(p); setNouveauNom(""); if (p && !estSortie) { setPrixAchat(String(p.prix_achat || "")); setPrixVente(String(p.prix_vente || "")); } }}
-          onNouveau={n => { setProduitSel(null); setNouveauNom(n); }}
-        />
-        {!estSortie && !produitSel && nouveauNom && (
-          <div style={{ fontSize: 11, color: C.green, marginTop: 4 }}><Icone nom="ajouter" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />Nouveau produit : « {nouveauNom} »</div>
+        {/* Le bouton dit ce qui est choisi, ou invite à choisir. Celui qui
+            ne lit pas reconnaît sa photo ; celui qui lit voit le nom. */}
+        <button type="button" onClick={() => setCatalogueOuvert(true)}
+          style={{ width: "100%", display: "flex", alignItems: "center", gap: 9,
+            background: C.surface, border: `1px solid ${produitSel ? C.green + "88" : C.border}`,
+            borderRadius: 9, padding: "9px 11px", cursor: "pointer", textAlign: "left" }}>
+          {produitSel && vignettes[produitSel.id]
+            ? <img src={vignettes[produitSel.id]} alt="" style={{ width: 34, height: 34, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} />
+            : <span style={{ color: C.muted, display: "inline-flex", flexShrink: 0 }}><Icone nom="recherche" taille={16} /></span>}
+          <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: produitSel ? C.text : C.muted,
+            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {produitSel ? produitSel.nom : (estSortie ? "Quel article sort du stock ?" : "Quel article as-tu reçu ?")}
+          </span>
+          {produitSel && <span style={{ color: C.muted, fontSize: 11, flexShrink: 0 }}>changer</span>}
+        </button>
+
+        {/* L'ARTICLE QUI N'EXISTE PAS ENCORE. Seulement à l'entrée : on ne
+            peut pas sortir du stock un article qu'on n'a jamais eu. Le
+            chemin reste entier, il ne gêne simplement plus le choix
+            courant. */}
+        {!estSortie && (
+          creerOuvert || nouveauNom ? (
+            <div style={{ marginTop: 7 }}>
+              <input value={nouveauNom} autoFocus
+                onChange={e => { setNouveauNom(e.target.value); if (e.target.value) setProduitSel(null); }}
+                placeholder="Nom du nouvel article"
+                aria-label="Nom du nouvel article"
+                style={{ width: "100%", boxSizing: "border-box", background: C.surface,
+                  border: `1px solid ${C.border}`, borderRadius: 9, padding: "9px 11px",
+                  color: C.text, fontSize: 14 }} />
+              {nouveauNom && !produitSel && (
+                <div style={{ fontSize: 11, color: C.green, marginTop: 4 }}>
+                  <Icone nom="ajouter" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />
+                  Nouvel article : « {nouveauNom} »
+                </div>
+              )}
+              <button type="button" onClick={() => { setNouveauNom(""); setCreerOuvert(false); }}
+                style={{ background: "none", border: "none", color: C.muted, fontSize: 11,
+                  padding: "5px 0 0", cursor: "pointer", textDecoration: "underline" }}>
+                Finalement, choisir un article existant
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setCreerOuvert(true)}
+              style={{ background: "none", border: "none", color: C.muted, fontSize: 12,
+                padding: "6px 0 0", cursor: "pointer", textDecoration: "underline" }}>
+              L'article n'existe pas encore
+            </button>
+          )
+        )}
+
+        {catalogueOuvert && (
+          <CatalogueArticles
+            produits={produits} vignettes={vignettes}
+            avecVoix={avecVoix} chargerVoix={chargerVoix}
+            panier={[]}
+            /* UN SEUL ARTICLE ICI : on referme dès qu'il est pris. Les prix
+               repris de la fiche ne valent qu'à l'entrée — à la sortie, on
+               ne change aucun prix. */
+            onAjouter={p => {
+              setProduitSel(p); setNouveauNom(""); setCreerOuvert(false);
+              if (!estSortie) { setPrixAchat(String(p.prix_achat || "")); setPrixVente(String(p.prix_vente || "")); }
+              setCatalogueOuvert(false);
+            }}
+            onFermer={() => setCatalogueOuvert(false)}
+          />
         )}
 
         {/* Rappel du stock en direct */}

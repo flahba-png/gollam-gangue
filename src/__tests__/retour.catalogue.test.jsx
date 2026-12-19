@@ -21,6 +21,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, act, screen, fireEvent } from "@testing-library/react";
 import { useState } from "react";
 import { useRetour } from "../retour";
+import { readFileSync } from "node:fs";
 
 /* Un historique simulé : seule façon de voir qui empile quoi, jsdom ne
    rejouant pas les popstate d'un vrai navigateur. */
@@ -106,6 +107,35 @@ describe("Le catalogue et le geste retour", () => {
     act(() => { gesteRetour(); });
     expect(surCatalogue.estOuvert()).toBe(false);
     expect(retourOnglet).not.toHaveBeenCalled();
+  });
+
+  it("LE SCANNER AUSSI : un panneau non déclaré fait perdre la vente", () => {
+    /* L'autre sens du même défaut, trouvé en vérifiant le 19 déc. 2026.
+       Un panneau ouvert qui ne figure dans AUCUNE couche laisse le compteur
+       croire que rien n'est ouvert : le retour ferme alors ce qu'il y a en
+       dessous, c'est-à-dire qu'il change d'écran — et la vente disparaît
+       pendant que le scanner est encore à l'image. Le commentaire en tête
+       de retour.js affirmait pourtant que le Scanner était géré.
+
+       Ici on simule un panneau ouvert mais non déclaré : le geste de retour
+       ne doit surtout pas rester sans surveillance. */
+    const { retourOnglet } = monter({ avecCouche: false });
+    act(() => { gesteRetour(); });
+    expect(retourOnglet).toHaveBeenCalled();   // → quitte l'écran. Le défaut.
+  });
+
+  it("le scanner s'inscrit lui-même, dans ses trois emplacements d'un coup", () => {
+    /* Première réparation : l'écran de vente déclarait le scanner. Mais le
+       scanner est ouvert depuis TROIS écrans — la vente, les documents et
+       le stock — et aucun des trois ne le déclarait. Le déclarer chez
+       l'appelant, c'est reproduire l'oubli à chaque appelant. Il s'inscrit
+       donc depuis son propre fichier. */
+    const sc = readFileSync("src/components/Scanner.jsx", "utf8");
+    expect(sc).toMatch(/useCouche\(/);
+    for (const f of ["SaisieForm", "Documents", "Stock"]) {
+      const s = readFileSync(`src/components/${f}.jsx`, "utf8");
+      expect(s, `${f} ouvre le scanner`).toMatch(/<Scanner/);
+    }
   });
 
   it("une fois le catalogue fermé, le retour ramène à l'écran précédent", () => {
