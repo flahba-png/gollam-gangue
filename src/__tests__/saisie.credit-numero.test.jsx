@@ -13,9 +13,25 @@
    n'a pas le numéro doit pouvoir enregistrer quand même — sinon on lui a
    pris son outil de travail pour lui donner une leçon. */
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SaisieForm from "../components/SaisieForm";
+
+/* CHOISIR UN ARTICLE PASSE MAINTENANT PAR LE GRAND ÉCRAN.
+
+   Le champ de recherche du panier a été remplacé par une porte vers le
+   catalogue en plein écran (18 déc. 2026). Le geste du commerçant reste le
+   même — chercher, puis toucher l'article — mais il se fait dans un écran
+   où les photos sont lisibles. Le catalogue reste ouvert après un ajout,
+   pour en prendre plusieurs de suite : on le referme explicitement. */
+const choisirDansCatalogue = async (user, nom) => {
+  await user.click(screen.getByRole("button", { name: /choisir un article/i }));
+  const champ = await screen.findByLabelText(/rechercher un article/i);
+  await user.type(champ, nom.slice(0, 6));
+  await user.click(await screen.findByLabelText(`Ajouter ${nom}`));
+  await user.click(screen.getByRole("button", { name: /^terminé$/i }));
+  await waitFor(() => expect(screen.queryByLabelText(/rechercher un article/i)).toBeNull());
+};
 
 const produits = [{ id: 1, nom: "Casque SONLINK", stock: 10, prix_vente: 5000, prix_achat: 3000 }];
 
@@ -82,10 +98,7 @@ describe("Crédit : le numéro manquant se voit tout de suite", () => {
     const { onSubmit } = rendre();
     await passerEnCredit(user);
 
-    const champ = screen.getByPlaceholderText(/rechercher un produit/i);
-    await user.click(champ);
-    await user.type(champ, "Casque");
-    await user.click(await screen.findByText("Casque SONLINK"));
+    await choisirDansCatalogue(user, "Casque SONLINK");
 
     await screen.findByText(AVERTISSEMENT);
     const bouton = screen.getByRole("button", { name: /enregistrer/i });

@@ -1,0 +1,294 @@
+/* LE GRAND ÉCRAN POUR CHOISIR SES ARTICLES.
+
+   Demandé par le patron le 18 décembre 2026 : « si on clique dessus, ça
+   ouvre un écran où tous les articles sont, en même temps on peut choisir
+   et on peut rechercher », avec cette consigne — « il faut faire tout pour
+   que les photos soient lisibles ».
+
+   L'enjeu n'est pas décoratif. Le petit menu sous le champ est bridé en
+   hauteur : pour y montrer plus d'articles, il fallait serrer les photos.
+   Or ces photos existent POUR LE COMMERÇANT QUI NE LIT PAS. En plein
+   écran on ne tranche plus entre grandes photos et nombre d'articles.
+
+   Ce fichier vérifie trois choses : que la recherche trouve vraiment, que
+   choisir plusieurs articles de suite compte juste, et que cet écran
+   n'enregistre jamais rien lui-même. */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import CatalogueArticles from "../components/CatalogueArticles";
+import { grouperProduits, filtrerGroupes, vignetteDeGroupe } from "../catalogue";
+
+const ARTICLES = [
+  { id: 1, nom: "Chaîne de transmission", stock: 40, prix_vente: 3500 },
+  { id: 2, nom: "Clé à bougie", stock: 7, prix_vente: 2000 },
+  { id: 3, nom: "Démarreur", stock: 0, prix_vente: 18000 },
+  { id: 4, nom: "Pneu 17", stock: 12, prix_vente: 8000, reference_oem: "MX-4410" },
+];
+
+/* Le haut-parleur n'apparaît que si le téléphone sait parler. On lui en
+   donne un faux, sinon le bouton n'existe pas et le test ne prouve rien. */
+beforeEach(() => {
+  window.speechSynthesis = { speak: () => {}, cancel: () => {} };
+  window.SpeechSynthesisUtterance = function (t) { this.text = t; this.lang = ""; this.rate = 1; };
+});
+afterEach(() => { delete window.speechSynthesis; delete window.SpeechSynthesisUtterance; });
+
+const poser = (props = {}) => {
+  const onAjouter = vi.fn();
+  const onFermer = vi.fn();
+  render(<CatalogueArticles produits={ARTICLES} vignettes={{}} panier={[]}
+    onAjouter={onAjouter} onFermer={onFermer} {...props} />);
+  return { onAjouter, onFermer, user: userEvent.setup() };
+};
+
+describe("la recherche ne doit pas buter sur les accents", () => {
+  it("TAPER SANS ACCENT TROUVE QUAND MÊME", async () => {
+    /* Le défaut trouvé en construisant l'écran, et il existait avant lui :
+       « chaine » ne trouvait pas « Chaîne ». Sur un clavier de téléphone,
+       en français, c'est fatal — personne ne tape les accents. */
+    const g = grouperProduits(ARTICLES);
+    expect(filtrerGroupes(g, "chaine").map(x => x.nom)).toEqual(["Chaîne de transmission"]);
+    expect(filtrerGroupes(g, "cle").map(x => x.nom)).toEqual(["Clé à bougie"]);
+    expect(filtrerGroupes(g, "demarreur").map(x => x.nom)).toEqual(["Démarreur"]);
+  });
+
+  it("ET TAPER AVEC ACCENT TROUVE AUSSI", () => {
+    /* L'inverse compte autant : un commerçant a pu saisir ses articles
+       sans accents, un autre en met en cherchant. */
+    const g = grouperProduits([{ id: 9, nom: "Chaine simple", stock: 1, prix_vente: 10 }]);
+    expect(filtrerGroupes(g, "chaîne").map(x => x.nom)).toEqual(["Chaine simple"]);
+  });
+
+  it("cherche aussi par référence constructeur", () => {
+    // Le client arrive souvent avec une référence, pas avec un nom.
+    const g = grouperProduits(ARTICLES);
+    expect(filtrerGroupes(g, "mx-44").map(x => x.nom)).toEqual(["Pneu 17"]);
+  });
+
+  it("rassemble les lignes de stock du même nom et additionne", () => {
+    const g = grouperProduits([
+      { id: 1, nom: "Pneu 17", stock: 4, prix_vente: 8000 },
+      { id: 2, nom: "pneu 17", stock: 6, prix_vente: 8000 },
+    ]);
+    expect(g).toHaveLength(1);
+    expect(g[0].stockTotal).toBe(10);
+    expect(g[0].ids).toEqual([1, 2]);
+  });
+
+  it("la vignette du groupe est celle du premier article qui en a une", () => {
+    const g = { ids: [7, 8], id: 7 };
+    expect(vignetteDeGroupe(g, { 8: "photo8" })).toBe("photo8");
+    expect(vignetteDeGroupe(g, {})).toBe("");
+  });
+
+  it("LA VOIX EFFACE LA FRAPPE : un seul filtre à la fois", () => {
+    /* Sinon le patron devrait deviner lequel des deux s'applique. */
+    const g = grouperProduits(ARTICLES);
+    const r = filtrerGroupes(g, "pneu", ["Démarreur"]);
+    expect(r.map(x => x.nom)).toEqual(["Démarreur"]);
+  });
+});
+
+describe("choisir plusieurs articles de suite", () => {
+  it("toucher un article le désigne, sans rien enregistrer", async () => {
+    const { onAjouter, user } = poser();
+    await user.click(screen.getByLabelText("Ajouter Clé à bougie"));
+    expect(onAjouter).toHaveBeenCalledTimes(1);
+    expect(onAjouter.mock.calls[0][0].nom).toBe("Clé à bougie");
+  });
+
+  it("COMPTE CE QUI EST DÉJÀ PRIS, sinon on perd le fil", async () => {
+    /* En touchant plusieurs articles de suite, sans ce compte on ne sait
+       plus ce qu'on a mis. */
+    poser({ panier: [{ produitId: 2, qte: 3, pu: 2000 }] });
+    expect(screen.getByText("3")).toBeTruthy();
+  });
+
+  it("la barre du bas additionne le panier", () => {
+    poser({ panier: [
+      { produitId: 2, qte: 3, pu: 2000 },
+      { produitId: 1, qte: 1, pu: 3500 },
+    ] });
+    expect(screen.getByText(/4 articles choisis/)).toBeTruthy();
+    expect(screen.getByText(/9 500/)).toBeTruthy();
+  });
+
+  it("pas de barre du bas quand rien n'est choisi", () => {
+    poser({ panier: [] });
+    expect(screen.queryByText("Terminé")).toBeNull();
+  });
+
+  it("dit quand rien ne correspond, au lieu d'un écran vide", async () => {
+    const { user } = poser();
+    await user.type(screen.getByLabelText("Rechercher un article"), "zzzz");
+    expect(screen.getByText(/Aucun article ne correspond/)).toBeTruthy();
+  });
+});
+
+describe("cet écran ne sait qu'une chose : désigner un article", () => {
+  it("IL N'ENREGISTRE RIEN ET NE TOUCHE À AUCUNE TABLE", () => {
+    /* Le prix négocié, la remise, la quantité, le mode de paiement et
+       l'enregistrement restent au panier de l'écran de saisie, qui est
+       seul à savoir écrire une vente. Si ce fichier se met un jour à
+       parler à la base, deux chemins pourront enregistrer une vente — et
+       ils divergeront. */
+    const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    expect(s).not.toMatch(/supabase/i);
+    // Les vrais motifs d'écriture en base, pas des mots de commentaire.
+    expect(s).not.toMatch(/\.from\(["'`]/);
+    expect(s).not.toMatch(/\.(insert|update|upsert|delete)\(/);
+  });
+
+  it("le haut-parleur reste : l'écran est fait pour qui ne lit pas", () => {
+    const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    expect(s).toMatch(/aUneVoix\(g\)/);
+    expect(s).toMatch(/Écouter le nom de/);
+  });
+
+  it("ÉCOUTER N'AJOUTE PAS L'ARTICLE AU PANIER", async () => {
+    /* Le haut-parleur est posé SUR la carte, qui est elle-même le bouton
+       d'ajout. Sans arrêter la propagation, vouloir entendre le nom
+       ajouterait l'article — exactement à celui qui s'en sert le plus.
+
+       CE TEST TOUCHE LE BOUTON POUR DE VRAI. Une première version se
+       contentait de chercher « stopPropagation » dans le fichier : elle
+       le trouvait dans le gestionnaire clavier d'à côté et laissait
+       passer la panne. Un garde qu'on peut tromper ne garde rien. */
+    const { onAjouter, user } = poser();
+    await user.click(screen.getByLabelText("Écouter le nom de Clé à bougie"));
+    expect(onAjouter).not.toHaveBeenCalled();
+  });
+
+  it("LES DEUX ÉCRANS CHERCHENT PAREIL : une seule vérité", () => {
+    /* Deux copies du tri et du filtre dériveraient, et le même mot ne
+       donnerait plus les mêmes articles d'un écran à l'autre. */
+    const cat = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    const sel = readFileSync("src/components/ProduitSelect.jsx", "utf8");
+    for (const s of [cat, sel]) {
+      expect(s).toMatch(/from "\.\.\/catalogue"/);
+      // Plus de copie locale du regroupement.
+      expect(s).not.toMatch(/g\.stockTotal \+= p\.stock/);
+    }
+  });
+
+  it("TERMINÉ FERME MÊME SI LE NAVIGATEUR NE RAPPELLE JAMAIS", async () => {
+    /* Une première version reculait dans l'historique et attendait que le
+       navigateur rappelle pour fermer. Ce rappel est asynchrone : s'il
+       tarde ou se perd, « Terminé » ne fait rien et le commerçant reste
+       enfermé dans le catalogue, son panier derrière lui.
+
+       La suite complète l'a attrapé en machine chargée, mais relancée au
+       calme elle repassait au vert — donc rien ne retenait la correction.
+       Ce test enlève le rappel pour de bon : la fermeture doit tenir
+       sans lui. */
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    try {
+      const { onFermer, user } = poser({ panier: [{ produitId: 2, qte: 1, pu: 2000 }] });
+      await user.click(screen.getByRole("button", { name: /^terminé$/i }));
+      expect(onFermer).toHaveBeenCalled();
+      // L'entrée d'historique est quand même dépilée, pour que le bouton
+      // retour du téléphone reste juste.
+      expect(back).toHaveBeenCalled();
+    } finally { back.mockRestore(); }
+  });
+
+  it("la flèche de retour ferme aussi sans le rappel", async () => {
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    try {
+      const { onFermer, user } = poser();
+      await user.click(screen.getByLabelText("Revenir à la saisie"));
+      expect(onFermer).toHaveBeenCalled();
+    } finally { back.mockRestore(); }
+  });
+
+  it("le bouton retour du téléphone ferme l'écran, pas la vente", () => {
+    /* Sans ça, sur Android, le retour quitterait l'écran de saisie en
+       emportant le panier en cours. Et toutes les fermetures passent par
+       le même chemin, sinon une entrée d'historique resterait derrière. */
+    const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    expect(s).toMatch(/window\.history\.pushState/);
+    expect(s).toMatch(/addEventListener\("popstate"/);
+    expect(s).toMatch(/window\.history\.back\(\)/);
+    expect(s).not.toMatch(/onClick=\{onFermer\}/);
+  });
+
+  it("l'écran de saisie ouvre bien le catalogue", () => {
+    const s = readFileSync("src/components/SaisieForm.jsx", "utf8");
+    expect(s).toMatch(/import CatalogueArticles from "\.\/CatalogueArticles"/);
+    expect(s).toMatch(/setCatalogueOuvert\(true\)/);
+    expect(s).toMatch(/onAjouter=\{p => \{ ajouterAuPanier\(p, 1\);/);
+    // La confirmation reste lisible après la fermeture du catalogue.
+    expect(s).toMatch(/msgOk\(`\$\{p\.nom\} ajouté`\)/);
+  });
+});
+
+describe("détrompeurs : rendre l'erreur visible avant qu'elle coûte", () => {
+  it("LES FAMILLES RÉDUISENT LE CATALOGUE SANS ÉCRIRE UN MOT", async () => {
+    /* C'est le point pour celui qui lit mal : un seul toucher, pas de
+       clavier. Repris de GESTA+, qui le fait bien. */
+    const { user } = poser({ produits: [
+      { id: 1, nom: "Huile Shell 1L", stock: 9, prix_vente: 4500, categorie: "Huile" },
+      { id: 2, nom: "Huile Raas 1L", stock: 5, prix_vente: 2000, categorie: "Huile" },
+      { id: 3, nom: "Piston CD110", stock: 3, prix_vente: 20000, categorie: "Moteur" },
+    ] });
+    await user.click(screen.getByRole("button", { name: /^Moteur/ }));
+    expect(screen.getByLabelText("Ajouter Piston CD110")).toBeTruthy();
+    expect(screen.queryByLabelText("Ajouter Huile Raas 1L")).toBeNull();
+  });
+
+  it("le nombre d'articles est écrit sur chaque famille", () => {
+    poser({ produits: [
+      { id: 1, nom: "Huile A", stock: 1, prix_vente: 1, categorie: "Huile" },
+      { id: 2, nom: "Huile B", stock: 1, prix_vente: 1, categorie: "Huile" },
+      { id: 3, nom: "Piston", stock: 1, prix_vente: 1, categorie: "Moteur" },
+    ] });
+    expect(screen.getByRole("button", { name: /^Huile 2$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Tous 3$/ })).toBeTruthy();
+  });
+
+  it("AUCUNE FAMILLE REMPLIE : PAS DE RANGÉE MORTE", async () => {
+    /* Ce qui rend la chose sans risque pour les treize commerçants
+       actuels : celui qui n'a jamais rempli la catégorie ne voit
+       strictement aucun changement. */
+    poser({ produits: [{ id: 1, nom: "Pneu", stock: 2, prix_vente: 8000 }] });
+    expect(screen.queryByRole("button", { name: /^Tous/ })).toBeNull();
+  });
+
+  it("PARLER ROUVRE TOUT LE CATALOGUE", () => {
+    /* Celui qui dit le nom d'un article le veut, où qu'il soit rangé.
+       Le laisser dans une famille ouverte lui répondrait « rien trouvé »
+       alors que l'article existe. */
+    const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    const i = s.indexOf("const entendu =");
+    expect(s.slice(i, i + 900)).toMatch(/setFamille\(""\)/);
+  });
+
+  it("un prix à 0 F est signalé, mais n'empêche pas d'enregistrer", () => {
+    /* On prévient, on ne bloque pas : donner un article ou casser un prix
+       sont de vraies décisions de commerçant. Choix du patron. */
+    const s = readFileSync("src/components/SaisieForm.jsx", "utf8");
+    expect(s).toMatch(/panier\.some\(l => \(l\.pu \|\| 0\) === 0\)/);
+    expect(s).toMatch(/Tu peux quand même enregistrer/);
+    /* Et le message dit la vérité : quand le total entier vaut 0,
+       l'application refuse déjà la vente — l'annoncer évite au
+       commerçant de chercher un bouton qui restera gris. */
+    expect(s).toMatch(/Tant que le total vaut 0, l'enregistrement reste impossible/);
+    expect(s).toMatch(/totalPanier > 0\s*\n?\s*\? "Tu peux quand même enregistrer\."/);
+    // Le bouton d'enregistrement ne doit pas dépendre du prix.
+    const i = s.indexOf("const off =");
+    expect(s.slice(i, i + 300)).not.toMatch(/pu \|\| 0\) === 0/);
+  });
+
+  it("LE MÊME ARTICLE DEUX FOIS NE FAIT QU'UNE LIGNE", () => {
+    /* GESTA+ laisse la même huile apparaître deux fois dans un ticket.
+       Gollam fusionne et additionne la quantité — comportement qui
+       existait sans test, on le verrouille. */
+    const s = readFileSync("src/components/SaisieForm.jsx", "utf8");
+    const i = s.indexOf("const ajouterAuPanier");
+    const corps = s.slice(i, i + 900);
+    expect(corps).toMatch(/findIndex\(l => l\.produitId === p\.id\)/);
+    expect(corps).toMatch(/qte: copie\[i\]\.qte \+ q/);
+  });
+});

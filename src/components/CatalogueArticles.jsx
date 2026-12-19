@@ -1,0 +1,275 @@
+import { useState, useMemo, useRef, useEffect } from "react";
+import { C, fmt } from "../theme";
+import { Icone } from "../icones";
+import MicroRecherche from "./MicroRecherche";
+import { meilleursNoms } from "../vocal";
+import { grouperProduits, filtrerGroupes, vignetteDeGroupe, famillesDe, garderFamille } from "../catalogue";
+import { useEcoute } from "../useEcoute";
+
+/* LE GRAND ÉCRAN POUR CHOISIR SES ARTICLES.
+
+   Avant, on choisissait dans un petit menu sous le champ de recherche. Ce
+   menu est bridé en hauteur : pour y montrer plus de trois articles, il
+   fallait serrer les photos — environ 94 px de côté. Or ces photos
+   existent POUR LE COMMERÇANT QUI NE LIT PAS : à cette taille il
+   reconnaît un casque d'un pneu, mais pas deux pneus de tailles
+   différentes. C'est précisément là qu'il a besoin d'aide.
+
+   En plein écran, la contrainte disparaît : les photos passent à environ
+   160 px et on en voit quand même quatre d'un coup. On n'arbitre plus
+   entre « grandes photos » et « beaucoup d'articles ».
+
+   LE PANIER RESTE EN BAS parce qu'une vente fait rarement un seul
+   article. On touche trois articles de suite, la barre compte au fur et à
+   mesure, et on ne ferme qu'une fois — au lieu d'un aller-retour par
+   article. Choix du patron le 18 décembre 2026.
+
+   Cet écran N'ENREGISTRE RIEN et ne connaît ni prix de vente négocié, ni
+   remise, ni crédit : il ne fait que désigner des articles. Tout le reste
+   — quantité, prix, paiement — se règle dans le panier de l'écran de
+   saisie, qui est seul à savoir enregistrer une vente. */
+export default function CatalogueArticles({
+  produits = [], vignettes = {}, avecVoix, chargerVoix, panier = [], onAjouter, onFermer,
+}) {
+  /* LE HAUT-PARLEUR RESTE. Cet écran est fait pour qui ne lit pas : lui
+     retirer la possibilité d'entendre le nom de l'article serait exactement
+     le mauvais échange. */
+  const { aUneVoix, ecouter, joue } = useEcoute(avecVoix, chargerVoix);
+  const [q, setQ] = useState("");
+  const [famille, setFamille] = useState(""); // "" = toutes
+  const [dit, setDit] = useState("");
+  const [nomsVocaux, setNomsVocaux] = useState([]);
+  const [msgVocal, setMsgVocal] = useState("");
+  const champ = useRef(null);
+
+  /* Le clavier s'ouvre tout seul : celui qui sait taper a déjà commencé,
+     et celui qui ne sait pas le referme d'un geste pour voir les photos. */
+  useEffect(() => { champ.current && champ.current.focus(); }, []);
+
+  /* FERMER AVEC LE BOUTON RETOUR DU TÉLÉPHONE. Sans ça, sur Android, le
+     retour quitterait l'écran de saisie en emportant le panier en cours.
+
+     TOUTES LES FERMETURES PASSENT PAR LE MÊME CHEMIN. On empile une entrée
+     d'historique à l'ouverture ; « Terminé » et la flèche ne ferment pas
+     directement, ils reculent d'un cran, ce qui déclenche la même sortie.
+     Sinon l'entrée empilée resterait derrière, et le premier appui sur le
+     bouton retour du téléphone ne ferait rien du tout — le commerçant
+     appuierait deux fois et sortirait de sa vente. */
+  const pousse = useRef(false);
+  useEffect(() => {
+    window.history.pushState({ catalogue: true }, "");
+    pousse.current = true;
+    const onPop = () => { pousse.current = false; onFermer && onFermer(); };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [onFermer]);
+
+  /* ON FERME TOUT DE SUITE, SANS ATTENDRE LE NAVIGATEUR.
+
+     Une première version reculait dans l'historique et laissait le
+     navigateur rappeler pour fermer. C'était fragile : le rappel est
+     asynchrone, et s'il tarde — ou se perd — « Terminé » ne fait rien et
+     le commerçant reste enfermé dans le catalogue, son panier derrière.
+     Les tests l'ont attrapé en machine chargée avant que le terrain ne le
+     fasse.
+
+     On ferme donc directement, et on dépile l'entrée d'historique en
+     parallèle pour que le bouton retour du téléphone reste juste. Le
+     rappel finira par arriver et refermera un écran déjà fermé : sans
+     effet. */
+  const fermer = () => {
+    if (pousse.current) { pousse.current = false; window.history.back(); }
+    onFermer && onFermer();
+  };
+
+  const groupes = useMemo(() => grouperProduits(produits), [produits]);
+
+  /* LES FAMILLES, POUR TROUVER SANS ÉCRIRE UN MOT.
+
+     C'est le point pour celui qui lit mal : un seul toucher réduit le
+     catalogue, sans clavier. Elles viennent de la catégorie déjà
+     enregistrée sur les articles — rien de nouveau à saisir. Chez un
+     commerçant qui ne l'a jamais remplie, la liste est vide et la rangée
+     ne s'affiche pas du tout, plutôt qu'une barre morte. */
+  const familles = useMemo(() => famillesDe(groupes), [groupes]);
+  const retenus = useMemo(() => garderFamille(groupes, famille), [groupes, famille]);
+
+  /* 200 au lieu des 30 du petit menu : ici on fait défiler, et les images
+     ne se chargent qu'en arrivant à l'écran (loading="lazy"). */
+  const filtres = useMemo(
+    () => filtrerGroupes(retenus, q, nomsVocaux, 200),
+    [retenus, q, nomsVocaux]);
+
+  const entendu = (dites) => {
+    const noms = groupes.map(g => g.nom || "");
+    let meilleur = { dite: dites[0] || "", trouves: [] };
+    for (const d of dites) {
+      const trouves = meilleursNoms(d, noms);
+      if (trouves.length > meilleur.trouves.length ||
+         (trouves.length && !meilleur.trouves.length)) meilleur = { dite: d, trouves };
+      if (meilleur.trouves.length) break;
+    }
+    setDit(meilleur.dite);
+    setNomsVocaux(meilleur.trouves);
+    setQ(""); // parler est l'action la plus récente : elle remplace la frappe
+    /* ET ON ROUVRE TOUT LE CATALOGUE. Celui qui dit le nom d'un article
+       le veut, où qu'il soit rangé : le laisser dans une famille ouverte
+       lui répondrait « rien trouvé » alors que l'article existe. */
+    setFamille("");
+    setMsgVocal(meilleur.trouves.length ? "" : `Rien trouvé pour « ${meilleur.dite} ».`);
+  };
+
+  // Combien de fois cet article est déjà dans le panier.
+  const dejaPris = (g) => {
+    const ids = g.ids || [g.id];
+    return (panier || []).filter(l => ids.includes(l.produitId))
+      .reduce((s, l) => s + (l.qte || 0), 0);
+  };
+
+  const nbPanier = (panier || []).reduce((s, l) => s + (l.qte || 0), 0);
+  const totalPanier = (panier || []).reduce((s, l) => s + (l.qte || 0) * (l.pu || 0), 0);
+
+  return (
+    <div style={{
+      position: "fixed", inset: 0, zIndex: 900, background: C.bg,
+      display: "flex", flexDirection: "column",
+    }}>
+      {/* BARRE DU HAUT : revenir, chercher, parler. */}
+      <div style={{
+        display: "flex", alignItems: "center", gap: 9, padding: "11px 12px",
+        borderBottom: `1px solid ${C.border}`, flexShrink: 0,
+      }}>
+        <button type="button" onClick={fermer} aria-label="Revenir à la saisie"
+          style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", padding: "6px 4px" }}>
+          <Icone nom="retour" taille={20} />
+        </button>
+        <input ref={champ} value={q} onChange={e => { setQ(e.target.value); setNomsVocaux([]); setDit(""); setMsgVocal(""); }}
+          placeholder="Rechercher un article…" aria-label="Rechercher un article"
+          style={{
+            flex: 1, minWidth: 0, background: C.surface, border: `1px solid ${C.border}`,
+            borderRadius: 9, padding: "10px 11px", color: C.text, fontSize: 14,
+          }} />
+        <MicroRecherche onTexte={entendu} onStatut={setMsgVocal} />
+      </div>
+
+      {familles.length > 0 && (
+        <div style={{
+          display: "flex", gap: 7, padding: "9px 12px 3px", flexShrink: 0,
+          overflowX: "auto", whiteSpace: "nowrap", WebkitOverflowScrolling: "touch",
+        }}>
+          {[{ nom: "", libelle: "Tous", nb: groupes.length }, ...familles.map(f => ({ ...f, libelle: f.nom }))]
+            .map(f => {
+              const actif = famille === f.nom;
+              return (
+                <button key={f.nom || "_tous"} type="button" onClick={() => setFamille(f.nom)}
+                  aria-pressed={actif}
+                  style={{
+                    flexShrink: 0, cursor: "pointer", borderRadius: 999, padding: "7px 13px",
+                    fontSize: 12.5, background: actif ? C.green + "22" : C.surface,
+                    border: `1px solid ${actif ? C.green : C.border}`,
+                    color: actif ? C.green : C.muted,
+                  }}>
+                  {f.libelle} <b style={{ fontSize: 11, marginLeft: 3, opacity: 0.75 }}>{f.nb}</b>
+                </button>
+              );
+            })}
+        </div>
+      )}
+
+      {(dit || msgVocal) && (
+        <div style={{ padding: "6px 13px", fontSize: 12, color: msgVocal ? C.yellow : C.muted, flexShrink: 0 }}>
+          {msgVocal || `Entendu : « ${dit} »`}
+        </div>
+      )}
+
+      {/* LES ARTICLES. */}
+      <div style={{ flex: 1, overflowY: "auto", padding: 9, WebkitOverflowScrolling: "touch" }}>
+        {filtres.length === 0 ? (
+          <div style={{ color: C.muted, fontSize: 13, fontStyle: "italic", padding: "18px 4px", textAlign: "center" }}>
+            {famille ? `Aucun article dans « ${famille} » ne correspond.` : "Aucun article ne correspond."}
+          </div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9 }}>
+            {filtres.map(g => {
+              const img = vignetteDeGroupe(g, vignettes);
+              const rupture = (g.stockTotal || 0) <= 0;
+              const pris = dejaPris(g);
+              return (
+                <button key={g.ids ? g.ids[0] : g.id} type="button"
+                  onClick={() => onAjouter && onAjouter(g)}
+                  aria-label={`Ajouter ${g.nom}`}
+                  style={{
+                    position: "relative", textAlign: "left", cursor: "pointer",
+                    background: C.surface, borderRadius: 10, padding: 7,
+                    border: `1px solid ${pris ? C.green : C.border}`,
+                  }}>
+                  {img
+                    ? <img src={img} alt="" loading="lazy"
+                        style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "cover", borderRadius: 7, display: "block" }} />
+                    : <div style={{
+                        width: "100%", aspectRatio: "1 / 1", borderRadius: 7, background: C.surface2,
+                        display: "flex", alignItems: "center", justifyContent: "center", color: C.muted,
+                      }}><Icone nom="photo" taille={26} /></div>}
+
+                  {/* ÉCOUTER LE NOM, sans ajouter l'article au panier. */}
+                  {aUneVoix(g) && (
+                    <span role="button" tabIndex={0}
+                      aria-label={`Écouter le nom de ${g.nom}`}
+                      onClick={e => { e.stopPropagation(); ecouter(g); }}
+                      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ecouter(g); } }}
+                      style={{
+                        position: "absolute", top: 11, left: 11, width: 28, height: 28,
+                        borderRadius: 14, background: "#000000AA",
+                        color: joue ? C.green : C.text,
+                        display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
+                      }}><Icone nom="ecouter" taille={15} /></span>
+                  )}
+
+                  {/* COMBIEN DÉJÀ PRIS. Sans ça, en touchant plusieurs
+                      articles de suite, on perd le compte de ce qu'on a mis. */}
+                  {pris > 0 && (
+                    <span style={{
+                      position: "absolute", top: 11, right: 11, minWidth: 22, height: 22,
+                      borderRadius: 11, background: C.green, color: "#06240F",
+                      fontSize: 12, fontWeight: "bold", display: "flex",
+                      alignItems: "center", justifyContent: "center", padding: "0 5px",
+                    }}>{pris}</span>
+                  )}
+
+                  <div style={{
+                    color: C.text, fontSize: 13, marginTop: 6, lineHeight: 1.25, minHeight: 33,
+                    overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+                  }}>{g.nom}</div>
+                  <div style={{ fontSize: 14, fontWeight: "bold", color: C.green, marginTop: 3 }}>
+                    {fmt(g.prix_vente || 0)}
+                  </div>
+                  <div style={{ fontSize: 11, fontWeight: "bold", color: rupture ? C.red : C.muted }}>
+                    {rupture ? "rupture" : `stock ${g.stockTotal}`}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* LE PANIER, EN BAS, TOUJOURS VISIBLE. */}
+      {nbPanier > 0 && (
+        <div style={{
+          display: "flex", alignItems: "center", gap: 10, padding: "11px 13px",
+          background: C.surface, borderTop: `1px solid ${C.green}55`, flexShrink: 0,
+        }}>
+          <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: C.muted }}>
+            {nbPanier} article{nbPanier > 1 ? "s" : ""} choisi{nbPanier > 1 ? "s" : ""}
+            <b style={{ display: "block", color: C.text, fontSize: 15 }}>{fmt(totalPanier)}</b>
+          </div>
+          <button type="button" onClick={fermer}
+            style={{
+              background: C.green, color: "#FFFFFF", fontWeight: "bold", fontSize: 14,
+              border: "none", borderRadius: 9, padding: "11px 20px", cursor: "pointer",
+            }}>Terminé</button>
+        </div>
+      )}
+    </div>
+  );
+}

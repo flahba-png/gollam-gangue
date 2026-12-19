@@ -2,7 +2,12 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { C, fmt } from "../theme";
 import { Icone } from "../icones";
 import MicroRecherche from "./MicroRecherche";
-import { meilleursNoms, syntheseDisponible, direTexte } from "../vocal";
+import { meilleursNoms } from "../vocal";
+/* Le regroupement, la recherche et l'écoute sont PARTAGÉS avec le grand
+   écran de choix (CatalogueArticles) : deux copies dériveraient, et le
+   même mot ne donnerait plus les mêmes articles d'un écran à l'autre. */
+import { grouperProduits, filtrerGroupes, vignetteDeGroupe } from "../catalogue";
+import { useEcoute } from "../useEcoute";
 
 // Sélecteur de produit dynamique (autocomplete / combobox).
 // Regroupe les produits par nom unique et affiche le stock TOTAL agrégé.
@@ -45,84 +50,21 @@ export default function ProduitSelect({
 
   // Regroupe par nom unique (insensible à la casse) avec stock total.
   // On garde le 1er produit comme représentant (mêmes prix dans une boutique).
-  const groupes = useMemo(() => {
-    const map = new Map();
-    produits.forEach(p => {
-      const cle = (p.nom || "").trim().toLowerCase();
-      if (!cle) return;
-      if (map.has(cle)) {
-        const g = map.get(cle);
-        g.stockTotal += p.stock || 0;
-        g.ids.push(p.id);
-      } else {
-        map.set(cle, { ...p, stockTotal: p.stock || 0, ids: [p.id] });
-      }
-    });
-    return [...map.values()].sort((a, b) => (a.nom || "").localeCompare(b.nom || ""));
-  }, [produits]);
+  const groupes = useMemo(() => grouperProduits(produits), [produits]);
 
   // Libellé du produit actuellement sélectionné
   const selne = useMemo(() => groupes.find(g => g.ids.includes(value)) || produits.find(p => p.id === value), [groupes, produits, value]);
 
-  const filtres = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    /* La dernière action commande, dans les deux sens : taper efface ce qui
-       a été dit, parler efface ce qui a été tapé. Les deux filtres ne sont
-       donc jamais actifs ensemble, et le patron n'a jamais à deviner lequel
-       des deux s'applique. */
-    if (nomsVocaux.length) {
-      const rang = new Map(nomsVocaux.map((n, i) => [n.toLowerCase(), i]));
-      return groupes
-        .filter(g => rang.has((g.nom || "").toLowerCase()))
-        .sort((x, y) => rang.get((x.nom || "").toLowerCase()) - rang.get((y.nom || "").toLowerCase()))
-        .slice(0, 30);
-    }
-    if (!s) return groupes.slice(0, 30);
-    return groupes.filter(g =>
-      (g.nom || "").toLowerCase().includes(s) ||
-      (g.reference_oem || "").toLowerCase().includes(s) ||
-      (g.compatibilite || "").toLowerCase().includes(s)
-    ).slice(0, 30);
-  }, [groupes, q, nomsVocaux]);
+  const filtres = useMemo(() => filtrerGroupes(groupes, q, nomsVocaux, 30), [groupes, q, nomsVocaux]);
 
   /* Un groupe rassemble plusieurs lignes de stock du même nom : la vignette
      est celle du premier de ses articles qui en a une. */
-  const vignetteDe = (g) => {
-    for (const id of (g.ids || [g.id])) if (vignettes[id]) return vignettes[id];
-    return "";
-  };
+  const vignetteDe = (g) => vignetteDeGroupe(g, vignettes);
   /* Réécoute de l'étiquette vocale. Le son n'est pas chargé d'avance : on va
      le chercher au moment du toucher, puis on le garde pour la session. Une
      étiquette qu'on vient d'écouter se réécoute donc instantanément, même si
      le réseau retombe entre-temps. */
-  const sons = useRef({});
-  const [joue, setJoue] = useState(null);
-  const etiquetteDe = (g) => (g.ids || [g.id]).find(i => avecVoix && avecVoix.has(i));
-  /* Le haut-parleur s'affiche dès qu'on PEUT dire le nom, c'est-à-dire
-     presque toujours : à défaut d'étiquette enregistrée, le téléphone lit le
-     nom écrit. L'enregistrement manuel cesse d'être la règle et devient le
-     rattrapage des quelques noms que la voix de synthèse écorche. */
-  const aUneVoix = (g) => !!etiquetteDe(g) || syntheseDisponible();
-  const ecouter = async (g) => {
-    const id = etiquetteDe(g);
-    /* Pas d'étiquette, ou pas de quoi aller la chercher : on fait lire le
-       nom écrit. C'est ce qui couvre les quatre cents articles que personne
-       n'enregistrera jamais — et ça marche hors réseau. */
-    if (!id || !chargerVoix) { direTexte(g.nom); return; }
-    setJoue(id);
-    try {
-      if (!sons.current[id]) sons.current[id] = await chargerVoix(id);
-      const src = sons.current[id];
-      // L'étiquette annoncée est introuvable (réseau tombé, ligne effacée) :
-      // on ne reste pas muet, on lit le nom.
-      if (!src) { setJoue(null); direTexte(g.nom); return; }
-      const a = new Audio(src);
-      a.onended = () => setJoue(null);
-      a.onerror = () => setJoue(null);
-      const p = a.play();
-      if (p && p.catch) p.catch(() => setJoue(null));
-    } catch { setJoue(null); direTexte(g.nom); }
-  };
+  const { aUneVoix, ecouter, joue } = useEcoute(avecVoix, chargerVoix);
 
   /* Le moteur rend plusieurs hypothèses. On garde celle qui colle le mieux à
      un article qui existe vraiment : si la deuxième proposition correspond à

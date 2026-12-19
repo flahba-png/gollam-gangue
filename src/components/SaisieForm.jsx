@@ -5,11 +5,20 @@ import { Icone } from "../icones";
 import { t } from "../i18n";
 import Scanner from "./Scanner";
 import ProduitSelect from "./ProduitSelect";
+import CatalogueArticles from "./CatalogueArticles";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
 
 // Formulaire de saisie : panier multi-articles pour vente/crédit, simple pour stock/dépense
 export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [], journal = [], moi = "" }) {
   const [type, setType] = useState(estEntrepot ? "ajout" : "vente"); // vente | ajout | depense | credit
+
+  /* LE GRAND ÉCRAN DE CHOIX D'ARTICLES.
+
+     Le petit menu sous le champ reste en place pour l'écran Stock, où on
+     choisit UN article pour le modifier. Ici, pour vendre, on ouvre le
+     catalogue en plein écran : de grandes photos, et on en prend plusieurs
+     de suite sans aller-retour. */
+  const [catalogueOuvert, setCatalogueOuvert] = useState(false);
 
   // DATE DE L'OPÉRATION (date métier, pas l'instant de la saisie).
   // Par défaut aujourd'hui. On peut reculer pour rattraper un jour non saisi
@@ -249,6 +258,22 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
     <form onSubmit={submit} style={{ ...styleCarte(), padding: 14 }}>
       {scanOuvert && <Scanner onScan={onScan} onClose={() => setScanOuvert(false)} />}
 
+      {/* LE CATALOGUE EN PLEIN ÉCRAN. Il ne sait qu'une chose : désigner un
+          article. C'est le panier, ici, qui garde la quantité, le prix, la
+          remise et le mode de paiement — et lui seul sait enregistrer. */}
+      {catalogueOuvert && (
+        <CatalogueArticles
+          produits={produits} vignettes={vignettes}
+          avecVoix={avecVoix} chargerVoix={chargerVoix}
+          panier={panier}
+          /* Le badge vert sur la carte confirme pendant qu'on choisit ;
+             le message, lui, reste lisible APRÈS la fermeture du
+             catalogue. On garde les deux : l'un ne remplace pas l'autre. */
+          onAjouter={p => { ajouterAuPanier(p, 1); msgOk(`${p.nom} ajouté`); setTimeout(() => setScanMsg(null), 1500); }}
+          onFermer={() => setCatalogueOuvert(false)}
+        />
+      )}
+
       {/* TYPE */}
       <div style={{ display: "grid", gridTemplateColumns: estEntrepot ? "1fr" : "1fr 1fr 1fr 1fr", gap: 6, marginBottom: 14 }}>
         {types.map(ty => (
@@ -386,16 +411,19 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
           <div style={{ marginBottom: 10 }}>
             <label style={labelStyle}>AJOUTER UN ARTICLE</label>
             <div style={{ display: "flex", gap: 6 }}>
-              <div style={{ flex: 1 }}>
-                <ProduitSelect
-                  produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} value=""
-                  placeholder="Rechercher un produit à ajouter…"
-                  onSelect={p => { if (p) { ajouterAuPanier(p, 1); msgOk(`${p.nom} ajouté`); setTimeout(() => setScanMsg(null), 1500); } }}
-                />
-              </div>
+              <button type="button" onClick={() => setCatalogueOuvert(true)}
+                style={{
+                  flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8,
+                  background: C.surface, border: `1px solid ${C.border}`, borderRadius: 9,
+                  padding: "11px 12px", color: C.muted, fontSize: 14, cursor: "pointer",
+                  textAlign: "left",
+                }}>
+                <Icone nom="recherche" taille={16} />
+                <span style={{ flex: 1, minWidth: 0 }}>Choisir un article…</span>
+              </button>
               <button type="button" onClick={() => setScanOuvert(true)} title="Scanner" style={scanBtn}><Icone nom="photo" taille={16} /></button>
             </div>
-            <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Choisis un produit → il s'ajoute au panier (quantité modifiable ci-dessous).</div>
+            <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Les articles choisis arrivent dans le panier ; la quantité se règle ci-dessous.</div>
             <Message />
           </div>
 
@@ -463,6 +491,42 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
                 )}
               </div>
             ))}
+            {/* DÉTROMPEUR : UN PRIX À ZÉRO SE VOIT AVANT D'ÊTRE ENREGISTRÉ.
+
+                Un article vendu à 0 F passe inaperçu dans un total, et
+                fausse la recette du jour ET la marge sans rien signaler.
+                Le logiciel que remplace Gollam laisse passer ça sans un
+                mot.
+
+                ON PRÉVIENT, ON NE BLOQUE PAS. Donner un article, casser
+                un prix pour écouler un fond de stock, offrir la pose :
+                ce sont de vraies décisions de commerçant, et ce n'est pas
+                à l'application de les refuser. Choix du patron, 19 déc.
+                2026. */}
+            {panier.some(l => (l.pu || 0) === 0) && (
+              <div style={{
+                marginTop: 8, padding: "7px 10px", borderRadius: 8,
+                background: C.yellow + "18", border: `1px solid ${C.yellow}55`,
+                color: C.yellow, fontSize: 12, lineHeight: 1.45,
+              }}>
+                ⚠️ {panier.filter(l => (l.pu || 0) === 0).length === 1
+                  ? "Un article est à 0 F."
+                  : `${panier.filter(l => (l.pu || 0) === 0).length} articles sont à 0 F.`}
+                {" "}Vérifie le prix — sinon ta recette et ton bénéfice seront faux.
+                {/* ON DIT LA VÉRITÉ SUR CE QUI VA SE PASSER.
+
+                    Un article offert au milieu d'autres s'enregistre très
+                    bien. Mais une vente dont le TOTAL ENTIER vaut 0 est
+                    refusée par l'application — comportement qui existait
+                    déjà. Annoncer « tu peux quand même enregistrer » dans
+                    ce cas-là ferait chercher au commerçant un bouton qui
+                    restera gris. */}
+                {" "}{totalPanier > 0
+                  ? "Tu peux quand même enregistrer."
+                  : "Tant que le total vaut 0, l'enregistrement reste impossible."}
+              </div>
+            )}
+
             {panier.length > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontSize: 14, fontWeight: "bold", color: C.text }}>
                 <span>TOTAL</span>
