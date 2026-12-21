@@ -2089,7 +2089,7 @@ export default function App() {
         {onglet === "stats" && ouvert("statistiques") && estPatron && <Stats kpi={kpi} historique={historique} produits={produits} credits={credits} dettesFournisseurs={dettesFournisseurs} boutique={boutique} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale} onRefresh={chargerDonnees} onStatut={setStatut} />}
         {onglet === "bons_commande" && ouvert("bons_commande") && estPatron && (
           vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}><Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour gérer ses bons de commande.</div></div>
-            : <BonsCommande produits={produits} fournisseurs={fournisseurs} boutiqueId={boutiqueActive?.id} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
+            : <BonsCommande produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} fournisseurs={fournisseurs} boutiqueId={boutiqueActive?.id} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
         )}
         {onglet === "promotions" && ouvert("promotions") && estPatron && (
           vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}><Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour gérer ses promotions.</div></div>

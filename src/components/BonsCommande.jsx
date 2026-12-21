@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, todayISO, styleCarte } from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
-import ProduitSelect from "./ProduitSelect";
+import CatalogueArticles from "./CatalogueArticles";
 import { msgErreur } from "../erreurs";
 import { estIndisponible, estLocal, lireLocal, ajouterLocal, majLocal, fusionnerLocal } from "../fallback";
 import { echapperLike } from "../like";
@@ -11,7 +11,7 @@ import { echapperLike } from "../like";
 // avec réception (totale ou partielle) qui ajoute au stock.
 const ilyaJours = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().split("T")[0]; };
 
-export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, monNom, onRefresh, onStatut }) {
+export default function BonsCommande({ produits, vignettes = {}, avecVoix, chargerVoix, fournisseurs = [], boutiqueId, monNom, onRefresh, onStatut }) {
   const [bons, setBons] = useState([]);
   const [dDebut, setDDebut] = useState(ilyaJours(30));
   const [dFin, setDFin] = useState(todayISO());
@@ -27,6 +27,9 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
   const [qte, setQte] = useState("1");
   const [prix, setPrix] = useState("");
   const [selProduit, setSelProduit] = useState(null);
+  const [catalogueOuvert, setCatalogueOuvert] = useState(false);
+  const [nouveauNom, setNouveauNom] = useState("");
+  const [creerOuvert, setCreerOuvert] = useState(false);
   const [enCours, setEnCours] = useState(false);
 
   const charger = useCallback(async () => {
@@ -50,7 +53,7 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
       if (i >= 0) { const c = [...prev]; c[i] = { ...c[i], qte: c[i].qte + q }; return c; }
       return [...prev, { nom: selProduit.nom, qte: q, prix: p, qte_recue: 0 }];
     });
-    setSelProduit(null); setQte("1"); setPrix("");
+    setSelProduit(null); setQte("1"); setPrix(""); setNouveauNom(""); setCreerOuvert(false);
   };
   const retirerLigne = (nom) => setLignes(prev => prev.filter(l => l.nom !== nom));
 
@@ -160,10 +163,82 @@ export default function BonsCommande({ produits, fournisseurs = [], boutiqueId, 
             <div><label style={lbl}>PRÉVU LE</label><input type="date" value={prevuLe} onChange={e => setPrevuLe(e.target.value)} style={inp} /></div>
           </div>
           <label style={lbl}>AJOUTER UN ARTICLE</label>
-          <ProduitSelect produits={produits} value={selProduit ? String(selProduit.id) : ""} autoriserNouveau
-            placeholder="Article à commander…"
-            onSelect={p => { setSelProduit(p); if (p) setPrix(String(p.prix_achat || "")); }}
-            onNouveau={nom => setSelProduit({ id: "new_" + nom, nom, prix_achat: 0 })} />
+          {/* LE MEME ECRAN DE CHOIX QUE PARTOUT AILLEURS.
+
+              Cet écran gardait le petit menu déroulant alors que la vente,
+              la réception de stock et le bon de vente montrent les photos en
+              plein écran. Aligné le 21 déc. 2026, à la suite de « bon des
+              ventes, c'est différent de l'écran saisie de vente ».
+
+              UN SEUL ARTICLE A LA FOIS, donc le catalogue se referme dès
+              qu'il est pris : ici la quantité et le prix d'achat se tapent
+              APRES le choix, puis « Ajouter l'article » pose la ligne. */}
+          <button type="button" onClick={() => setCatalogueOuvert(true)}
+            style={{ width: "100%", display: "flex", alignItems: "center", gap: 9,
+              background: C.surface, border: `1px solid ${selProduit ? C.green + "88" : C.border}`,
+              borderRadius: 9, padding: "9px 11px", cursor: "pointer", textAlign: "left" }}>
+            {selProduit && vignettes[selProduit.id]
+              ? <img src={vignettes[selProduit.id]} alt="" style={{ width: 34, height: 34, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} />
+              : <span style={{ color: C.muted, display: "inline-flex", flexShrink: 0 }}><Icone nom="recherche" taille={16} /></span>}
+            <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: selProduit ? C.text : C.muted,
+              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {selProduit ? selProduit.nom : "Quel article veux-tu commander ?"}
+            </span>
+            {selProduit && <span style={{ color: C.muted, fontSize: 11, flexShrink: 0 }}>changer</span>}
+          </button>
+
+          {/* L'ARTICLE QU'ON N'A PAS ENCORE. Il a toute sa place ici : on
+              commande chez le fournisseur précisément ce qu'on n'a pas en
+              stock. Ce chemin existait via `autoriserNouveau` du menu
+              déroulant — il reste entier, il ne gêne simplement plus le
+              choix courant. */}
+          {creerOuvert || nouveauNom ? (
+            <div style={{ marginTop: 7 }}>
+              <input value={nouveauNom} autoFocus
+                onChange={e => {
+                  setNouveauNom(e.target.value);
+                  setSelProduit(e.target.value.trim()
+                    ? { id: "new_" + e.target.value.trim(), nom: e.target.value.trim(), prix_achat: 0 }
+                    : null);
+                }}
+                placeholder="Nom du nouvel article"
+                aria-label="Nom du nouvel article"
+                style={{ width: "100%", boxSizing: "border-box", background: C.surface,
+                  border: `1px solid ${C.border}`, borderRadius: 9, padding: "9px 11px",
+                  color: C.text, fontSize: 14 }} />
+              {nouveauNom.trim() && (
+                <div style={{ fontSize: 11, color: C.green, marginTop: 4 }}>
+                  <Icone nom="ajouter" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />
+                  Nouvel article : « {nouveauNom.trim()} »
+                </div>
+              )}
+              <button type="button" onClick={() => { setNouveauNom(""); setCreerOuvert(false); setSelProduit(null); }}
+                style={{ background: "none", border: "none", color: C.muted, fontSize: 11,
+                  padding: "5px 0 0", cursor: "pointer", textDecoration: "underline" }}>
+                Finalement, choisir un article existant
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setCreerOuvert(true)}
+              style={{ background: "none", border: "none", color: C.muted, fontSize: 12,
+                padding: "6px 0 0", cursor: "pointer", textDecoration: "underline" }}>
+              L'article n'existe pas encore
+            </button>
+          )}
+
+          {catalogueOuvert && (
+            <CatalogueArticles
+              produits={produits} vignettes={vignettes}
+              avecVoix={avecVoix} chargerVoix={chargerVoix}
+              panier={[]}
+              onAjouter={p => {
+                setSelProduit(p); setNouveauNom(""); setCreerOuvert(false);
+                setPrix(String(p.prix_achat || ""));
+                setCatalogueOuvert(false);
+              }}
+              onFermer={() => setCatalogueOuvert(false)}
+            />
+          )}
           {/* Deux champs et un bouton sur une seule rangée : une colonne
               `1fr` ne descend pas sous la largeur de son contenu, donc le
               bouton « + » était poussé hors de l'écran. `minmax(0, 1fr)`

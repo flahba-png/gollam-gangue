@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import ClientSelect from "./ClientSelect";
-import ProduitSelect from "./ProduitSelect";
+import CatalogueArticles from "./CatalogueArticles";
 import Scanner from "./Scanner";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
 import { sortirStockDocument, rendreStockDocument, lignesSuivies, encaisserDocument } from "../operations";
@@ -32,6 +32,7 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
   const [lignes, setLignes] = useState([]);
   const [libreNom, setLibreNom] = useState("");
   const [scanOuvert, setScanOuvert] = useState(false);
+  const [catalogueOuvert, setCatalogueOuvert] = useState(false);
   const [remise, setRemise] = useState("");
   const [validite, setValidite] = useState("");
   const [notes, setNotes] = useState("");
@@ -443,6 +444,15 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
   return (
     <div style={{ padding: "0 12px 12px" }}>
       {scanOuvert && <Scanner onScan={onScan} onClose={() => setScanOuvert(false)} />}
+      {catalogueOuvert && (
+        <CatalogueArticles
+          produits={produits} vignettes={vignettes}
+          avecVoix={avecVoix} chargerVoix={chargerVoix}
+          panier={lignes}
+          onAjouter={ajouterProduit}
+          onFermer={() => setCatalogueOuvert(false)}
+        />
+      )}
 
       {/* COMMENT LE CLIENT A-T-IL PAYÉ ? Voir le commentaire sur aEncaisser :
           supposer « espèces » fait mentir la clôture de caisse. */}
@@ -508,12 +518,32 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
             <input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="Téléphone" type="tel" style={inp} />
           </div>
 
-          {/* Constructeur de ligne — le même que l'écran de vente */}
+          {/* LE MEME ECRAN DE CHOIX QUE LA SAISIE DE VENTE.
+
+              Ce commentaire disait « le même que l'écran de vente ». Il a
+              cessé d'être vrai le 18 déc. 2026, quand la vente est passée au
+              grand catalogue en photos : ici restait le petit menu déroulant.
+              Le patron l'a vu le 21 déc. 2026 — « bon des ventes, c'est
+              différent de l'écran saisie de vente ». Deux écrans pour le même
+              geste, c'est deux apprentissages pour celui qui ne lit pas.
+              Le catalogue RESTE OUVERT : un bon porte plusieurs lignes, et la
+              barre du bas compte au fur et à mesure. */}
           <div style={{ display: "flex", gap: 6, marginBottom: 6, alignItems: "flex-start" }}>
-            <div style={{ flex: 1 }}>
-              <ProduitSelect produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix}
-                placeholder="Rechercher un article à ajouter…" onSelect={ajouterProduit} />
-            </div>
+            <button type="button" onClick={() => setCatalogueOuvert(true)}
+              style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 9,
+                background: C.surface, border: `1px solid ${lignes.length ? C.green + "88" : C.border}`,
+                borderRadius: 10, padding: "9px 11px", cursor: "pointer", textAlign: "left" }}>
+              <span style={{ color: C.muted, display: "inline-flex", flexShrink: 0 }}><Icone nom="recherche" taille={16} /></span>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: C.muted,
+                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                Choisir des articles
+              </span>
+              {lignes.length > 0 && (
+                <span style={{ color: C.green, fontSize: 11, fontWeight: "bold", flexShrink: 0 }}>
+                  {lignes.length} ligne{lignes.length > 1 ? "s" : ""}
+                </span>
+              )}
+            </button>
             <button type="button" onClick={() => setScanOuvert(true)} aria-label="Scanner un code-barres"
               style={{ background: C.blue + "18", color: C.blue, border: `1px solid ${C.blue}44`, borderRadius: 10, padding: "9px 11px", cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
               <Icone nom="photo" taille={18} />

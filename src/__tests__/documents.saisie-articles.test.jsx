@@ -53,17 +53,46 @@ const ouvrirCreation = async () => {
   fireEvent.click(await screen.findByText(/Nouveau bon de vente/i));
 };
 
+/* ON OUVRE LE GRAND CATALOGUE, COMME A LA VENTE.
+
+   Jusqu'au 21 déc. 2026 cet écran avait son propre petit menu déroulant
+   pendant que la vente montrait les photos en plein écran. Le patron l'a
+   vu : « bon des ventes, c'est différent de l'écran saisie de vente ». */
+const ouvrirCatalogue = async () => {
+  fireEvent.click(await screen.findByText(/Choisir des articles/i));
+};
+
 const ajouterBatterie = async () => {
-  const champ = await screen.findByPlaceholderText(/Rechercher un article/i);
-  fireEvent.change(champ, { target: { value: "Batterie" } });
-  fireEvent.mouseDown(await screen.findByText("Batterie 12V"));
+  await ouvrirCatalogue();
+  fireEvent.click(await screen.findByLabelText(/Ajouter Batterie 12V/i));
+  fireEvent.click(await screen.findByLabelText(/Revenir à la saisie/i));
 };
 
 describe("Documents saisit les articles comme l'écran de vente", () => {
   it("on cherche l'article au lieu de le dérouler", async () => {
     poser();
     await ouvrirCreation();
+    await ouvrirCatalogue();
     expect(await screen.findByPlaceholderText(/Rechercher un article/i)).toBeTruthy();
+  });
+
+  it("LE MÊME ÉCRAN QU'À LA VENTE : les articles sortent avec leur photo", async () => {
+    poser();
+    await ouvrirCreation();
+    await ouvrirCatalogue();
+    // Le bouton d'ajout par article n'existe que dans le grand catalogue ;
+    // l'ancien menu déroulant n'en avait aucun.
+    expect(await screen.findByLabelText(/Ajouter Batterie 12V/i)).toBeTruthy();
+    expect(await screen.findByLabelText(/Revenir à la saisie/i)).toBeTruthy();
+  });
+
+  it("LE CATALOGUE RESTE OUVERT : un bon porte plusieurs lignes", async () => {
+    poser();
+    await ouvrirCreation();
+    await ouvrirCatalogue();
+    fireEvent.click(await screen.findByLabelText(/Ajouter Batterie 12V/i));
+    // Toujours dans le catalogue : on peut en prendre un deuxième sans rouvrir.
+    expect(screen.queryByLabelText(/Ajouter Batterie 12V/i)).toBeTruthy();
   });
 
   it("le scanner code-barres est là, comme à la vente", async () => {

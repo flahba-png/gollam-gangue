@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visuels Gollam</title>
+<style>
+  :root{
+    --vert:#0B3A31; --vert2:#14624A; --vif:#3FBF85; --clair:#E6F4EC;
+    --or:#D4AF37; --nuit:#0E1512; --texte:#EAF0ED; --gris:#8A9691;
+    --rouge:#D93838;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#1a1f1d;color:var(--texte);
+       font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;padding:24px 16px}
+  h1{font-size:19px;margin:0 0 4px}
+  .aide{color:var(--gris);font-size:13px;line-height:1.6;max-width:640px;margin:0 0 26px}
+  .bloc{margin:0 0 34px}
+  .etiq{font-size:12px;color:var(--vif);font-weight:700;letter-spacing:.08em;
+        text-transform:uppercase;margin:0 0 8px}
+  .note{font-size:12px;color:var(--gris);margin:8px 0 0;max-width:540px;line-height:1.55}
+  .cadre{border:1px solid #2a332e;border-radius:10px;overflow:hidden;display:inline-block;
+         max-width:100%}
+  /* Chaque visuel garde son ratio exact et se réduit à l'écran. */
+  .v916{width:360px;aspect-ratio:9/16}
+  .v11{width:360px;aspect-ratio:1/1}
+  .va5{width:360px;aspect-ratio:1/1.414}
+  .visuel{width:100%;height:100%;display:flex;flex-direction:column;
+          padding:7%;position:relative;overflow:hidden}
+  .nuit{background:radial-gradient(120% 90% at 50% 0%, #14302a 0%, var(--nuit) 70%)}
+  .jour{background:linear-gradient(160deg,var(--vert) 0%,var(--vert2) 100%)}
+  /* Le corps occupe la place qui reste et se centre : sinon le texte reste
+     collé en haut et le visuel a un grand trou au milieu. */
+  .corps{flex:1;display:flex;flex-direction:column;justify-content:center}
+  .pied{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+  .marque{font-size:21px;font-weight:800;letter-spacing:-.02em}
+  .marque span{color:var(--vif)}
+  .tel{font-size:12px;color:var(--gris);text-align:right;line-height:1.5}
+  .jour .tel{color:#cfe6da}
+  .gros{font-weight:800;line-height:.92;letter-spacing:-.03em}
+  .barre{position:relative;display:inline-block;color:var(--gris)}
+  .barre:after{content:"";position:absolute;left:-2%;right:-2%;top:50%;height:4px;
+               background:var(--rouge);transform:rotate(-7deg);border-radius:3px}
+  /* Dans une colonne flex, un enfant s'étire sur toute la largeur par
+     défaut : la pastille devenait une barre. */
+  .puce{align-self:flex-start;background:rgba(63,191,133,.14);color:var(--vif);
+        border:1px solid rgba(63,191,133,.4);border-radius:999px;
+        padding:5px 12px;font-size:11px;font-weight:700;letter-spacing:.04em}
+  .grille{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:14px 0}
+  .art{aspect-ratio:1/1;border-radius:9px;display:flex;align-items:flex-end;
+       padding:7px;font-size:10px;font-weight:700;color:#fff;
+       text-shadow:0 1px 3px rgba(0,0,0,.6)}
+  .art.on{outline:2px solid var(--vif);outline-offset:1px}
+  .lignec{display:flex;justify-content:space-between;align-items:center;
+          padding:9px 11px;border-radius:9px;background:rgba(255,255,255,.055);
+          margin-bottom:6px;font-size:12px}
+  .lignec b{font-size:13px}
+  .retard{color:var(--rouge);font-size:10px;font-weight:700}
+  @media print{body{background:#fff;padding:0}.etiq,.aide,.note,h1{display:none}
+               .cadre{border:0}.bloc{page-break-after:always;margin:0}}
+  .sep{border:0;border-top:1px solid #2a332e;margin:40px 0 30px}
+  .pr{background:#121816;border:1px solid #2a332e;border-radius:10px;
+      padding:12px 13px;margin:0 0 20px;max-width:680px}
+  .pr h3{margin:0 0 4px;font-size:14px;color:var(--vif)}
+  .pr p{margin:0 0 9px;font-size:12px;color:var(--gris);line-height:1.6}
+  .pr pre{margin:0;background:#0b100e;border-radius:7px;padding:11px;
+          font-size:11.5px;line-height:1.55;color:#cfe0d7;white-space:pre-wrap;
+          word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace}
+  .pr button{margin-top:9px;background:var(--vif);color:#06130d;border:0;
+             border-radius:7px;padding:8px 14px;font-size:12px;font-weight:700;
+             cursor:pointer}
+  .pr button.ok{background:var(--or)}
+  @media print{.pr button{display:none}}
+</style>
+</head>
+<body>
+
+<h1>Visuels publicitaires Gollam</h1>
+<p class="aide">
+  Ouvre cette page sur ton téléphone et <b>capture chaque visuel</b> (capture
+  d'écran, puis recadre sur le cadre). Les proportions sont déjà justes :
+  9/16 pour les statuts WhatsApp, carré pour les posts, A5 pour l'affiche.
+  Rien ici n'est une photo : les blocs de couleur sont des <b>emplacements à
+  remplacer par tes vraies photos d'articles</b> dans CapCut ou Canva.
+</p>
+<p class="aide">
+  <b style="color:var(--vif)">Deux familles.</b> Les visuels
+  <b>PARTOUT</b> ne nomment aucun pays et ne citent aucun prix : ils valent
+  sur tout le continent, et Gollam parle déjà français et anglais avec
+  treize monnaies africaines. Le visuel <b>ZONE CFA</b> cite 5 000 F : il ne
+  vaut que dans les 14 pays du franc CFA, les seuls où un tarif est décidé.
+  Ne le publie pas ailleurs — tu annoncerais un prix que l'application ne
+  sait pas appliquer.
+</p>
+
+<!-- ============ 1. LE PRIX ============ -->
+<div class="bloc">
+  <p class="etiq" style="color:var(--or)">ZONE CFA UNIQUEMENT · 9/16 · le prix</p>
+  <div class="cadre"><div class="v916"><div class="visuel nuit">
+    <span class="puce">GESTION DE BOUTIQUE</span>
+    <div class="corps">
+      <div class="gros" style="font-size:40px"><span class="barre">3 000 000 F</span></div>
+      <div style="color:var(--gris);font-size:13px;margin:10px 0 20px">
+        le logiciel que les grands achètent
+      </div>
+      <div class="gros" style="font-size:66px;color:var(--vif)">5 000 F</div>
+      <div style="font-size:15px;color:var(--texte);margin-top:6px">par mois, par boutique</div>
+      <div style="font-size:13px;color:var(--gris);margin-top:14px;line-height:1.6">
+        Ventes, stock et crédits : <b style="color:var(--texte)">gratuits, sans limite.</b>
+      </div>
+    </div>
+    <div class="pied">
+      <div class="marque">Gol<span>lam</span></div>
+      <div class="tel">Amadou Gangue<br>+225 07 69 69 14 15</div>
+    </div>
+  </div></div>
+  <p class="note">
+    Ton argument le plus fort <b>là où un tarif existe</b> : les 14 pays du
+    franc CFA. Le gratuit est écrit en bas exprès — sans lui, 5 000 F paraît
+    être un mur. Ailleurs sur le continent, publie plutôt « 30 jours
+    gratuits » : annoncer un prix que l'application ne sait pas encore
+    appliquer, c'est promettre ce qu'on ne peut pas tenir.
+  </p>
+</div>
+
+<!-- ============ SANS RÉSEAU — FR ============ -->
+<div class="bloc">
+  <p class="etiq">PARTOUT · 9/16 · sans réseau</p>
+  <div class="cadre"><div class="v916"><div class="visuel nuit">
+    <span class="puce">30 JOURS GRATUITS</span>
+    <div class="corps">
+      <div class="gros" style="font-size:34px">
+        Le réseau<br>est coupé.<br>
+        <span style="color:var(--vif)">Tu vends<br>quand même.</span>
+      </div>
+      <div style="font-size:13px;color:var(--gris);margin-top:18px;line-height:1.7">
+        Tes ventes s'enregistrent dans le téléphone.<br>
+        Tout remonte <b style="color:var(--texte)">dès que le réseau revient</b>.
+      </div>
+    </div>
+    <div class="pied">
+      <div class="marque">Gol<span>lam</span></div>
+      <div class="tel">+225 07 69 69 14 15</div>
+    </div>
+  </div></div>
+  <p class="note">
+    Le meilleur visuel pour tout le continent : aucun pays n'est nommé,
+    aucun prix n'est cité, et c'est la phrase qui fait lever la tête —
+    personne ne croit qu'une application marche sans connexion.
+  </p>
+</div>
+
+<!-- ============ SANS RÉSEAU — EN ============ -->
+<div class="bloc">
+  <p class="etiq">PARTOUT · 9/16 · english version</p>
+  <div class="cadre"><div class="v916"><div class="visuel nuit">
+    <span class="puce">30 DAYS FREE</span>
+    <div class="corps">
+      <div class="gros" style="font-size:34px">
+        No network?<br>
+        <span style="color:var(--vif)">Keep<br>selling.</span>
+      </div>
+      <div style="font-size:13px;color:var(--gris);margin-top:18px;line-height:1.7">
+        Your sales are saved on the phone.<br>
+        Everything syncs <b style="color:var(--texte)">when the network is back</b>.
+      </div>
+    </div>
+    <div class="pied">
+      <div class="marque">Gol<span>lam</span></div>
+      <div class="tel">+225 07 69 69 14 15</div>
+    </div>
+  </div></div>
+  <p class="note">
+    Gollam parle déjà anglais : c'est la moitié du continent qui s'ouvre
+    sans écrire une ligne de code. Garde le même visuel, change la langue.
+  </p>
+</div>
+
+<!-- ============ 2. CELUI QUI NE LIT PAS ============ -->
+<div class="bloc">
+  <p class="etiq">PARTOUT · 9/16 · les photos</p>
+  <div class="cadre"><div class="v916"><div class="visuel nuit">
+    <div class="corps">
+    <div class="gros" style="font-size:31px">
+      Tu ne sais pas<br>lire ?<br>
+      <span style="color:var(--vif)">Ça marche<br>quand même.</span>
+    </div>
+    <div class="grille">
+      <div class="art on" style="background:linear-gradient(135deg,#3a4a44,#263029)">Casque</div>
+      <div class="art" style="background:linear-gradient(135deg,#4a3f2e,#2e2820)">Huile</div>
+      <div class="art" style="background:linear-gradient(135deg,#2e4049,#1f2b30)">Batterie</div>
+      <div class="art" style="background:linear-gradient(135deg,#43324a,#2b2130)">Chaîne</div>
+    </div>
+    <div style="font-size:13px;color:var(--gris);line-height:1.6">
+      Tu touches la <b style="color:var(--texte)">photo</b> de ton article.
+      Le téléphone <b style="color:var(--texte)">dit son nom</b> à voix haute.
+    </div>
+    </div>
+    <div class="pied">
+      <div class="marque">Gol<span>lam</span></div>
+      <div class="tel">+225 07 69 69 14 15</div>
+    </div>
+  </div></div>
+  <p class="note">
+    Remplace les quatre carrés par tes vraies photos d'articles. C'est le
+    visuel qui te distingue : aucun concurrent ne peut le faire, leurs photos
+    sont des carrés gris vides.
+  </p>
+</div>
+
+<!-- ============ 3. LES CRÉDITS ============ -->
+<div class="bloc">
+  <p class="etiq">PARTOUT · 1/1 · les crédits</p>
+  <div class="cadre"><div class="v11"><div class="visuel nuit">
+    <div class="corps">
+    <div class="gros" style="font-size:26px;margin-bottom:14px">
+      Qui te doit quoi,<br><span style="color:var(--vif)">et depuis quand.</span>
+    </div>
+    <div>
+      <div class="lignec"><span>Moussa K.</span><b>12 500 F</b></div>
+      <div class="lignec"><span>Awa T. <span class="retard">· 21 jours</span></span><b>45 000 F</b></div>
+      <div class="lignec"><span>Ibrahim D.</span><b>7 000 F</b></div>
+    </div>
+    <div style="font-size:12px;color:var(--gris);margin-top:10px;line-height:1.6">
+      Fini le cahier qu'on perd.
+    </div>
+    </div>
+    <div class="pied">
+      <div class="marque">Gol<span>lam</span></div>
+      <div class="tel">+225 07 69 69 14 15</div>
+    </div>
+  </div></div>
+  <p class="note">
+    Noms inventés, à ne pas remplacer par de vrais clients : ce serait leurs
+    dettes affichées en public.
+  </p>
+</div>
+
+<!-- ============ 4. AFFICHE ============ -->
+<div class="bloc">
+  <p class="etiq">PARTOUT · affiche A5 · à imprimer ou à partager</p>
+  <div class="cadre"><div class="va5"><div class="visuel jour">
+    <span class="puce" style="background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.35)">
+      30 JOURS GRATUITS
+    </span>
+    <div class="corps">
+    <div class="gros" style="font-size:33px;color:#fff">
+      Ta boutique<br>dans ton<br>téléphone.
+    </div>
+    <div style="color:#cfe6da;font-size:14px;line-height:1.75;margin-top:16px">
+      Tes ventes du jour.<br>
+      Ton stock qui baisse tout seul.<br>
+      Tes crédits, client par client.<br>
+      <b style="color:var(--or)">Même sans réseau.</b>
+    </div>
+    </div>
+    <div class="pied">
+      <div class="marque" style="color:#fff">Gol<span style="color:var(--or)">lam</span></div>
+      <div class="tel">GANGUE.SERVICES<br>Amadou Gangue · +225 07 69 69 14 15</div>
+    </div>
+  </div></div>
+  <p class="note">
+    Celle-ci se tient dans la main et se laisse sur un comptoir. « Même sans
+    réseau » est en or parce que c'est la phrase qui fait lever la tête :
+    personne ne croit qu'une application marche sans connexion.
+  </p>
+</div>
+
+<hr class="sep">
+<h1>Les prompts pour Gemini ou ChatGPT</h1>
+<p class="aide">Joins l'image concernée, puis colle le prompt. Aucun pays n'est nommé : les scènes restent continentales.</p>
+<div class="pr">
+  <h3>La phrase à coller dans TOUS les prompts</h3>
+  <p>Ces modèles réécrivent le texte sans prévenir : « Golam », « Gollarn », un numéro faux. Mets toujours cette ligne à la fin, puis relis ton logo et ton numéro lettre par lettre.</p>
+  <pre>Do not change, re-type, re-render or translate any text in the attached
+image. Keep every word, number and logo pixel-identical.</pre>
+  <button type="button">Copier</button>
+</div>
+<div class="pr">
+  <h3>1 · Le visuel dans la main d'un commerçant</h3>
+  <p>Joins un visuel 9/16. Réussit environ une fois sur trois — si ça échoue deux fois, passe à la méthode sûre plus bas.</p>
+  <pre>Use the attached image as the exact screen content of a smartphone.
+Generate a documentary photograph: a Black African shopkeeper in his 30s
+holding that phone at his counter in a small busy shop in an African
+market town, shelves of goods behind him, natural daylight, warm tones,
+real working shop — not tidy, not staged. Shot on 35mm, shallow depth of
+field. The phone screen must show the attached image exactly as it is.
+Do not change, re-type, re-render or translate any text in the attached
+image. Keep every word, number and logo pixel-identical.</pre>
+  <button type="button">Copier</button>
+</div>
+<div class="pr">
+  <h3>2 · L'affiche photographiée sur un comptoir</h3>
+  <p>Joins l'affiche A5.</p>
+  <pre>Use the attached image as a printed A5 paper poster. Generate a realistic
+photograph of that poster lying on a worn wooden shop counter, slightly
+angled, soft natural side light, visible paper texture and a subtle
+shadow. Everyday African shop setting in the background, slightly out of
+focus. Do not change, re-type, re-render or translate any text in the
+attached image. Keep every word, number and logo pixel-identical.</pre>
+  <button type="button">Copier</button>
+</div>
+<div class="pr">
+  <h3>3 · Mockup téléphone — le plus fiable</h3>
+  <p>Joins ta capture d'écran de Gollam : l'écran de vente avec les photos d'articles, ou le carnet de crédits. Celui-ci marche presque à tous les coups.</p>
+  <pre>Place the attached screenshot inside a modern black smartphone, shown at
+a slight three-quarter angle, floating on a deep green background
+(#0B3A31) with a soft shadow. Clean product-style render, no hands, no
+text added. The screenshot must appear exactly as provided, undistorted
+and fully readable. Do not change, re-type, re-render or translate any
+text in the attached image.</pre>
+  <button type="button">Copier</button>
+</div>
+<div class="pr">
+  <h3>4 · Décliner un visuel sans le refaire</h3>
+  <p>Le plus utile pour traduire en anglais ou changer d'accroche. Remplace la phrase entre guillemets.</p>
+  <pre>Recreate the attached design in the same layout, same colours, same
+fonts, but change only the headline text to: "TA NOUVELLE PHRASE".
+Everything else must stay identical, including the logo and the phone
+number at the bottom.</pre>
+  <button type="button">Copier</button>
+</div>
+<div class="pr">
+  <h3>5 · Sur un t-shirt ou une devanture</h3>
+  <p>Joins le logo ou un visuel.</p>
+  <pre>Use the attached logo/design printed on a plain dark green t-shirt worn
+by a young African man standing in front of a small shop. Natural
+daylight, documentary photography, realistic fabric folds and print
+texture. Do not change, re-type, re-render or translate any text.</pre>
+  <button type="button">Copier</button>
+</div>
+<div class="pr">
+  <h3>6 · La méthode sûre — l'écran vert</h3>
+  <p>Quand les modèles s'obstinent à redessiner ton texte : tu demandes la scène avec un téléphone à écran vide, puis tu colles ta vraie capture par-dessus dans CapCut ou Canva. Dix secondes, net à tous les coups.</p>
+  <pre>Documentary photograph, small busy shop in an African market town. A
+Black African shopkeeper stands behind a cluttered counter holding a
+smartphone, calm focused expression. Shelves packed with goods behind
+him. Natural daylight from the entrance, warm tones, slight dust in the
+air. Real working shop, not tidy, not staged. Shot on 35mm, shallow
+depth of field.
+IMPORTANT: the phone screen must be completely blank, flat chroma green,
+no interface, no text, no icons.</pre>
+  <button type="button">Copier</button>
+</div>
+<script>
+/* Un bouton par prompt : sur téléphone, sélectionner du texte dans un
+   bloc de code est pénible et on en oublie toujours un morceau. */
+document.querySelectorAll(".pr button").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var texte = b.parentElement.querySelector("pre").textContent;
+    var fini = function () {
+      b.textContent = "Copié"; b.classList.add("ok");
+      setTimeout(function () { b.textContent = "Copier"; b.classList.remove("ok"); }, 1800);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texte).then(fini, fini);
+    } else {
+      /* Repli pour les navigateurs anciens, et pour un fichier ouvert
+         en local où le presse-papier moderne est parfois refusé. */
+      var z = document.createElement("textarea");
+      z.value = texte; document.body.appendChild(z); z.select();
+      try { document.execCommand("copy"); } catch (e) { /* tant pis */ }
+      document.body.removeChild(z); fini();
+    }
+  });
+});
+</script>
+
+</body>
+</html>
