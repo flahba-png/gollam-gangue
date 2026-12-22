@@ -232,3 +232,117 @@ export const totalPeriode = (historique = [], cle = "mois", maintenant = Date.no
     retours: v.filter(h => (SIGNE[h.type] || 0) < 0).length,
   };
 };
+
+/* ═══════════════════════════════════════════════════════════════════════
+   LA COMPARAISON AVEC LA PÉRIODE PRÉCÉDENTE — 22 déc. 2026
+
+   Relevé sur le tableau de bord d'un concurrent : chaque chiffre porte sa
+   variation. « 134,9M F  −16,98 % ». C'est ÇA qui fait un tableau de bord.
+
+   Un chiffre seul ne dit rien. « 134 millions », c'est bien ou mal ? Le
+   patron ne peut le savoir qu'en se rappelant le mois d'avant — donc il ne
+   le sait pas. La flèche répond à sa place.
+
+   ON COMPARE À LA MÊME DURÉE, JUSTE AVANT : les 30 jours d'avant les 30
+   derniers, et non « le mois dernier » au sens du calendrier. Comparer 30
+   jours à un mois de 31 montrerait une baisse qui n'existe pas.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* La période d'avant : même durée, collée à celle d'aujourd'hui. */
+export const periodePrecedente = (cle = "mois", maintenant = Date.now()) => {
+  const p = PERIODES[cle] || PERIODES.mois;
+  const debut = debutPeriode(cle, maintenant);
+  const duree = p.jours * 86400000;
+  return { debut: debut - duree, fin: debut };
+};
+
+const entre = (historique, debut, fin) =>
+  historique.filter(h => {
+    if (!estVente(h)) return false;
+    const t = quandDe(h);
+    return t >= debut && t < fin;
+  });
+
+/* LA VARIATION, EN POURCENTAGE.
+
+   `null` quand la période précédente est à ZÉRO, et jamais « +100 % » :
+   on ne peut pas mesurer une progression à partir de rien. Afficher
+   « +∞ » ou « +100 % » au premier mois d'activité serait un mensonge
+   flatteur, exactement au moment où le commerçant a besoin d'un repère
+   honnête. On écrit alors « nouveau » et on n'invente pas de chiffre. */
+export const variation = (maintenantV, avantV) => {
+  const a = Number(avantV) || 0;
+  const m = Number(maintenantV) || 0;
+  if (a === 0) return null;
+  return Math.round(((m - a) / Math.abs(a)) * 1000) / 10;
+};
+
+/* Les indicateurs d'une période, avec leur variation.
+
+   `clients` compte les PERSONNES distinctes, pas les ventes : deux achats
+   du même client font un client. C'est le nombre qui dit si la clientèle
+   s'élargit, et il ne se déduit pas du nombre de ventes. */
+const indicateursBruts = (ops) => {
+  const clients = new Set();
+  let ca = 0, marge = 0, ventes = 0;
+  ops.forEach(h => {
+    const signe = SIGNE[h.type] || 0;
+    const m = parseInt(h.montant) || 0;
+    ca += signe * m;
+    marge += parseInt(h.benefice_etabli) || 0;
+    if (signe > 0) {
+      ventes += 1;
+      const nom = (h.details_facture?.client || "").trim().toLowerCase();
+      const tel = (h.details_facture?.clientPhone || "").replace(/\D/g, "");
+      const cle = tel || nom;
+      if (cle && nom !== "client comptoir") clients.add(cle);
+    }
+  });
+  return { ca, marge, ventes, clients: clients.size,
+    panier: ventes > 0 ? Math.round(ca / ventes) : 0 };
+};
+
+export const indicateursPeriode = (historique = [], cle = "mois", maintenant = Date.now()) => {
+  const debut = debutPeriode(cle, maintenant);
+  const prec = periodePrecedente(cle, maintenant);
+
+  const act = indicateursBruts(entre(historique, debut, maintenant + 1));
+  const avant = indicateursBruts(entre(historique, prec.debut, prec.fin));
+
+  const sortie = {};
+  Object.keys(act).forEach(k => {
+    sortie[k] = { valeur: act[k], avant: avant[k], variation: variation(act[k], avant[k]) };
+  });
+  return sortie;
+};
+
+/* ─────────────────────────────────────────────────────────────────────
+   L'ÉTAT DU STOCK, EN TROIS PARTS
+
+   Relevé chez le concurrent : un anneau « 2 724 produits » découpé en
+   disponible / alerte / rupture. Chez nous les trois nombres existaient,
+   mais séparés : on ne voyait pas la proportion, qui est l'information.
+
+   ON COMPTE LES RÉFÉRENCES, PAS LA VALEUR. Ailleurs (stockParCategorie)
+   on pèse par l'argent, parce que la question est « où dort mon capital ».
+   Ici la question est « combien d'articles je ne peux plus vendre » — et
+   un article en rupture pèse pareil qu'il coûte 200 F ou 80 000 F, parce
+   que c'est un client qui repart les mains vides dans les deux cas. */
+export const etatStock = (produits = []) => {
+  let dispo = 0, alerte = 0, rupture = 0;
+  produits.forEach(p => {
+    const q = p.stock || 0;
+    if (q <= 0) rupture += 1;
+    else if (q <= (p.seuil_alerte ?? 2)) alerte += 1;
+    else dispo += 1;
+  });
+  const total = dispo + alerte + rupture;
+  return {
+    total, dispo, alerte, rupture,
+    parts: total === 0 ? [] : [
+      { nom: "Disponibles", valeur: dispo, pct: Math.round((dispo / total) * 1000) / 10 },
+      { nom: "Stock faible", valeur: alerte, pct: Math.round((alerte / total) * 1000) / 10 },
+      { nom: "En rupture", valeur: rupture, pct: Math.round((rupture / total) * 1000) / 10 },
+    ].filter(x => x.valeur > 0),
+  };
+};

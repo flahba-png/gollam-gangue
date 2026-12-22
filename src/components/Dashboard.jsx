@@ -2,12 +2,47 @@ import { useState, useMemo } from "react";
 import { C, fmt, MODES_PAIEMENT, todayISO, ageEnJours, SEUIL_RETARD, repartitionPaiement, R, OMBRE, TAILLES, styleCarte as carte } from "../theme";
 import { t } from "../i18n";
 import { Icone, Pastille } from "../icones";
+import { PERIODES, indicateursPeriode, etatStock } from "../graphiques";
 
-const StatCard = ({ label, value, color, sub }) => (
+/* LA FLÈCHE DE VARIATION.
+
+   Relevée sur le tableau de bord d'un concurrent le 22 déc. 2026, et
+   c'est ce qui fait un tableau de bord : un chiffre seul ne dit rien.
+   « 134 millions », c'est bien ou mal ? Le patron ne peut le savoir qu'en
+   se rappelant le mois d'avant — donc il ne le sait pas.
+
+   `null` veut dire « rien avant » : on écrit « nouveau » et on n'invente
+   AUCUN pourcentage. Afficher « +100 % » au premier mois serait un
+   mensonge flatteur, pile quand le commerçant a besoin d'un vrai repère.
+
+   LA COULEUR NE DIT PAS TOUJOURS LA MÊME CHOSE : une hausse du chiffre
+   d'affaires est bonne, une hausse des dépenses ne l'est pas. `bonSiBaisse`
+   inverse le code couleur, sinon le rouge et le vert mentiraient. */
+export const Variation = ({ pct, bonSiBaisse = false }) => {
+  if (pct === null || pct === undefined) {
+    return <span style={{ fontSize: TAILLES.petit, color: C.muted }}>nouveau</span>;
+  }
+  const monte = pct > 0;
+  const bon = bonSiBaisse ? !monte : monte;
+  const couleur = pct === 0 ? C.muted : (bon ? C.positif : C.red);
+  const signe = monte ? "+" : "";
+  return (
+    <span style={{ fontSize: TAILLES.petit, color: couleur, fontWeight: 700 }}>
+      {signe}{String(pct).replace(".", ",")} %
+    </span>
+  );
+};
+
+const StatCard = ({ label, value, color, sub, pct, bonSiBaisse, brut = false }) => (
   <div style={{ ...carte(), padding: 16 }}>
     <div style={{ fontSize: TAILLES.texte, color: C.muted }}>{label}</div>
-    <div style={{ fontSize: TAILLES.gros, fontWeight: 700, color, marginTop: 6, letterSpacing: -0.3 }}>{fmt(value)}</div>
-    {sub && <div style={{ fontSize: TAILLES.petit, color: C.muted, marginTop: 3 }}>{sub}</div>}
+    <div style={{ fontSize: TAILLES.gros, fontWeight: 700, color, marginTop: 6, letterSpacing: -0.3 }}>
+      {brut ? value : fmt(value)}
+    </div>
+    <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
+      {pct !== undefined && <Variation pct={pct} bonSiBaisse={bonSiBaisse} />}
+      {sub && <span style={{ fontSize: TAILLES.petit, color: C.muted }}>{sub}</span>}
+    </div>
   </div>
 );
 
@@ -36,6 +71,14 @@ const BarChart = ({ data, label }) => {
 };
 
 export default function Dashboard({ kpi, historique, credits, produits, dettesFournisseurs = 0, estPatron = true, onImprimer, onWhatsApp, onVoirCredits, cameras = [], peutGererCameras = false, onSurveillance }) {
+  /* LA PÉRIODE DU TABLEAU DE BORD. Elle commande les indicateurs
+     comparés. Par défaut 30 jours : une journée seule varie trop pour
+     qu'une flèche y veuille dire quelque chose — un samedi contre un
+     mardi, et le patron croit à un effondrement. */
+  const [periode, setPeriode] = useState("mois");
+  const indic = useMemo(() => indicateursPeriode(historique, periode), [historique, periode]);
+  const stock = useMemo(() => etatStock(produits || []), [produits]);
+
   const alertesStock = produits.filter(p => (p.stock || 0) <= 2);
   const creancesEnRetard = useMemo(
     () => credits.filter(c => (c.reste_a_payer || 0) > 0 && ageEnJours(c) >= SEUIL_RETARD),
@@ -145,6 +188,20 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         </div>
       )}
 
+      {/* ══ AUJOURD'HUI ══ et plus bas ══ SUR LA PÉRIODE ══
+
+          Les deux groupes répondent à DEUX QUESTIONS DIFFÉRENTES :
+          « ma journée a-t-elle été bonne ? » et « est-ce que ça monte ou
+          ça descend ? ». Sans ces deux titres, le même chiffre apparaît
+          deux fois à dix centimètres d'écart dès qu'on met le filtre sur
+          « Aujourd'hui » — et un commerçant qui voit deux fois la même
+          somme se demande laquelle croire, puis ne croit plus ni l'une
+          ni l'autre. */}
+      <div style={{ fontSize: TAILLES.petit, color: C.muted, fontWeight: 700,
+        letterSpacing: 0.5, margin: "4px 2px 7px" }}>
+        {estAujourdhui ? "AUJOURD'HUI" : "CE JOUR-LÀ"}
+      </div>
+
       {/* CARTE HÉROS : le chiffre pour lequel on ouvre l'app */}
       <div style={{ ...carte(), padding: 20, marginBottom: 10 }}>
         <div style={{ fontSize: TAILLES.texte, color: C.muted }}>
@@ -160,9 +217,88 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         </div>
       </div>
 
+      {/* LES INDICATEURS DE LA PÉRIODE, AVEC LEUR VARIATION.
+
+          Réservés au patron : le chiffre d'affaires et la marge sortent
+          d'ici. Un vendeur garde la carte du jour et ses alertes. */}
+      {estPatron && (
+        <div style={{ ...carte(), padding: 14, marginBottom: 12 }}>
+          <div style={{ fontSize: TAILLES.petit, color: C.muted, fontWeight: 700,
+            letterSpacing: 0.5, marginBottom: 10 }}>
+            SUR LA PÉRIODE
+          </div>
+          <div style={{ display: "flex", gap: 5, marginBottom: 12, flexWrap: "wrap" }}>
+            {Object.entries(PERIODES).map(([cle, p]) => (
+              <button key={cle} onClick={() => setPeriode(cle)}
+                style={{ flex: "1 1 68px", padding: "7px 5px", fontSize: 11, borderRadius: 8,
+                  cursor: "pointer",
+                  border: `1px solid ${periode === cle ? C.green : C.border}`,
+                  background: periode === cle ? C.vertClair : "transparent",
+                  color: periode === cle ? C.green : C.muted,
+                  fontWeight: periode === cle ? 700 : 400 }}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div style={{ fontSize: TAILLES.petit, color: C.muted, marginBottom: 10 }}>
+            Comparé aux {PERIODES[periode].jours} jour(s) d&apos;avant.
+          </div>
+          <div aria-label="Indicateurs de la période"
+            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <StatCard label={t("chiffre_affaires")} value={indic.ca.valeur} color={C.text}
+              pct={indic.ca.variation} />
+            <StatCard label={t("benefice_net")} value={indic.marge.valeur} color={C.positif}
+              pct={indic.marge.variation} />
+            <StatCard label="Ventes" value={String(indic.ventes.valeur)} color={C.text} brut
+              pct={indic.ventes.variation} />
+            <StatCard label="Clients servis" value={String(indic.clients.valeur)} color={C.text} brut
+              pct={indic.clients.variation} sub="personnes" />
+            <StatCard label="Panier moyen" value={indic.panier.valeur} color={C.text}
+              pct={indic.panier.variation} />
+          </div>
+        </div>
+      )}
+
+      {/* L'ÉTAT DU STOCK D'UN COUP D'ŒIL.
+
+          Les trois nombres existaient, mais séparés : on ne voyait pas la
+          PROPORTION, qui est l'information. 187 ruptures sur 2 724
+          articles n'est pas la même nouvelle que 187 sur 300. */}
+      {stock.total > 0 && (
+        <div style={{ ...carte(), padding: 14, marginBottom: 12 }}>
+          <div style={{ fontSize: TAILLES.texte, color: C.muted, marginBottom: 10 }}>
+            <Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+            ÉTAT DU STOCK · {stock.total} article(s)
+          </div>
+          {/* UNE BARRE PLUTÔT QU'UN ANNEAU : sur un téléphone tenu d'une
+              main, une barre pleine largeur se lit mieux qu'un disque, et
+              les proportions s'y comparent à l'œil sans effort. */}
+          <div style={{ display: "flex", height: 12, borderRadius: 6, overflow: "hidden",
+            background: C.border, marginBottom: 10 }}>
+            {stock.dispo > 0 && <div style={{ width: `${(stock.dispo / stock.total) * 100}%`, background: C.positif }} />}
+            {stock.alerte > 0 && <div style={{ width: `${(stock.alerte / stock.total) * 100}%`, background: C.yellow }} />}
+            {stock.rupture > 0 && <div style={{ width: `${(stock.rupture / stock.total) * 100}%`, background: C.red }} />}
+          </div>
+          {stock.parts.map((p, i2) => (
+            <div key={p.nom} style={{ display: "flex", justifyContent: "space-between",
+              fontSize: TAILLES.texte, padding: "3px 0" }}>
+              <span>
+                <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3,
+                  marginRight: 7, background: [C.positif, C.yellow, C.red][i2] || C.muted }} />
+                {p.nom}
+              </span>
+              <span style={{ color: C.muted }}>{p.valeur} · {p.pct} %</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* CHIFFRES SECONDAIRES */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
-        {estPatron && <StatCard label={t("chiffre_affaires")} value={kpiJour.ca} color={C.text} sub={estAujourdhui ? "du jour" : "ce jour-là"} />}
+        {/* LE TOTAL DES VENTES DU JOUR A ÉTÉ RETIRÉ D'ICI le 22 déc. 2026.
+            Il répétait le bloc « SUR LA PÉRIODE » réglé sur « Aujourd'hui ».
+            Il n'est pas perdu : la carte héros le donne au vendeur, et le
+            patron l'a dans le bloc de période. */}
         {estPatron && <StatCard label={t("depenses")} value={kpiJour.depenses} color={C.red} sub={estAujourdhui ? "du jour" : "ce jour-là"} />}
         <StatCard label={t("creances")} value={kpi.dettes} color={C.red} sub={`cumul · ${credits.length} client(s)`} />
         {estPatron && dettesFournisseurs > 0 && (
