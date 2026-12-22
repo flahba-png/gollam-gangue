@@ -351,3 +351,36 @@ describe("Le catalogue reste à l'écart des barres du téléphone", () => {
     expect(src).toMatch(/var\(--marge-bas\)/);
   });
 });
+
+describe("LA GRILLE S'ADAPTE À LA LARGEUR DE L'ÉCRAN", () => {
+  /* Signalé par le patron le 22 déc. 2026 : « dans l'ordinateur, la
+     manière dont les articles s'affichent, c'est vilain, parce que la
+     photo des articles, trop grande ».
+
+     La grille était figée à deux colonnes. Sur un téléphone c'est le bon
+     choix. Sur un écran d'ordinateur, chaque carte prenait la moitié de
+     la fenêtre et la photo, carrée, suivait. */
+
+  it("ELLE N'EST PLUS FIGÉE À DEUX COLONNES", () => {
+    const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    expect(s).toMatch(/gridTemplateColumns: "repeat\(auto-fill, minmax\(150px, 1fr\)\)"/);
+    expect(s).not.toMatch(/gridTemplateColumns: "1fr 1fr", gap: 9/);
+  });
+
+  it("ET LE MINIMUM GARDE DEUX COLONNES SUR UN TÉLÉPHONE", () => {
+    /* 342 px utiles sur un écran de 375 px. Avec un minimum de 150 px et
+       9 px d'écart : (342 + 9) / (150 + 9) = 2 colonnes.
+       Un minimum plus grand n'en laisserait qu'une, et le catalogue
+       deviendrait deux fois plus long à parcourir. */
+    const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    const min = Number(s.match(/minmax\((\d+)px, 1fr\)/)[1]);
+    const gap = 9;
+    const utile = 342;
+    expect(Math.floor((utile + gap) / (min + gap))).toBe(2);
+  });
+
+  it("la photo reste carrée : une grille qui s'étire déformerait les articles", () => {
+    const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    expect(s).toMatch(/aspectRatio: "1 \/ 1"/);
+  });
+});

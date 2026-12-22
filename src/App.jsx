@@ -812,12 +812,25 @@ export default function App() {
 
   useEffect(() => { chargerDonnees(); }, [chargerDonnees]);
 
-  // Carnet de clients (ajoutés manuellement) de la boutique active
-  useEffect(() => {
+  /* Carnet de clients (ajoutés manuellement) de la boutique active.
+
+     CETTE LISTE DOIT POUVOIR ÊTRE RELUE — 22 déc. 2026.
+
+     Elle ne l'était pas : un effet la chargeait une fois, et rien ne
+     pouvait la rafraîchir. L'écran « Clients & Messages » tient sa
+     PROPRE copie et la relit après chaque ajout ; lui voyait donc le
+     nouveau client, et le reste de l'application non. Le commerçant
+     créait une fiche, retournait vendre, et son client n'existait pas.
+
+     `chargerClients` est maintenant passé à cet écran, qui l'appelle
+     après chaque écriture. Les deux listes restent séparées — elles ne
+     chargent pas les mêmes colonnes — mais elles se parlent. */
+  const chargerClients = useCallback(() => {
     if (!boutiqueActive || vueGlobale) { setClientsManuels([]); return; }
     supabase.from("clients").select("*").eq("boutique_id", boutiqueActive.id)
       .then(({ data }) => setClientsManuels(data || [])).catch(() => {});
   }, [boutiqueActive, vueGlobale]);
+  useEffect(() => { chargerClients(); }, [chargerClients]);
 
   // Promotions de la boutique active (pour appliquer le prix remisé en vente)
   const chargerPromos = useCallback(() => {
@@ -2029,7 +2042,7 @@ export default function App() {
                 <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Vue globale active.<br />Choisis une boutique précise en haut pour enregistrer une opération.
               </div>
             ) : (
-              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} tranches={tranches} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} />
+              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} tranches={tranches} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} voirPrixAchat={perms.prix_achat_voir} />
             )}
           </div>
         )}
@@ -2083,6 +2096,7 @@ export default function App() {
               boutiqueActive={boutiqueActive} userId={session.user.id} monNom={monNom} onStatut={setStatut}
               credits={credits} historique={historique} produits={produits} boutiqueId={boutiqueActive?.id} boutique={boutique}
               estPatron={estPatron} onRefresh={chargerDonnees}
+              onClientsChange={chargerClients}
               onImprimer={h => imprimerFacture(h, boutique)}
               onNouvelleVente={() => { setOnglet("saisie"); setStatut("🛒 Enregistre la vente/crédit pour ce client."); }}
               onDevis={(client, phone) => { setDocPrefill({ client, phone, type: "devis" }); setOnglet("documents"); }} />

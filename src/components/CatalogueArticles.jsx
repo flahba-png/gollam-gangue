@@ -199,7 +199,20 @@ export default function CatalogueArticles({
             {famille ? `Aucun article dans « ${famille} » ne correspond.` : "Aucun article ne correspond."}
           </div>
         ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9 }}>
+          /* LA GRILLE S'ADAPTE À LA LARGEUR — 22 déc. 2026.
+
+             Elle était figée à deux colonnes. Sur un téléphone, c'est
+             juste. Sur l'écran d'un ordinateur, chaque carte faisait la
+             moitié de la fenêtre — et la photo, carrée, suivait.
+
+             `auto-fill` avec un minimum de 150 px redonne exactement deux
+             colonnes sur un téléphone (342 px utiles, 9 px d'écart) et en
+             met sept sur un écran large, avec des photos à taille humaine.
+             Une ligne, et cela vaut pour les trois écrans qui partagent ce
+             choix d'articles : la vente, le bon de vente, le bon de
+             commande. */
+          <div style={{ display: "grid",
+            gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 9 }}>
             {filtres.map(g => {
               const img = vignetteDeGroupe(g, vignettes);
               const rupture = (g.stockTotal || 0) <= 0;

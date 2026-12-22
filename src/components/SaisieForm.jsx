@@ -1,5 +1,6 @@
 import { useState } from "react";
 import ClientSelect from "./ClientSelect";
+import { verdictPrix, messagePrix, estBloque, pertePanier } from "../prixPlancher";
 import { C, fmt, MODES_PAIEMENT, styleCarte, R, todayISO, isoVersFr } from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
@@ -8,7 +9,7 @@ import CatalogueArticles from "./CatalogueArticles";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier, tarifsEffectifs } from "../tarifs";
 
 // Formulaire de saisie : panier multi-articles pour vente/crédit, simple pour stock/dépense
-export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, tranches = [], beneficiairesConnus = [], journal = [], moi = "" }) {
+export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, tranches = [], beneficiairesConnus = [], journal = [], moi = "", voirPrixAchat = false }) {
   const [type, setType] = useState(estEntrepot ? "ajout" : "vente"); // vente | ajout | depense | credit
 
   /* LE GRAND ÉCRAN DE CHOIX D'ARTICLES.
@@ -178,6 +179,30 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
     setPanier(prev => prev.map(l =>
       l.produitId === id ? { ...l, pu: Math.max(0, parseInt(l.pu, 10) || 0) } : l));
   };
+  /* LE PRIX PLANCHER — 22 déc. 2026.
+
+     Vendre au coût ou en dessous passait sans un mot. Un zéro oublié et
+     l'article part en perte ; la vente paraît normale dans la caisse du
+     soir, et c'est le bénéfice du mois qui fond sans qu'on sache
+     pourquoi. Voir prixPlancher.js pour le détail des choix. */
+  const produitDe = (id) => produits.find(p => String(p.id) === String(id));
+
+  const alertePrix = (l) => {
+    const p = produitDe(l?.produitId);
+    if (!p) return null;
+    return messagePrix(verdictPrix(l.pu, p), voirPrixAchat);
+  };
+
+  /* Le vendeur est ARRÊTÉ ; le patron est seulement prévenu. Écouler un
+     stock mort à perte est parfois la bonne décision — mais ce n'est pas
+     au vendeur de la prendre, il ne voit pas les coûts. */
+  const lignesBloquees = panier.filter(l => {
+    const p = produitDe(l?.produitId);
+    return p && estBloque(verdictPrix(l.pu, p), voirPrixAchat);
+  });
+
+  const perte = pertePanier(panier, produits);
+
   const setModeLigne = (id, mode) => setPanier(prev => prev.map(l => l.produitId === id ? recalcLigne({ ...l, mode }) : l));
 
   const totalPanier = panier.reduce((s, l) => s + l.qte * l.pu, 0);
@@ -238,6 +263,17 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
     // vente / crédit : panier
     if (panier.length === 0) { msgAlerte("Ajoute au moins un article au panier."); return; }
     if (totalPanier <= 0) { msgAlerte("Le total est de 0 F — vérifie les prix."); return; }
+
+    /* LE VENDEUR EST ARRÊTÉ ICI, pas seulement prévenu. Ce n'est pas à
+       lui de décider de vendre à perte : il ne voit pas les coûts et n'a
+       aucun moyen de juger. Le patron, lui, a vu la perte exacte sur
+       chaque ligne et passe. */
+    if (lignesBloquees.length > 0) {
+      msgAlerte(lignesBloquees.length === 1
+        ? `« ${lignesBloquees[0].nom} » : prix trop bas. Demande au patron.`
+        : `${lignesBloquees.length} articles sont à un prix trop bas. Demande au patron.`);
+      return;
+    }
 
     // Paiement mixte : la répartition doit égaler le montant à encaisser
     let paiements = null;
@@ -561,10 +597,23 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
                     onChange={e => majQte(l.produitId, e.target.value)}
                     onBlur={() => finQte(l.produitId)}
                     style={{ width: 62, padding: "7px 6px", background: C.surface, border: `1px solid ${C.green}66`, borderRadius: 7, color: C.text, fontSize: 15, fontWeight: "bold", textAlign: "center" }} />
-                  <span style={{ flex: 1, textAlign: "right", fontSize: 13, fontWeight: "bold", color: C.green }}>
+                  <span style={{ flex: 1, textAlign: "right", fontSize: 13, fontWeight: "bold",
+                    color: alertePrix(l) ? C.red : C.green }}>
                     {fmt(l.pu * l.qte)}
                   </span>
                 </div>
+                {/* L'ALERTE DE PRIX, SOUS LA LIGNE QU'ELLE CONCERNE.
+
+                    Elle doit être là où le doigt vient de taper. Un
+                    message en bas de l'écran arriverait après que le
+                    vendeur est passé à l'article suivant. */}
+                {alertePrix(l) && (
+                  <div style={{ marginTop: 5, padding: "6px 8px", borderRadius: 6,
+                    background: C.red + "18", color: C.red, fontSize: 11, fontWeight: 600 }}>
+                    <Icone nom="alerte" taille={12} style={{ verticalAlign: -2, marginRight: 5 }} />
+                    {alertePrix(l)}
+                  </div>
+                )}
                 {/* Sélecteur de tarif (uniquement si le produit a des prix de gros) */}
                 {l.aPaliers && (
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
@@ -727,6 +776,26 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* LE TOTAL DE LA PERTE, AVANT D'ENREGISTRER.
+
+          Ligne par ligne, 300 F ne font pas lever la tête. Sur quinze
+          lignes ils font 4500 F, et c'est ce total-là qui arrête le
+          geste. Réservé à qui voit les coûts : pour le vendeur, chaque
+          ligne fautive est déjà bloquée. */}
+      {voirPrixAchat && perte.nb > 0 && (
+        <div style={{ padding: "9px 11px", borderRadius: 8, marginBottom: 8,
+          background: C.red + "18", border: `1px solid ${C.red}55` }}>
+          <div style={{ color: C.red, fontWeight: 700, fontSize: 12, marginBottom: 3 }}>
+            <Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+            CETTE VENTE PERD {fmt(perte.perte)}
+          </div>
+          <div style={{ color: C.muted, fontSize: 11 }}>
+            {perte.nb} article(s) sous leur coût, transport compris.
+            Tu peux continuer si c&apos;est voulu.
+          </div>
         </div>
       )}
 

@@ -40,7 +40,7 @@ const jourLabel = (iso) => {
 };
 const heureDe = (iso) => { try { return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
 
-export default function SuiviClient({ credits, historique, boutiqueId, boutique, boutiqueActive, estPatron = false, monNom, onImprimer, onNouvelleVente, onDevis, onStatut, onRefresh }) {
+export default function SuiviClient({ credits, historique, boutiqueId, boutique, boutiqueActive, estPatron = false, monNom, onImprimer, onNouvelleVente, onDevis, onStatut, onRefresh, onClientsChange }) {
   const [recherche, setRecherche] = useState("");
   const [clientSel, setClientSel] = useState(null);
   const [notes, setNotes] = useState([]);
@@ -65,6 +65,14 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   const [edEnCours, setEdEnCours] = useState(false);
   const finRef = useRef(null);
 
+  /* RELIRE ICI *ET* PRÉVENIR L'APPLICATION.
+
+     Cet écran tient sa propre liste de clients (colonnes différentes,
+     repli hors-ligne). Jusqu'au 22 déc. 2026, il la relisait seul après
+     chaque ajout : le client apparaissait ici et nulle part ailleurs.
+     Le commerçant créait une fiche, allait vendre, et ne la retrouvait
+     pas. `rechargerPartout` fait les deux d'un coup, pour qu'on ne
+     puisse plus oublier l'un des deux côtés. */
   const chargerClients = useCallback(async () => {
     if (!boutiqueId) { setClientsManuels([]); return; }
     const cle = `clients_${boutiqueId}`;
@@ -109,9 +117,14 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
       }
     }
     setNvNom(""); setNvPhone(""); setAjoutOuvert(false);
-    chargerClients();
+    rechargerPartout();
     onStatut && onStatut(`✅ Client « ${nom} » ajouté.`);
   };
+
+  const rechargerPartout = useCallback(async () => {
+    await chargerClients();
+    onClientsChange && onClientsChange();
+  }, [chargerClients, onClientsChange]);
 
   // Capture de la photo du client. On produit les deux tailles d'un coup :
   // l'image de la fiche et la vignette des listes. Les refaire plus tard
@@ -239,7 +252,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
     setEdEnCours(false);
     setEditOuvert(false);
     setClientSel(c => (c ? { ...c, nom, phone, photo_min: edPhotoMin || "" } : c));
-    await chargerClients();
+    await rechargerPartout();
     onRefresh && onRefresh();
     if (rates.length) onStatut && onStatut(`⚠️ Modifié, sauf : ${[...new Set(rates)].join(", ")}.`);
     else onStatut && onStatut(`✅ Client mis à jour.`);
@@ -269,7 +282,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
       onStatut && onStatut(`🗑️ Client « ${c.nom} » supprimé.`);
     }
     setClientSel(null);
-    chargerClients();
+    rechargerPartout();
   };
 
   // Config fidélité (portée par la boutique). Le patron l'active/règle.
