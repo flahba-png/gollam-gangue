@@ -216,8 +216,16 @@ describe("le mode de paiement suit la vente", () => {
 
   it("l'écran DEMANDE le mode au lieu de marquer payé directement", () => {
     const s = readFileSync("src/components/Documents.jsx", "utf8");
-    // Le bouton ouvre le choix ; il ne change plus le statut tout seul.
-    expect(s).toMatch(/d\.statut === "impayee" && <button onClick=\{\(\) => setAEncaisser\(d\)\}/);
+    /* CE QUI COMPTE : le bouton OUVRE le choix, il ne change pas le statut
+       tout seul.
+
+       La première version de ce garde recopiait la ligne de code mot pour
+       mot. Le 22 déc. 2026, l'encaissement en plusieurs fois a ajouté le
+       statut « partielle » et le pré-remplissage du montant : le test a
+       sauté alors que l'intention était intacte. On vérifie donc
+       l'intention, pas la ponctuation. */
+    expect(s).toMatch(/d\.statut === "impayee"/);
+    expect(s).toMatch(/setAEncaisser\(d\)/);
     expect(s).not.toMatch(/onClick=\{\(\) => changerStatut\(d, "payee"\)\}/);
     expect(s).toMatch(/Comment le client a-t-il payé \?/);
   });

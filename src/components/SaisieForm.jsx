@@ -5,10 +5,10 @@ import { Icone } from "../icones";
 import { t } from "../i18n";
 import Scanner from "./Scanner";
 import CatalogueArticles from "./CatalogueArticles";
-import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
+import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier, tarifsEffectifs } from "../tarifs";
 
 // Formulaire de saisie : panier multi-articles pour vente/crédit, simple pour stock/dépense
-export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, beneficiairesConnus = [], journal = [], moi = "" }) {
+export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, tranches = [], beneficiairesConnus = [], journal = [], moi = "" }) {
   const [type, setType] = useState(estEntrepot ? "ajout" : "vente"); // vente | ajout | depense | credit
 
   /* LE GRAND ÉCRAN DE CHOIX D'ARTICLES.
@@ -99,8 +99,15 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
 
   // Ajoute la ligne courante au panier
   const ajouterAuPanier = (prod, qte = 1) => {
-    const p = prod || produitSel;
-    if (!p) { msgAlerte("Choisis un produit."); return; }
+    const brut = prod || produitSel;
+    if (!brut) { msgAlerte("Choisis un produit."); return; }
+    /* LES TRANCHES DE PRIX S'APPLIQUENT ICI, ET NULLE PART AILLEURS.
+
+       La ligne du panier emporte une PHOTO des tarifs : une fois l'article
+       dedans, changer la tranche ne doit plus bouger une vente en cours.
+       On complète donc l'article juste avant la photo. Un prix saisi à la
+       main sur la fiche gagne toujours — voir tarifs.js. */
+    const p = tarifsEffectifs(brut, tranches);
     const q = parseInt(qte) || 1;
     const pct = promos[(p.nom || "").trim().toLowerCase()] || 0;
     setPanier(prev => {
@@ -244,7 +251,17 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
     onSubmit({
       dateOp,
       action: "vente",
-      lignes: panier.map(l => ({ nom: l.nom, quantite: l.qte, prixVente: l.pu })),
+      /* L'IDENTIFIANT DE L'ARTICLE EST GARDÉ, PAS SEULEMENT SON NOM.
+
+         Jusqu'au 22 déc. 2026 la ligne ne gardait que le nom. Un article
+         renommé coupait donc son propre passé en deux, et l'historique par
+         produit ne pouvait rien rapprocher de sûr.
+
+         Le nom RESTE, et il doit rester : les ventes déjà enregistrées
+         n'ont que lui, et c'est aussi ce qui s'imprime sur le bon. Un
+         article supprimé du catalogue garde ainsi un nom lisible sur ses
+         anciens tickets, au lieu d'un identifiant mort. */
+      lignes: panier.map(l => ({ produitId: l.produitId, nom: l.nom, quantite: l.qte, prixVente: l.pu })),
       remise: 0,
       isCredit: type === "credit",
       client: client.trim() || (type === "credit" ? "Client Inconnu" : ""),

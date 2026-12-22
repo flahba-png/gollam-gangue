@@ -2,10 +2,12 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import ClientSelect from "./ClientSelect";
 import CatalogueArticles from "./CatalogueArticles";
 import Scanner from "./Scanner";
-import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier } from "../tarifs";
-import { sortirStockDocument, rendreStockDocument, lignesSuivies, encaisserDocument } from "../operations";
+import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier, tarifsEffectifs } from "../tarifs";
+import { sortirStockDocument, rendreStockDocument, lignesSuivies, encaisserDocument, encaisserVersement } from "../operations";
 import { C, fmt, today , styleCarte, MODES_PAIEMENT} from "../theme";
 import { Icone } from "../icones";
+import { BandeCompteurs } from "./Compteurs";
+import { taxeApplicable, calculerDocument } from "../taxes";
 import { supabase } from "../supabase";
 import { fusionnerParTel, normNom } from "../clients";
 import { lireTout } from "../pagination";
@@ -16,7 +18,7 @@ import { t } from "../i18n";
 
 const PREFIX = { devis: "DEV", facture: "FAC", bon_livraison: "BL" };
 
-export default function Documents({ produits, vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, credits = [], historique = [], clientsExtra = [], monNom = "", onStatut, onRefresh, prefill, onPrefillDone }) {
+export default function Documents({ produits, taxes = [], vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, boutiqueIds = null, nomsBoutiques = {}, tranches = [], credits = [], historique = [], clientsExtra = [], monNom = "", onStatut, onRefresh, prefill, onPrefillDone }) {
   const TYPES = [
     { id: "devis", label: t("devis"), icone: "devis" },
     { id: "facture", label: t("facture"), icone: "recu" }, // identifiant "facture" conservé en base
@@ -27,6 +29,12 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
   const [docs, setDocs] = useState([]);
 
   // Form
+  /* EN GLOBAL ON LIT, ON N'ÉCRIT PAS. `cleIds` est une chaîne et non un
+     tableau : un tableau neuf à chaque rendu relancerait la lecture sans
+     fin dans les dépendances de charger(). */
+  const estGlobal = Array.isArray(boutiqueIds) && boutiqueIds.length > 0;
+  const cleIds = estGlobal ? boutiqueIds.join(",") : (boutiqueActive ? String(boutiqueActive.id) : "");
+
   const [client, setClient] = useState("");
   const [clientPhone, setClientPhone] = useState("");
   const [lignes, setLignes] = useState([]);
@@ -36,9 +44,12 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
   const [remise, setRemise] = useState("");
   const [validite, setValidite] = useState("");
   const [notes, setNotes] = useState("");
+  /* La taxe choisie pour CE document. Vide = celle par défaut de la
+     boutique. Déclarée ici, avec les autres champs du formulaire : le
+     calcul des totaux la lit plus bas et ne peut pas la lire avant. */
+  const [taxeId, setTaxeId] = useState("");
   const [enCours, setEnCours] = useState(false);
 
-  const tauxTva = parseFloat(boutiqueActive?.taux_tva) || 0;
 
   // Clients connus (crédits + ventes nominatives + documents existants)
   const clientsConnus = useMemo(() => {
@@ -61,13 +72,19 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
     return fusionnerParTel([...map.values()]).sort((a, b) => a.nom.localeCompare(b.nom));
   }, [credits, historique, docs, clientsExtra]);
 
+  /* TOUTES LES BOUTIQUES D'UN COUP. Cet écran répondait « Choisis une
+     boutique précise » en vue globale : impossible de savoir combien de
+     factures impayées on avait EN TOUT. On lit maintenant l'ensemble, et
+     l'écran se met en lecture seule — créer, encaisser ou supprimer demande
+     de savoir dans QUELLE boutique on agit. */
   const charger = useCallback(async () => {
-    if (!boutiqueActive) return;
-    const { data, error } = await supabase.from("documents").select("*").eq("boutique_id", boutiqueActive.id).order("created_at", { ascending: false });
+    const ids = cleIds ? cleIds.split(",") : [];
+    if (ids.length === 0) return;
+    const { data, error } = await supabase.from("documents").select("*").in("boutique_id", ids).order("created_at", { ascending: false });
     // Une liste vide par panne réseau se lisait comme « aucun document ».
     if (error) { onStatut("⚠️ Documents illisibles (réseau ?). La liste peut être incomplète."); return; }
     setDocs(data || []);
-  }, [boutiqueActive]);
+  }, [cleIds]);
 
   useEffect(() => { charger(); }, [charger]);
 
@@ -105,8 +122,12 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
     return { ...l, palier, pu: prixDuPalier(l.tarifs, palier) };
   };
 
-  const ajouterProduit = (p) => {
-    if (!p) return;
+  const ajouterProduit = (brut) => {
+    if (!brut) return;
+    /* Même règle qu'à la vente : la tranche complète l'article AVANT que la
+       ligne n'emporte sa photo des tarifs. Un bon imprimé ne doit pas
+       changer parce qu'on a modifié une tranche le lendemain. */
+    const p = tarifsEffectifs(brut, tranches);
     setLignes(prev => {
       const i = prev.findIndex(l => l.produitId === p.id);
       if (i >= 0) {
@@ -145,11 +166,23 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
 
   const majMode = (i, mode) => setLignes(prev => prev.map((l, j) => j === i ? recalcLigne({ ...l, mode }) : l));
 
-  const sousTotal = lignes.reduce((s, l) => s + l.qte * l.pu, 0);
-  const remiseF = Math.min(Math.max(0, parseInt(remise) || 0), sousTotal);
-  const ht = sousTotal - remiseF;
-  const tvaF = Math.round(ht * tauxTva / 100);
-  const ttc = ht + tvaF;
+  /* LE CALCUL EST DANS taxes.js, PAS ICI.
+
+     Avant le 22 déc. 2026, cet écran ajoutait la taxe par-dessus le prix
+     (`ttc = ht + tva`) alors que la comptabilité, les statistiques et le
+     rapport mensuel la RETIRAIENT du prix (`ht = ttc / 1,18`). Deux
+     conventions opposées dans la même application : un article à 10 000 au
+     comptoir se facturait 11 800 sur un bon.
+
+     On garde la convention majoritaire, et la seule juste pour du détail :
+     le prix de l'étagère est ce que le client paie. Un seul calcul, un
+     seul endroit — deux calculs du même nombre finissent par diverger. */
+  const taxeChoisie = taxeApplicable(taxes, taxeId, boutiqueActive);
+  const calc = calculerDocument({ lignes, remise, taxe: taxeChoisie });
+  const remiseF = calc.remise;
+  const ht = calc.ht;
+  const tvaF = calc.taxe;
+  const ttc = calc.ttc;
 
   // Numérotation conforme : séquence continue par type, jamais réutilisée
   // (même après suppression), avec l'année. Ex : FA-2026-0012.
@@ -223,6 +256,7 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
      le soir même, pour une vente qu'il a bien encaissée. Il chercherait de
      l'argent qui n'a jamais dû être là. */
   const [aEncaisser, setAEncaisser] = useState(null);
+  const [versement, setVersement] = useState("");
   /* Posée par-dessus l'écran : le retour la referme au lieu de changer
      d'écran pendant qu'on choisit le mode de paiement. Voir couches.js. */
   useCouche("encaissement", !!aEncaisser, () => setAEncaisser(null));
@@ -273,7 +307,7 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
          Le nom reste la seule clé des documents déjà créés et des lignes
          libres (« transport »), d'où le repli par nom à la lecture. */
       lignes: lignes.map(l => ({ nom: l.nom, qte: l.qte, pu: l.pu, ...(l.produitId ? { produitId: l.produitId } : {}) })),
-      remise: remiseF, taux_tva: tauxTva,
+      remise: remiseF, taux_tva: calc.taux,
       total_ht: ht, total_ttc: ttc,
       statut: type === "devis" ? "en_attente" : type === "facture" ? "impayee" : "a_livrer",
       date: today(), validite: validite || null, notes: notes.trim() || null,
@@ -341,6 +375,67 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
       }
       onRefresh && onRefresh();
     }
+    charger();
+  };
+
+  /* ENCAISSER — EN UNE FOIS OU EN PLUSIEURS.
+
+     DEUX CHEMINS, ET C'EST VOULU :
+       - payé d'un coup, dès le premier versement → l'ancien chemin
+         (encaisserDocument), inchangé et déjà éprouvé ;
+       - payé en plusieurs fois → encaisserVersement, qui enregistre
+         l'argent reçu ce jour-là et garde le reste dû.
+
+     Faire passer le cas courant par le nouveau chemin aurait été plus
+     élégant, et aurait mis en jeu un comportement qui marche depuis des
+     mois pour un gain nul. */
+  const encaisser = async (doc, montantBrut, mode) => {
+    const total = doc.total_ht || 0;
+    const deja = doc.paye || 0;
+    const reste = Math.max(0, total - deja);
+    const verse = Math.max(0, parseInt(montantBrut) || 0);
+
+    if (verse <= 0) { onStatut("Entre le montant versé."); return; }
+
+    /* Tout d'un coup et rien avant : l'ancien chemin. */
+    if (deja === 0 && verse >= reste) { changerStatut(doc, "payee", mode); return; }
+
+    const apres = deja + verse;
+    const solde = apres >= total;
+    /* LA CLÉ ANTI-DOUBLON EST LE MONTANT DÉJÀ PAYÉ.
+
+       Première version : un calcul compliqué mêlant un compteur et une
+       division. Il ne garantissait rien. Ce qui marche est plus simple —
+       tant que la facture n'a pas été mise à jour, `deja` ne bouge pas,
+       donc recliquer après une coupure retombe sur LA MÊME clé et la base
+       refuse le doublon. Une fois la mise à jour passée, `deja` a changé
+       et le versement suivant a naturellement sa propre clé. */
+    const rang = String(deja);
+
+    const r = await encaisserVersement({
+      doc, produits, boutiqueId: boutiqueActive.id, monNom, modePaiement: mode,
+      montant: verse, dejaPaye: deja, rang,
+    });
+
+    if (!r.ok) { onStatut(`❌ Versement non enregistré (${r.err}). Rien n'a changé, recommence.`); return; }
+    if (r.deja) { onStatut("Ce versement était déjà enregistré."); charger(); return; }
+
+    /* L'argent est entré : on met la facture à jour APRÈS. Si cette
+       écriture rate, l'argent reste compté dans la recette (il est bien
+       dans le tiroir) et le commerçant le voit encore comme dû — gênant,
+       mais jamais de l'argent perdu. */
+    const { error } = await supabase.from("documents")
+      .update({ paye: apres, statut: solde ? "payee" : "partielle" })
+      .eq("id", doc.id);
+
+    if (error) {
+      onStatut(`⚠️ ${fmt(verse)} est bien entré dans la recette, mais ${doc.numero} est resté marqué impayé. Reviens dessus.`);
+    } else {
+      onStatut(solde
+        ? `✅ ${doc.numero} soldé. ${fmt(verse)} entré dans la recette.`
+        : `✅ ${fmt(verse)} reçu sur ${doc.numero}. Reste ${fmt(Math.max(0, total - apres))}.`);
+    }
+    onRefresh && onRefresh();
     charger();
   };
 
@@ -430,16 +525,37 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
     charger();
   };
 
+  /* UNE SEULE TABLE DES STATUTS. Le badge de ligne et les compteurs du haut
+     doivent dire le même mot avec la même couleur : deux copies dériveraient
+     au premier ajout de statut, et « Impayée » en rouge d'un côté se lirait
+     « impayee » en gris de l'autre. */
   const badgeStatut = (s) => {
-    const map = {
-      en_attente: { c: C.yellow, t: "En attente" }, accepte: { c: C.green, t: "Accepté" }, refuse: { c: C.red, t: "Refusé" },
-      impayee: { c: C.red, t: "Impayée" }, payee: { c: C.green, t: "Payée" },
-      a_livrer: { c: C.yellow, t: "À livrer" }, livre: { c: C.green, t: "Livré" },
-    }[s] || { c: C.muted, t: s };
+    const map = STATUTS[s] || { c: C.muted, t: s };
     return <span style={{ background: map.c + "22", color: map.c, border: `1px solid ${map.c}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold" }}>{map.t}</span>;
   };
+  const LIBELLE_STATUT = Object.fromEntries(Object.entries(STATUTS).map(([k, v]) => [k, v.t.toUpperCase()]));
+  const COULEUR_STATUT = (s) => (STATUTS[s] || { c: C.muted }).c;
 
   const docsFiltres = docs.filter(d => d.type === type);
+
+  /* CE QUI N'EST PAS ENCORE RENTRÉ. Une facture payée ne demande rien ;
+     une impayée, si. On ne somme donc que celles-là — un total « toutes
+     factures confondues » ne dit rien à personne. */
+  const compteurs = useMemo(() => {
+    const statuts = {};
+    let restant = 0;
+    docsFiltres.forEach(d => {
+      const st = d.statut || "—";
+      statuts[st] = (statuts[st] || 0) + 1;
+      /* CE QUI RESTE À RENTRER, pas le total brassé. Sur une facture
+         partiellement réglée, l'argent déjà reçu n'est plus à attendre :
+         le compter deux fois ferait croire à une créance qui n'existe
+         plus, et le patron relancerait un client qui a déjà payé. */
+      if (st === "partielle") restant += Math.max(0, (d.total_ttc || 0) - (d.paye || 0));
+      else if (st === "impayee" || st === "a_livrer" || st === "en_attente") restant += d.total_ttc || 0;
+    });
+    return { statuts, restant };
+  }, [docsFiltres]);
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
@@ -466,13 +582,41 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
             <div style={{ fontSize: 13, fontWeight: "bold", color: C.text, marginBottom: 4 }}>
               {aEncaisser.numero} — {fmt(aEncaisser.total_ht || 0)}
             </div>
-            <div style={{ fontSize: 11, color: C.muted, marginBottom: 12 }}>
-              Comment le client a-t-il payé ?
-            </div>
+            {/* COMBIEN IL DONNE AUJOURD'HUI.
+
+                Pré-rempli avec le reste à payer : le cas courant reste de
+                tout régler, et il ne doit coûter aucune frappe de plus.
+                Mais le champ est modifiable — un client qui donne la
+                moitié n'a plus à choisir entre « impayée » et « payée ». */}
+            {(() => {
+              const total = aEncaisser.total_ht || 0;
+              const deja = aEncaisser.paye || 0;
+              const reste = Math.max(0, total - deja);
+              return (
+                <>
+                  {deja > 0 && (
+                    <div style={{ fontSize: 11, color: C.muted, marginBottom: 8 }}>
+                      Déjà versé {fmt(deja)} · reste <strong style={{ color: C.red }}>{fmt(reste)}</strong>
+                    </div>
+                  )}
+                  <input type="number" inputMode="numeric" value={versement}
+                    onChange={e => setVersement(e.target.value)}
+                    aria-label="Montant versé aujourd'hui"
+                    style={{ width: "100%", boxSizing: "border-box", padding: "10px 11px",
+                      background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8,
+                      color: C.text, fontSize: 15, fontWeight: "bold", marginBottom: 4 }} />
+                  <div style={{ fontSize: 11, color: C.muted, marginBottom: 12 }}>
+                    {(parseInt(versement) || 0) >= reste
+                      ? "Soldé. Comment le client a-t-il payé ?"
+                      : `Acompte · restera ${fmt(Math.max(0, reste - (parseInt(versement) || 0)))} à payer. Comment a-t-il payé ?`}
+                  </div>
+                </>
+              );
+            })()}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               {MODES_PAIEMENT.map(m => (
                 <button key={m.id} type="button"
-                  onClick={() => { const d = aEncaisser; setAEncaisser(null); changerStatut(d, "payee", m.id); }}
+                  onClick={() => { const d = aEncaisser; const v = versement; setAEncaisser(null); encaisser(d, v, m.id); }}
                   style={{ flex: "1 1 30%", padding: "10px 4px", borderRadius: 8, fontSize: 11,
                            fontWeight: "bold", cursor: "pointer", display: "flex", alignItems: "center",
                            justifyContent: "center", gap: 4, border: `1px solid ${m.color}`,
@@ -501,7 +645,14 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
         ))}
       </div>
 
-      {!creation ? (
+      {estGlobal && (
+        <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10, marginBottom: 10, fontSize: 12, color: C.muted }}>
+          <Icone nom="boutique" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+          Vue d'ensemble de tes boutiques. Pour créer ou encaisser, choisis la boutique en haut.
+        </div>
+      )}
+
+      {estGlobal ? null : !creation ? (
         <button onClick={() => setCreation(true)}
           style={{ width: "100%", padding: 12, background: C.green, color: C.bg, border: "none", borderRadius: 10, fontWeight: "bold", fontSize: 14, cursor: "pointer", marginBottom: 12 }}>
           <Icone nom="ajouter" taille={16} style={{ verticalAlign: -3, marginRight: 6 }} />
@@ -593,8 +744,27 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
             <span style={{ color: C.muted, fontSize: 12 }}>Remise (F)</span>
             <input type="number" value={remise} onChange={e => setRemise(e.target.value)} placeholder="0" style={{ ...inp, width: 90, textAlign: "right" }} />
           </div>
+          {/* QUELLE TAXE. Visible seulement s'il y a un choix à faire :
+              une boutique qui n'a qu'un taux n'a pas à voir un menu d'un
+              seul élément. */}
+          {taxes.filter(t => t.actif !== false).length > 0 && (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
+              <span style={{ color: C.muted, fontSize: 12 }}>Taxe</span>
+              <select value={taxeId} onChange={e => setTaxeId(e.target.value)}
+                aria-label="Taxe appliquée au document"
+                style={{ ...inp, width: 170 }}>
+                <option value="">
+                  {taxeChoisie ? `Par défaut — ${taxeChoisie.libelle}` : "Aucune"}
+                </option>
+                {taxes.filter(t => t.actif !== false).map(t => (
+                  <option key={t.id} value={t.id}>{t.libelle} ({t.taux} %)</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div style={{ textAlign: "right", fontSize: 12, color: C.muted, marginTop: 6 }}>
-            HT : {fmt(ht)}{tauxTva > 0 ? ` · TVA ${tauxTva}% : ${fmt(tvaF)}` : ""}
+            {calc.rabais > 0 && `${calc.libelleTaxe} : -${fmt(calc.rabais)} · `}
+            HT : {fmt(ht)}{calc.taux > 0 ? ` · ${calc.libelleTaxe} ${calc.taux}% : ${fmt(tvaF)}` : ""}
           </div>
           <div style={{ textAlign: "right", fontSize: 16, fontWeight: "bold", color: C.green, marginTop: 2 }}>TOTAL : {fmt(ttc)}</div>
 
@@ -612,20 +782,45 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
         </div>
       )}
 
+      {/* LES COMPTEURS AVANT LA LISTE.
+
+          Le concurrent affiche au-dessus de chaque liste : combien au total,
+          combien réglés, combien impayés, et le reste à payer. Le patron a
+          le chiffre AVANT d'ouvrir quoi que ce soit. Ici, le montant qui
+          compte n'est pas le total facturé mais CE QUI N'EST PAS ENCORE
+          RENTRÉ : c'est le seul qui change une décision. */}
+      <BandeCompteurs
+        tuiles={[
+          { libelle: "TOTAL", valeur: docsFiltres.length, couleur: C.text },
+          ...Object.entries(compteurs.statuts).map(([st, n]) => ({
+            libelle: LIBELLE_STATUT[st] || st, valeur: n, couleur: COULEUR_STATUT(st),
+          })),
+        ]}
+        montant={compteurs.restant > 0 ? fmt(compteurs.restant) : null}
+        libelleMontant="Pas encore encaissé" />
+
       {/* LISTE */}
       <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>{PLURIEL_DOC[type]} ({docsFiltres.length})</div>
-        {docsFiltres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun document. Crée le premier ci-dessus.</div>}
+        {docsFiltres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun document{estGlobal ? "." : ". Crée le premier ci-dessus."}</div>}
         {docsFiltres.map(d => (
           <div key={d.id} style={{ padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
               <div>
                 <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{d.numero} · {d.client}</div>
                 <div style={{ color: C.muted, fontSize: 11 }}>{d.date} · {fmt(d.total_ttc)}</div>
+                {/* Une liste mélangée sans le nom de la boutique est illisible :
+                    on voit une facture impayée sans savoir où elle est. */}
+                {estGlobal && (
+                  <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
+                    <Icone nom="boutique" taille={11} style={{ verticalAlign: -2, marginRight: 4 }} />
+                    {nomsBoutiques[String(d.boutique_id)] || "Boutique"}
+                  </div>
+                )}
               </div>
               {badgeStatut(d.statut)}
             </div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {!estGlobal && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <Icone nom="documents" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />
               <button onClick={() => ouvrir(d)} style={act(C.blue)}> PDF</button>
               <button onClick={async () => {
@@ -655,11 +850,13 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
               {d.type === "facture" && (
                 <>
                   <button onClick={() => convertir(d, "bon_livraison")} style={act(C.purple)}>→ {t("bon_livr")}</button>
-                  {d.statut === "impayee" && <button onClick={() => setAEncaisser(d)} style={act(C.green)}><Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t("payee")}</button>}
+                  {(d.statut === "impayee" || d.statut === "partielle") && <button
+                    aria-label={`Encaisser ${d.numero}`}
+                    onClick={() => { setVersement(String(Math.max(0, (d.total_ht || 0) - (d.paye || 0)))); setAEncaisser(d); }} style={act(C.green)}><Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t("payee")}</button>}
                 </>
               )}
               <button aria-label="Supprimer ce document" title="Supprimer ce document" onClick={() => supprimer(d)} style={act(C.red)}><Icone nom="supprimer" taille={16} /></button>
-            </div>
+            </div>}
           </div>
         ))}
       </div>
@@ -669,3 +866,18 @@ export default function Documents({ produits, vignettes = {}, avecVoix, chargerV
 
 const inp = { width: "100%", padding: "9px 12px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 13, boxSizing: "border-box", outline: "none" };
 const act = (c) => ({ background: c + "22", color: c, border: `1px solid ${c}44`, padding: "5px 10px", borderRadius: 6, fontSize: 11, fontWeight: "bold", cursor: "pointer" });
+
+/* Les statuts, une fois pour toutes. C.* est lu à l'appel et non au
+   chargement du fichier, pour que le changement de thème suive. */
+const STATUTS = {
+  get en_attente() { return { c: C.yellow, t: "En attente" }; },
+  get accepte() { return { c: C.green, t: "Accepté" }; },
+  get refuse() { return { c: C.red, t: "Refusé" }; },
+  get impayee() { return { c: C.red, t: "Impayée" }; },
+  get partielle() { return { c: C.orange, t: "Partielle" }; },
+  get payee() { return { c: C.green, t: "Payée" }; },
+  get a_livrer() { return { c: C.yellow, t: "À livrer" }; },
+  get livre() { return { c: C.green, t: "Livré" }; },
+};
+
+

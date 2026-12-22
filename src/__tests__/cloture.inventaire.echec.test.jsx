@@ -37,8 +37,11 @@ describe("Clôture de caisse : ne pas dire « clôturée » si rien n'est enregi
   };
 
   const cloturer = async () => {
-    const champs = document.querySelectorAll('input[type="number"]');
-    await userEvent.type(champs[1], "50000");   // montant compté
+    /* PAR SON NOM, pas par son rang. Ce test visait `champs[1]` ; le
+       22 déc. 2026 l'ouverture de caisse a ajouté un champ numérique plus
+       haut et le rang 1 est devenu le fond au lieu du comptage. */
+    const champ = document.querySelector('input[aria-label="Montant compté en caisse"]');
+    await userEvent.type(champ, "50000");   // montant compté
     await userEvent.click([...document.querySelectorAll("button")].find(b => /clôtur/i.test(b.textContent)));
   };
 
@@ -72,7 +75,15 @@ describe("Inventaire : signaler les lignes qui n'ont pas été enregistrées", (
   };
 
   const compter = async (valeur) => {
-    await userEvent.type(document.querySelector('input[type="number"]'), valeur);
+    /* ON VISE LE CHAMP PAR SON NOM, pas « le premier champ numérique ».
+
+       Le 22 déc. 2026, l'ouverture de caisse a ajouté un champ numérique
+       plus haut dans l'écran : ce test tapait dedans et croyait compter la
+       caisse. Un test qui dépend de l'ORDRE des champs casse au premier
+       ajout, et pour une mauvaise raison. */
+    const champ = document.querySelector('input[aria-label="Montant compté en caisse"]')
+      || document.querySelector('input[type="number"]');
+    await userEvent.type(champ, valeur);
     await userEvent.click([...document.querySelectorAll("button")].find(b => /valider|enregistrer/i.test(b.textContent)));
   };
 

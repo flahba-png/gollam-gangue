@@ -159,7 +159,19 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
     const remise = Math.min(Math.max(0, donnees.remise || 0), totalBrut); // la remise sort de la marge
     const totalVente = totalBrut - remise;
     const gain = gainBrut - remise;
-    const lignesFacture = resolues.map(r => ({ nom: r.nom, qte: r.qte, pu: r.pu, total: r.total }));
+    /* L'IDENTIFIANT DE L'ARTICLE VOYAGE AVEC LA LIGNE.
+
+       Jusqu'au 22 déc. 2026 la ligne enregistrée ne gardait que le nom.
+       Un article renommé coupait donc son propre passé en deux, et la
+       fiche produit ne pouvait rien rapprocher de sûr.
+
+       `r.produit.id` plutôt que celui envoyé par l'écran : c'est l'article
+       RÉELLEMENT trouvé en base, pas celui que l'écran croyait vendre.
+
+       Le nom reste, et doit rester : les ventes déjà enregistrées n'ont
+       que lui, c'est ce qui s'imprime sur le bon, et un article supprimé
+       du catalogue garde ainsi un nom lisible sur ses anciens tickets. */
+    const lignesFacture = resolues.map(r => ({ produitId: r.produit?.id || null, nom: r.nom, qte: r.qte, pu: r.pu, total: r.total }));
     const resume = resolues.map(r => `${r.qte}x ${r.nom}`).join(", ");
     const nbArticles = resolues.length;
     const avanceValide = Math.min(Math.max(0, parseInt(avance) || 0), totalVente);
@@ -459,6 +471,75 @@ export const rendreStockDocument = async ({ doc, produits }) => {
 
    Encaisser deux fois est impossible : op_id + l'index unique de la
    migration 51. Recliquer, ou rejouer après une coupure, n'ajoute rien. */
+/* ENCAISSER UNE FACTURE EN PLUSIEURS FOIS — 22 déc. 2026
+
+   LE PROBLÈME. Une facture n'avait que deux états : impayée ou payée. Un
+   client qui règle 50 000 aujourd'hui et le reste vendredi laissait le
+   commerçant devant deux mauvais choix : laisser « impayée » et oublier ce
+   qui est rentré, ou cocher « payée » et perdre la trace de ce qui reste dû.
+
+   POURQUOI CHAQUE VERSEMENT ENTRE EN CAISSE TOUT DE SUITE.
+   Si on attendait le solde pour tout enregistrer, les 50 000 reçus
+   aujourd'hui seraient dans le tiroir mais pas dans la recette du jour, et
+   la clôture du soir annoncerait un surplus de 50 000. Le commerçant
+   chercherait une erreur qui n'existe pas. On copie donc exactement ce que
+   fait déjà l'écran Crédits : le versement est une entrée d'argent datée.
+
+   LA MARGE N'EST COMPTÉE QU'UNE FOIS, au premier versement. La marchandise
+   n'est vendue qu'une fois ; la répartir sur les versements donnerait une
+   marge différente selon le jour où le client passe payer.
+
+   LE STOCK N'EST PAS TOUCHÉ ICI non plus : c'est le bon de livraison qui
+   constate le départ de la marchandise.
+
+   DEUX FOIS LE MÊME VERSEMENT EST IMPOSSIBLE : op_id porte le numéro du
+   versement, et l'index unique de la migration 51 refuse le doublon. */
+export const encaisserVersement = async ({ doc, produits, boutiqueId, monNom = "",
+  modePaiement, montant, dejaPaye = 0, rang = 1 }) => {
+  const verse = Math.max(0, parseInt(montant) || 0);
+  if (verse <= 0) return { ok: false, err: "Montant vide." };
+
+  const total = Math.max(0, doc?.total_ht || 0);
+  const avant = Math.max(0, parseInt(dejaPaye) || 0);
+  const apres = avant + verse;
+  const reste = Math.max(0, total - apres);
+  const solde = apres >= total;
+
+  /* La marge, seulement au premier versement. */
+  let gain = 0;
+  if (avant === 0) {
+    const connues = lignesSuivies(doc, produits);
+    const gainBrut = connues.reduce((s2, { ligne, produit }) => {
+      const cout = (produit.prix_achat || 0) + (produit.frais_unitaire || 0);
+      return s2 + ((ligne.pu || 0) - cout) * (ligne.qte || 0);
+    }, 0);
+    gain = gainBrut - Math.max(0, doc.remise || 0);
+  }
+
+  const resume = (doc.lignes || []).map(l => `${l.qte}x ${l.nom}`).join(", ");
+
+  const { error } = await supabase.from("historique").insert({
+    boutique_id: boutiqueId, heure: heure(), date_iso: dateMetier(),
+    texte: solde
+      ? `💰 Solde de ${doc.numero} (${doc.client || "Client Comptoir"})`
+      : `💰 Acompte sur ${doc.numero} (${doc.client || "Client Comptoir"})`,
+    type: "vente", montant: verse, benefice_etabli: gain, vendeur_nom: monNom,
+    mode_paiement: modePaiement || "especes",
+    op_id: `docvers_${doc.id}_${rang}`,
+    details_facture: {
+      client: doc.client || "Client Comptoir", clientPhone: doc.client_phone || "",
+      article: solde ? `Solde : ${resume}` : `Acompte : ${resume}`,
+      document: doc.numero,
+      type: solde ? "Solde de facture" : "Acompte sur facture",
+      total: verse, reste, paye: apres, totalFacture: total,
+    },
+  });
+
+  if (error?.code === "23505") return { ok: true, deja: true, apres, reste, solde };
+  if (error) return { ok: false, err: error.message };
+  return { ok: true, verse, apres, reste, solde, gain };
+};
+
 export const encaisserDocument = async ({ doc, produits, boutiqueId, monNom = "", modePaiement }) => {
   const lignes = doc?.lignes || [];
   if (lignes.length === 0) return { ok: true, rien: true };

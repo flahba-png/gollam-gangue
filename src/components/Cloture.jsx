@@ -3,9 +3,10 @@ import { C, fmt, todayISO, MODES_PAIEMENT, repartitionPaiement , styleCarte} fro
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
+import { lireOuverture, ouvrirCaisse, estIndisponible } from "../caisse";
 
 // Clôture de caisse (rapport Z) : fond + attendu vs compté = écart
-export default function Cloture({ historique, boutiqueActive, monNom, estPatron, onStatut }) {
+export default function Cloture({ historique, boutiqueActive, boutiqueIds = null, nomsBoutiques = {}, monNom, estPatron, onStatut }) {
   const [dateF, setDateF] = useState(todayISO());
   const [vendeurFiltre, setVendeurFiltre] = useState(estPatron ? "tous" : monNom);
   const [fond, setFond] = useState("");
@@ -13,15 +14,95 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
   const [passees, setPassees] = useState([]);
   const [enCours, setEnCours] = useState(false);
 
+  /* L'OUVERTURE DU JOUR. `null` = pas encore ouverte, un objet = ouverte.
+     `fondAuto` retient si le fond affiché vient de l'ouverture du matin ou
+     d'une frappe du soir : ce n'est pas un détail d'affichage, c'est ce qui
+     dit si l'écart est fiable. */
+  const [ouverture, setOuverture] = useState(null);
+  const [fondAuto, setFondAuto] = useState(false);
+  const [fondOuverture, setFondOuverture] = useState("");
+  const [ouvertureEnCours, setOuvertureEnCours] = useState(false);
+  const [migrationManquante, setMigrationManquante] = useState(false);
+
+  /* TOUTES LES BOUTIQUES D'UN COUP, EN LECTURE SEULE. On compte sa caisse
+     DANS une boutique : une clôture globale n'a pas de sens. Mais relire les
+     clôtures passées de tous ses lieux, si. */
+  const estGlobal = Array.isArray(boutiqueIds) && boutiqueIds.length > 0;
+  const cleIds = estGlobal ? boutiqueIds.join(",") : (boutiqueActive ? String(boutiqueActive.id) : "");
+
   const charger = useCallback(async () => {
-    if (!boutiqueActive) return;
-    const { data, error } = await supabase.from("clotures").select("*").eq("boutique_id", boutiqueActive.id).order("created_at", { ascending: false }).limit(10);
+    const ids = cleIds ? cleIds.split(",") : [];
+    if (ids.length === 0) return;
+    const { data, error } = await supabase.from("clotures").select("*").in("boutique_id", ids).order("created_at", { ascending: false }).limit(estGlobal ? 30 : 10);
     // Une panne réseau ne doit pas se lire comme une liste vide.
     if (error) { onStatut?.("⚠️ Clôtures illisibles (réseau ?). La liste peut être incomplète."); return; }
     setPassees(data || []);
-  }, [boutiqueActive]);
+  }, [cleIds, estGlobal]);
 
   useEffect(() => { charger(); }, [charger]);
+
+  /* ON RELIT L'OUVERTURE À CHAQUE CHANGEMENT DE DATE : le patron peut
+     regarder la caisse d'hier, et le fond d'hier n'est pas celui du jour.
+
+     EN VUE GLOBALE, AUCUNE OUVERTURE. On ouvre la caisse D'UNE boutique :
+     un fond commun à cinq boutiques n'a pas de sens. */
+  useEffect(() => {
+    if (estGlobal || !boutiqueActive?.id) { setOuverture(null); return; }
+    let vivant = true;
+    (async () => {
+      const { ouverture: o, error } = await lireOuverture(boutiqueActive.id, dateF);
+      if (!vivant) return;
+      if (error) {
+        /* Base pas encore migrée : la caisse doit continuer à marcher
+           exactement comme avant. On note juste qu'il manque la migration
+           et on laisse le champ du soir faire son travail. */
+        if (estIndisponible(error)) setMigrationManquante(true);
+        setOuverture(null);
+        return;
+      }
+      setMigrationManquante(false);
+      setOuverture(o);
+      /* Le fond du matin remplit le champ du soir. On ne l'écrase que si
+         le commerçant n'a rien tapé lui-même : sa frappe est un choix, et
+         un écran qui efface ce qu'on vient de taper est insupportable. */
+      if (o && fond === "") { setFond(String(o.fond)); setFondAuto(true); }
+      if (!o) setFondAuto(false);
+    })();
+    return () => { vivant = false; };
+    // `fond` est volontairement hors des dépendances : le relire
+    // relancerait cet effet à chaque frappe du commerçant.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boutiqueActive?.id, dateF, estGlobal]);
+
+  const faireOuverture = async () => {
+    if (!boutiqueActive?.id || ouvertureEnCours) return;
+    const montant = parseInt(fondOuverture);
+    if (!(montant >= 0)) { onStatut?.("Compte le tiroir et tape le montant."); return; }
+    setOuvertureEnCours(true);
+    const { error } = await ouvrirCaisse({
+      boutiqueId: boutiqueActive.id, dateISO: dateF, fond: fondOuverture, parQui: monNom,
+    });
+    setOuvertureEnCours(false);
+    if (error) {
+      if (estIndisponible(error)) { setMigrationManquante(true); onStatut?.("Mise à jour de la base requise (migration 65)."); return; }
+      /* Une seule ouverture par jour : la base le refuse. Ce n'est pas une
+         panne, c'est le garde-fou qui fait son travail — on l'explique. */
+      const m = `${error.code || ""} ${error.message || ""}`.toLowerCase();
+      if (m.includes("23505") || m.includes("duplicate")) {
+        onStatut?.("La caisse est déjà ouverte pour ce jour.");
+        const { ouverture: o } = await lireOuverture(boutiqueActive.id, dateF);
+        setOuverture(o);
+        return;
+      }
+      onStatut?.("Ouverture impossible (réseau ?). Réessaie.");
+      return;
+    }
+    const { ouverture: o } = await lireOuverture(boutiqueActive.id, dateF);
+    setOuverture(o);
+    if (o) { setFond(String(o.fond)); setFondAuto(true); }
+    setFondOuverture("");
+    onStatut?.("Caisse ouverte.");
+  };
 
   // Liste des vendeurs présents dans l'historique
   const vendeurs = useMemo(() => {
@@ -95,6 +176,12 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
+      {estGlobal && (
+        <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10, marginBottom: 10, fontSize: 12, color: C.muted }}>
+          <Icone nom="boutique" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+          Les clôtures de toutes tes boutiques. On compte sa caisse dans une boutique : choisis-la en haut.
+        </div>
+      )}
       {/* FILTRES */}
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 8 }}>
@@ -109,6 +196,60 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
           )}
         </div>
       </div>
+
+      {/* L'OUVERTURE DU JOUR — EN HAUT, parce que c'est le geste du matin.
+
+          Pas d'écran séparé : c'est la même caisse, le matin et le soir.
+          Un onglet de plus aurait voulu dire un chemin de plus à trouver,
+          pour une seule question — « combien y a-t-il dans le tiroir ? ». */}
+      {!estGlobal && (
+        <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
+          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>
+            <Icone nom="heure" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+            OUVERTURE DE LA CAISSE
+          </div>
+
+          {ouverture ? (
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                <span style={{ color: C.muted }}>Fond compté à l&apos;ouverture</span>
+                <strong style={{ color: C.green }}>{fmt(ouverture.fond)}</strong>
+              </div>
+              <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
+                {ouverture.heure ? `À ${ouverture.heure}` : "Ouverte"}
+                {ouverture.ouvert_par ? ` par ${ouverture.ouvert_par}` : ""}
+                {" · repris automatiquement dans le comptage ci-dessous."}
+              </div>
+            </div>
+          ) : migrationManquante ? (
+            <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.5 }}>
+              Mise à jour de la base requise (migration 65) pour enregistrer
+              l&apos;ouverture. En attendant, la caisse fonctionne comme avant :
+              tape le fond dans le comptage ci-dessous.
+            </div>
+          ) : (
+            <div>
+              <div style={{ fontSize: 12, color: C.muted, marginBottom: 9, lineHeight: 1.5 }}>
+                Compte le tiroir <strong>maintenant</strong>, avant la première vente.
+                Ce soir, l&apos;écart sera juste au lieu d&apos;être deviné.
+              </div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input type="number" inputMode="numeric" value={fondOuverture}
+                  onChange={e => setFondOuverture(e.target.value)}
+                  aria-label="Fond de caisse à l&apos;ouverture" placeholder="Montant dans le tiroir"
+                  style={{ flex: 1, padding: "9px 10px", background: C.surface2,
+                    border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 13 }} />
+                <button onClick={faireOuverture} disabled={ouvertureEnCours}
+                  style={{ padding: "9px 14px", background: C.green, color: "#FFFFFF", border: "none",
+                    borderRadius: 6, fontWeight: "bold", fontSize: 12,
+                    cursor: ouvertureEnCours ? "default" : "pointer", opacity: ouvertureEnCours ? 0.6 : 1 }}>
+                  {ouvertureEnCours ? "..." : "Ouvrir"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* TOTAUX PAR MODE */}
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
@@ -141,8 +282,24 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
         <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="balance" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />{t("comptage_especes").toUpperCase()}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <Ligne label={t("fond_caisse")} >
-            <input type="number" inputMode="numeric" value={fond} onChange={e => setFond(e.target.value)} placeholder="0" style={inp} />
+            <input type="number" inputMode="numeric" value={fond}
+              onChange={e => { setFond(e.target.value); setFondAuto(false); }}
+              aria-label="Fond de caisse du matin" placeholder="0" style={inp} />
           </Ligne>
+          {/* D'OÙ VIENT CE FOND. Un écart calculé sur un fond compté le
+              matin ne vaut pas la même chose qu'un écart calculé sur un
+              fond tapé de mémoire le soir. Le patron doit savoir lequel il
+              regarde avant d'accuser qui que ce soit. */}
+          {fondAuto ? (
+            <div style={{ fontSize: 11, color: C.green, marginTop: -4 }}>
+              <Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />
+              Compté ce matin à l&apos;ouverture.
+            </div>
+          ) : (fondF > 0 && (
+            <div style={{ fontSize: 11, color: C.muted, marginTop: -4 }}>
+              Tapé de mémoire : l&apos;écart sera approximatif.
+            </div>
+          ))}
           <Ligne label={t("ventes_especes")}><span style={{ color: C.green, fontWeight: "bold" }}>{fmt(ventesEspeces)}</span></Ligne>
           <div style={{ borderTop: `1px solid ${C.border}`, margin: "4px 0" }} />
           {/* Clôture aveugle : le vendeur ne voit pas l'attendu ni l'écart */}
@@ -154,9 +311,9 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
               Compte la caisse à l'aveugle. L'écart sera vérifié par le gérant.
             </div>
           )}
-          <Ligne label={t("compte_physique")}>
-            <input type="number" inputMode="numeric" value={compte} onChange={e => setCompte(e.target.value)} placeholder="0" style={inp} />
-          </Ligne>
+          {!estGlobal && <Ligne label={t("compte_physique")}>
+            <input type="number" inputMode="numeric" value={compte} onChange={e => setCompte(e.target.value)} aria-label="Montant compté en caisse" placeholder="0" style={inp} />
+          </Ligne>}
           {estPatron && compte !== "" && (
             <div style={{ background: (ecart === 0 ? C.green : C.red) + "18", border: `1px solid ${(ecart === 0 ? C.green : C.red)}55`, borderRadius: 8, padding: 10, textAlign: "center", marginTop: 4 }}>
               <div style={{ fontSize: 11, color: C.muted }}>{t("ecart").toUpperCase()}</div>
@@ -182,6 +339,14 @@ export default function Cloture({ historique, boutiqueActive, monNom, estPatron,
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ color: C.text }}>{c.date} · {c.vendeur_nom}</div>
               <div style={{ color: C.muted, fontSize: 11 }}>Attendu {fmt(c.attendu_especes)} · Compté {fmt(c.compte_especes)}</div>
+              {/* SANS LE NOM DE LA BOUTIQUE, une liste mélangée est
+                  illisible : on voit la ligne sans savoir où aller. */}
+              {estGlobal && (
+                <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
+                  <Icone nom="boutique" taille={11} style={{ verticalAlign: -2, marginRight: 4 }} />
+                  {nomsBoutiques[String(c.boutique_id)] || "Boutique"}
+                </div>
+              )}
             </div>
             <span style={{ background: (c.ecart === 0 ? C.green : C.red) + "22", color: c.ecart === 0 ? C.green : C.red, border: `1px solid ${(c.ecart === 0 ? C.green : C.red)}55`, borderRadius: 12, padding: "2px 8px", fontSize: 11, fontWeight: "bold", flexShrink: 0, whiteSpace: "nowrap" }}>
               {c.ecart > 0 ? "+" : ""}{fmt(c.ecart)}

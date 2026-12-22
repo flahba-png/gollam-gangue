@@ -93,3 +93,231 @@ export const texteRapportMensuel = (historique, credits, boutique, moisISO) => {
 
 export const envoyerRapportWhatsApp = (historique, credits, boutique, moisISO, phone = "") =>
   envoyerWhatsApp(phone, texteRapportMensuel(historique, credits, boutique, moisISO));
+
+/* =======================================================================
+   LES DEUX RAPPORTS IMPRIMABLES — 22 déc. 2026
+
+   Relevé chez un concurrent le 21 déc. : il sort un « rapport commercial »
+   et un « rapport financier », sur la période qu'on veut.
+
+   Ici il n'y avait que le rapport MENSUEL ci-dessus. Il reste : c'est le
+   geste de fin de mois, et le patron le connaît. On ajoute à côté, on ne
+   remplace rien.
+
+   POURQUOI DEUX RAPPORTS ET PAS UN.
+   Ils ne répondent pas à la même question et ne vont pas aux mêmes mains.
+     - Le COMMERCIAL dit ce qui s'est vendu, par qui, comment. Il sert à
+       décider des commandes et à parler à l'équipe. Aucun prix d'achat
+       dedans, donc il peut circuler.
+     - Le FINANCIER dit ce qui reste à la fin : marge, dépenses, créances,
+       dettes. Il expose les prix d'achat, donc il ne sort pas de la main
+       du patron.
+   Les mélanger forcerait à cacher la moitié du papier à l'équipe.
+   ======================================================================= */
+
+import {
+  PERIODES, filtrerPeriode, topArticles, parModeReglement, totalPeriode,
+} from "./graphiques";
+import { ouvrirImpression } from "./impression";
+
+/* Styles communs aux deux rapports. Noir sur blanc : un rapport s'imprime
+   souvent sur une imprimante d'occasion dont la cartouche couleur est
+   vide depuis des mois. */
+const STYLES_RAPPORT = `
+  body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:18px 22px;font-size:13px}
+  h1{font-size:19px;margin:0 0 2px}
+  .sous{color:#555;font-size:12px;margin-bottom:16px}
+  h2{font-size:13px;margin:18px 0 7px;padding-bottom:4px;border-bottom:1.5px solid #111;text-transform:uppercase;letter-spacing:.4px}
+  table{width:100%;border-collapse:collapse;margin-bottom:6px}
+  th{text-align:left;font-size:11px;color:#555;border-bottom:1px solid #bbb;padding:5px 4px;text-transform:uppercase}
+  td{padding:5px 4px;border-bottom:1px solid #eee}
+  .n{text-align:right;white-space:nowrap}
+  .c{text-align:center}
+  .gros{font-size:17px;font-weight:bold}
+  .cle{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee}
+  .cle.fort{border-top:1.5px solid #111;border-bottom:none;font-weight:bold;font-size:14px;padding-top:8px}
+  .vide{color:#777;font-style:italic;padding:10px 0}
+  .note{color:#555;font-size:11px;margin-top:4px;line-height:1.45}
+  @media print{body{padding:0}}
+`;
+
+const enTete = (boutique, titre, periodeLabel) => `
+  <h1>${esc(boutique?.nom || "Ma Boutique")}</h1>
+  <div class="sous">${esc(titre)} · ${esc(periodeLabel)} · édité le ${esc(new Date().toLocaleDateString("fr-FR"))}</div>
+`;
+
+const ligneCle = (libelle, valeur, fort = false) =>
+  `<div class="cle${fort ? " fort" : ""}"><span>${esc(libelle)}</span><span>${esc(valeur)}</span></div>`;
+
+/* ─────────────────────── LES CHIFFRES ───────────────────────
+
+   Séparés de l'impression pour être testables : on ne prouve pas du HTML,
+   on prouve des nombres. */
+
+/* Qui a vendu quoi. `vendeur` peut manquer sur les vieilles opérations —
+   on le dit (« Non renseigné ») au lieu de les faire disparaître du total,
+   ce qui ferait un rapport dont les lignes ne font pas la somme. */
+export const ventesParVendeur = (historique = [], cle = "mois", maintenant = Date.now()) => {
+  const map = new Map();
+  filtrerPeriode(historique, cle, maintenant).forEach(h => {
+    const retour = h.type === "retour" || h.type === "avoir";
+    const nom = String(h.vendeur || "").trim() || "Non renseigné";
+    if (!map.has(nom)) map.set(nom, { nom, ventes: 0, ca: 0 });
+    const e = map.get(nom);
+    const m = parseInt(h.montant) || 0;
+    if (retour) e.ca -= m;
+    else { e.ca += m; e.ventes += 1; }
+  });
+  return [...map.values()].sort((a, b) => b.ca - a.ca);
+};
+
+/* Les chiffres du rapport COMMERCIAL. Aucun prix d'achat ici : c'est ce
+   qui permet de le donner à un vendeur sans rien masquer. */
+export const chiffresCommerciaux = (historique = [], cle = "mois", maintenant = Date.now()) => {
+  const t = totalPeriode(historique, cle, maintenant);
+  const ventes = filtrerPeriode(historique, cle, maintenant)
+    .filter(h => h.type === "vente" || h.type === "credit");
+  return {
+    ...t,
+    panierMoyen: t.ventes > 0 ? Math.round(t.ca / t.ventes) : 0,
+    articles: topArticles(historique, cle, "ca", 20, maintenant),
+    vendeurs: ventesParVendeur(historique, cle, maintenant),
+    modes: parModeReglement(historique, cle, maintenant).parts,
+    aCredit: ventes.filter(h => h.type === "credit").length,
+  };
+};
+
+/* Les chiffres du rapport FINANCIER.
+
+   `benefice_etabli` est la marge figée AU MOMENT DE LA VENTE, déjà
+   calculée par operations.js. On la reprend telle quelle : la recalculer
+   avec les prix d'achat d'aujourd'hui donnerait une marge fausse pour
+   tout ce qui a été vendu avant un changement de prix. */
+export const chiffresFinanciers = (historique = [], credits = [], dettesFournisseurs = 0,
+  cle = "mois", tauxTVA = 0, maintenant = Date.now()) => {
+  const debut = (() => {
+    const p = PERIODES[cle] || PERIODES.mois;
+    const d = new Date(maintenant); d.setHours(0, 0, 0, 0);
+    return cle === "jour" ? d.getTime() : d.getTime() - (p.jours - 1) * 86400000;
+  })();
+
+  let ca = 0, marge = 0, depenses = 0, nbVentes = 0;
+  historique.forEach(h => {
+    const t = new Date(h.created_at || h.date_iso || h.date || 0).getTime();
+    if (t < debut) return;
+    const m = parseInt(h.montant) || 0;
+    if (h.type === "vente" || h.type === "credit") { ca += m; marge += h.benefice_etabli || 0; nbVentes += 1; }
+    else if (h.type === "retour" || h.type === "avoir") { ca -= m; marge += h.benefice_etabli || 0; }
+    else if (h.type === "depense") depenses += m;
+  });
+
+  /* TVA : les prix sont TTC chez nous, donc la taxe se RETIRE du prix,
+     elle ne s'y ajoute pas. Taux à zéro = pas de TVA, et on n'écrit alors
+     aucune ligne plutôt qu'une ligne à 0 F qui ferait croire à un oubli. */
+  const tva = tauxTVA > 0 ? ca - Math.round(ca / (1 + tauxTVA / 100)) : 0;
+
+  const creances = (credits || []).reduce((s, c) => s + (c.reste_a_payer || 0), 0);
+
+  return {
+    ca, marge, depenses, nbVentes, tva, tauxTVA,
+    resultat: marge - depenses,
+    creances, dettes: dettesFournisseurs || 0,
+    /* Ce qui dort dehors MOINS ce qu'on doit : le vrai sujet de
+       trésorerie. Positif, on attend de l'argent ; négatif, on en doit. */
+    position: creances - (dettesFournisseurs || 0),
+  };
+};
+
+/* ─────────────────────── LE PAPIER ─────────────────────── */
+
+export const imprimerRapportCommercial = (historique, boutique, cle = "mois") => {
+  const r = chiffresCommerciaux(historique, cle);
+  const p = PERIODES[cle] || PERIODES.mois;
+
+  const lignesArticles = r.articles.length === 0
+    ? `<div class="vide">Aucune vente sur cette période.</div>`
+    : `<table>
+        <tr><th>#</th><th>Article</th><th class="c">Quantité</th><th class="n">Montant</th></tr>
+        ${r.articles.map((a, i) => `<tr>
+          <td>${i + 1}</td><td>${esc(a.nom)}</td>
+          <td class="c">${esc(String(a.unites))}</td>
+          <td class="n">${esc(fmt(a.ca))}</td></tr>`).join("")}
+      </table>`;
+
+  const lignesVendeurs = r.vendeurs.length === 0
+    ? `<div class="vide">Aucune vente sur cette période.</div>`
+    : `<table>
+        <tr><th>Vendeur</th><th class="c">Ventes</th><th class="n">Montant</th></tr>
+        ${r.vendeurs.map(v => `<tr>
+          <td>${esc(v.nom)}</td><td class="c">${esc(String(v.ventes))}</td>
+          <td class="n">${esc(fmt(v.ca))}</td></tr>`).join("")}
+      </table>`;
+
+  const lignesModes = r.modes.length === 0
+    ? `<div class="vide">Rien à répartir.</div>`
+    : `<table>
+        <tr><th>Mode de règlement</th><th class="c">Part</th><th class="n">Montant</th></tr>
+        ${r.modes.map(m => `<tr>
+          <td>${esc(m.nom)}</td><td class="c">${esc(String(m.pct))} %</td>
+          <td class="n">${esc(fmt(m.valeur))}</td></tr>`).join("")}
+      </table>`;
+
+  return ouvrirImpression({
+    titre: `Rapport commercial — ${p.label}`,
+    styles: STYLES_RAPPORT,
+    corps: `
+      ${enTete(boutique, "Rapport commercial", p.label)}
+      <h2>Ce qui s'est vendu</h2>
+      <div class="gros">${esc(fmt(r.ca))}</div>
+      ${ligneCle("Nombre de ventes", String(r.ventes))}
+      ${ligneCle("Panier moyen", fmt(r.panierMoyen))}
+      ${r.aCredit > 0 ? ligneCle("Dont ventes à crédit", String(r.aCredit)) : ""}
+      ${r.retours > 0 ? ligneCle("Retours déduits", String(r.retours)) : ""}
+      <h2>Les articles</h2>
+      ${lignesArticles}
+      <h2>Par vendeur</h2>
+      ${lignesVendeurs}
+      <h2>Comment les clients ont payé</h2>
+      ${lignesModes}
+      <div class="note">
+        Ce rapport ne contient aucun prix d'achat ni aucune marge :
+        il peut être remis à l'équipe tel quel.
+      </div>
+    `,
+  });
+};
+
+export const imprimerRapportFinancier = (historique, credits, dettesFournisseurs, boutique, cle = "mois") => {
+  const taux = parseFloat(boutique?.taux_tva) || 0;
+  const r = chiffresFinanciers(historique, credits, dettesFournisseurs, cle, taux);
+  const p = PERIODES[cle] || PERIODES.mois;
+
+  return ouvrirImpression({
+    titre: `Rapport financier — ${p.label}`,
+    styles: STYLES_RAPPORT,
+    corps: `
+      ${enTete(boutique, "Rapport financier", p.label)}
+      <h2>Résultat de la période</h2>
+      ${ligneCle("Chiffre d'affaires", fmt(r.ca))}
+      ${ligneCle("Marge sur les ventes", fmt(r.marge))}
+      ${ligneCle("Dépenses", "- " + fmt(r.depenses))}
+      ${ligneCle("Résultat", fmt(r.resultat), true)}
+      ${taux > 0 ? `
+        <h2>TVA</h2>
+        ${ligneCle(`TVA collectée (${taux} %)`, fmt(r.tva))}
+        <div class="note">
+          Les prix enregistrés sont TTC : la TVA est retirée du prix de
+          vente, elle ne s'y ajoute pas.
+        </div>` : ""}
+      <h2>Ce qui est dehors</h2>
+      ${ligneCle("Créances clients (crédits non réglés)", fmt(r.creances))}
+      ${ligneCle("Dettes fournisseurs", "- " + fmt(r.dettes))}
+      ${ligneCle(r.position >= 0 ? "On attend net" : "On doit net", fmt(Math.abs(r.position)), true)}
+      <div class="note">
+        <strong>Document interne.</strong> Il contient les marges et les
+        dettes de la boutique : il n'est ni un bilan ni une déclaration
+        fiscale, et ne remplace aucun document comptable officiel.
+      </div>
+    `,
+  });
+};

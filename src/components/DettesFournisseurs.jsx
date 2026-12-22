@@ -1,13 +1,30 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, today, todayISO, envoyerWhatsApp, appeler , styleCarte} from "../theme";
 import { Icone } from "../icones";
+import { BandeCompteurs } from "./Compteurs";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 import { estIndisponible } from "../fallback";
 
-// Ce que la boutique DOIT à ses fournisseurs (miroir des crédits clients).
-// Sert à connaître sa trésorerie réelle : encaissements attendus − dettes à payer.
-export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs = [], monNom, onStatut }) {
+/* Ce que la boutique DOIT à ses fournisseurs (miroir des crédits clients).
+   Sert à connaître sa trésorerie réelle : encaissements attendus − dettes à payer.
+
+   TOUTES LES BOUTIQUES D'UN COUP.
+
+   Jusqu'au 21 déc. 2026, cet écran répondait « Choisis une boutique précise »
+   dès qu'on se mettait en vue globale. Un patron à trois boutiques ne pouvait
+   donc pas savoir combien il devait EN TOUT : il entrait dans chaque boutique
+   et additionnait de tête. Le patron l'a vu chez un concurrent, où chaque
+   liste porte un filtre « toutes les boutiques » qui marche.
+
+   LA RÈGLE ICI : EN GLOBAL ON LIT, ON N'ÉCRIT PAS. Enregistrer une dette,
+   payer ou supprimer demande de savoir DANS QUELLE boutique on agit ;
+   proposer ces gestes sans boutique choisie, c'est fabriquer l'erreur. On
+   voit l'ensemble, on entre dans la boutique pour agir. */
+export default function DettesFournisseurs({ boutiqueId, boutique, boutiqueIds = null, nomsBoutiques = {}, fournisseurs = [], monNom, onStatut }) {
+  const estGlobal = Array.isArray(boutiqueIds) && boutiqueIds.length > 0;
+  const idsLus = estGlobal ? boutiqueIds : (boutiqueId ? [boutiqueId] : []);
+  const cleIds = idsLus.join(",");
   const [dettes, setDettes] = useState([]);
   const [creation, setCreation] = useState(false);
   const [fournisseurId, setFournisseurId] = useState("");
@@ -19,17 +36,35 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
   const [enCours, setEnCours] = useState(false);
   const [paiements, setPaiements] = useState({}); // id -> montant saisi
 
+  /* `cleIds` et non `idsLus` dans les dépendances : un tableau neuf à chaque
+     rendu relancerait la lecture en boucle. La chaîne, elle, ne change que
+     quand les boutiques changent vraiment. */
   const charger = useCallback(async () => {
-    if (!boutiqueId) { setDettes([]); return; }
+    const ids = cleIds ? cleIds.split(",") : [];
+    if (ids.length === 0) { setDettes([]); return; }
     const { data, error } = await supabase.from("dettes_fournisseurs").select("*")
-      .eq("boutique_id", boutiqueId).gt("reste_a_payer", 0).order("echeance", { nullsFirst: false });
+      .in("boutique_id", ids).gt("reste_a_payer", 0).order("echeance", { nullsFirst: false });
     if (error) { setDettes([]); return; }
     setDettes(data || []);
-  }, [boutiqueId]);
+  }, [cleIds]);
   useEffect(() => { charger(); }, [charger]);
 
   const totalDu = useMemo(() => dettes.reduce((s, d) => s + (d.reste_a_payer || 0), 0), [dettes]);
   const enRetard = useMemo(() => dettes.filter(d => d.echeance && d.echeance < todayISO()), [dettes]);
+
+  /* LE TOTAL NE SUFFIT PAS. « Je dois 4 millions » ne dit pas quoi faire ;
+     « 3 millions sur la boutique du marché » dit où aller. */
+  const parBoutique = useMemo(() => {
+    if (!estGlobal) return [];
+    const m = new Map();
+    dettes.forEach(d => {
+      const cle = String(d.boutique_id);
+      m.set(cle, (m.get(cle) || 0) + (d.reste_a_payer || 0));
+    });
+    return [...m.entries()]
+      .map(([id, montant]) => ({ id, montant, nom: nomsBoutiques[id] || "Boutique" }))
+      .sort((a, b) => b.montant - a.montant);
+  }, [dettes, estGlobal, nomsBoutiques]);
 
   const enregistrer = async () => {
     const f = fournisseurs.find(x => String(x.id) === fournisseurId);
@@ -78,13 +113,39 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
 
   const telDe = (d) => fournisseurs.find(f => f.id === d.fournisseur_id)?.telephone || "";
 
+  const fournisseursDus = useMemo(
+    () => new Set(dettes.map(d => (d.fournisseur_nom || "").toLowerCase())).size, [dettes]);
+
   return (
     <div style={{ padding: "0 12px 12px" }}>
+      <BandeCompteurs
+        tuiles={[
+          { libelle: "FOURNISSEURS", valeur: fournisseursDus, couleur: C.text },
+          { libelle: "DETTES", valeur: dettes.length, couleur: C.text },
+          { libelle: "EN RETARD", valeur: enRetard.length, couleur: enRetard.length > 0 ? C.red : C.green },
+        ]} />
+
       {/* TOTAL DÛ */}
       <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${totalDu > 0 ? C.red + "55" : C.border}`, padding: 14, marginBottom: 10 }}>
         <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", letterSpacing: 0.5 }}><Icone nom="dettes_fourn" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />CE QUE JE DOIS À MES FOURNISSEURS</div>
         <div style={{ fontSize: 24, fontWeight: "bold", color: totalDu > 0 ? C.red : C.green, marginTop: 4 }}>{fmt(totalDu)}</div>
-        <div style={{ fontSize: 11, color: C.muted }}>{dettes.length} dette(s) en cours{enRetard.length > 0 ? ` · ${enRetard.length} en retard` : ""}</div>
+        <div style={{ fontSize: 11, color: C.muted }}>
+          {dettes.length} dette(s) en cours{enRetard.length > 0 ? ` · ${enRetard.length} en retard` : ""}
+          {estGlobal && ` · ${parBoutique.length} boutique(s)`}
+        </div>
+
+        {estGlobal && parBoutique.length > 0 && (
+          <div style={{ marginTop: 10, borderTop: `1px solid ${C.border}`, paddingTop: 8 }}>
+            {parBoutique.map(b2 => (
+              <div key={b2.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "3px 0", fontSize: 12 }}>
+                <span style={{ color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginRight: 8 }}>
+                  <Icone nom="boutique" taille={12} style={{ verticalAlign: -2, marginRight: 5 }} />{b2.nom}
+                </span>
+                <strong style={{ color: C.red, flexShrink: 0 }}>{fmt(b2.montant)}</strong>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {enRetard.length > 0 && (
@@ -93,7 +154,14 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
         </div>
       )}
 
-      {!creation ? (
+      {estGlobal && (
+        <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10, marginBottom: 10, fontSize: 12, color: C.muted }}>
+          <Icone nom="boutique" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+          Vue d'ensemble. Pour enregistrer ou payer une dette, choisis la boutique en haut.
+        </div>
+      )}
+
+      {estGlobal ? null : !creation ? (
         <button onClick={() => setCreation(true)}
           style={{ width: "100%", padding: 11, marginBottom: 12, background: C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
           + Enregistrer une dette fournisseur
@@ -137,6 +205,14 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{d.fournisseur_nom}</div>
+                  {/* SANS LE NOM DE LA BOUTIQUE, une liste mélangée ne sert à
+                      rien : on voit une dette sans savoir où aller la payer. */}
+                  {estGlobal && (
+                    <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
+                      <Icone nom="boutique" taille={11} style={{ verticalAlign: -2, marginRight: 4 }} />
+                      {nomsBoutiques[String(d.boutique_id)] || "Boutique"}
+                    </div>
+                  )}
                   <div style={{ color: C.muted, fontSize: 11 }}>{d.description || "—"}</div>
                   <div style={{ color: C.muted, fontSize: 11 }}>
                     Total {fmt(d.total)} · payé {fmt(d.paye)}
@@ -148,15 +224,15 @@ export default function DettesFournisseurs({ boutiqueId, boutique, fournisseurs 
                   <div style={{ display: "flex", gap: 4, marginTop: 4, justifyContent: "flex-end" }}>
                     {tel && <button onClick={() => appeler(tel)} aria-label="Appeler" style={{ background: C.green + "18", color: C.green, border: `1px solid ${C.green}44`, borderRadius: 8, padding: "6px 10px", fontSize: 13, cursor: "pointer" }}><Icone nom="appeler" taille={16} /></button>}
                     {tel && <button onClick={() => envoyerWhatsApp(tel, `Bonjour, concernant notre dette de ${fmt(d.reste_a_payer)} (${d.description || ""}) — ${boutique?.nom || ""}.`)} aria-label="WhatsApp" style={{ background: "#25D36618", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, padding: "6px 10px", fontSize: 13, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>}
-                    <button onClick={() => supprimer(d)} aria-label="Supprimer" style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}33`, borderRadius: 8, padding: "6px 10px", fontSize: 13, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
+                    {!estGlobal && <button onClick={() => supprimer(d)} aria-label="Supprimer" style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}33`, borderRadius: 8, padding: "6px 10px", fontSize: 13, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>}
                   </div>
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+              {!estGlobal && <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                 <input type="number" inputMode="numeric" value={paiements[d.id] || ""} onChange={e => setPaiements(p => ({ ...p, [d.id]: e.target.value }))}
                   placeholder="Montant payé..." style={{ ...inp, flex: 1 }} />
                 <button onClick={() => payer(d)} style={{ padding: "9px 16px", background: C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>Payer</button>
-              </div>
+              </div>}
             </div>
           );
         })}

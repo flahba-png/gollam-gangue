@@ -11,6 +11,8 @@ const CLAIR = {
   vertClair: "#E6F4EC",      // pastilles, éléments actifs
   positif: "#1E8A5A", red: "#D93838", yellow: "#E0A100", blue: "#0B3A31",
   text: "#1A1A1A", muted: "#8A8F8C", purple: "#0B3A31",
+  /* TEINTES DES GRAPHIQUES — voir le commentaire sous SOMBRE. */
+  serie: ["#0B3A31", "#1E8A5A", "#E0A100", "#C2571A", "#D93838", "#8A8F8C"],
 };
 // Thème sombre (toujours disponible via Mon compte)
 const SOMBRE = {
@@ -19,7 +21,25 @@ const SOMBRE = {
   vertClair: "#1B3A2B",
   positif: "#3FBF85", red: "#FB6F6F", yellow: "#F5C451", blue: "#3FBF85",
   text: "#EAF0ED", muted: "#8A9691", purple: "#3FBF85",
+  serie: ["#3FBF85", "#7FD4A8", "#F5C451", "#E8913F", "#FB6F6F", "#8A9691"],
 };
+
+/* POURQUOI UNE PALETTE À PART POUR LES GRAPHIQUES.
+
+   Le thème est monochrome exprès : le vert est la marque, et `blue`,
+   `purple` et `green` valent LA MÊME COULEUR dans les deux palettes. Pour
+   un bouton c'est voulu. Pour un anneau de répartition, c'est un bug :
+   trois parts identiques, impossibles à distinguer. Constaté le 22 déc.
+   2026 en écrivant l'écran des graphiques.
+
+   `serie` donne donc six teintes réellement différentes, choisies pour
+   rester dans la famille de la marque. Elles se distinguent aussi par leur
+   CLARTÉ, pas seulement par leur teinte : un daltonien les sépare quand
+   même, et elles tiennent sur un écran de téléphone en plein soleil.
+
+   Ne pas s'en servir pour des boutons ou des fonds : c'est la palette des
+   données, et elle n'a pas de sens de « signal » (vert = bien, rouge =
+   mal). Ici une couleur ne dit qu'une chose : « part numéro trois ». */
 
 // Dégradé des en-têtes
 /* Dégradé des en-têtes. La fin est #14624A, pas #1E8A5A, et ce n'est pas

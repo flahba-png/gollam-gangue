@@ -21,7 +21,17 @@ export const MOTIFS_SORTIE = [
   { id: "autre", label: "Autre" },
 ];
 
-export default function MouvementsStock({ mode = "sortie", produits, vignettes = {}, avecVoix, chargerVoix, historique = [], boutiqueId, fournisseurs = [], monNom, onRefresh, onStatut }) {
+/* TOUTES LES BOUTIQUES D'UN COUP — LA LISTE, PAS LE FORMULAIRE.
+
+   Cet écran répondait « Choisis une boutique précise » en vue globale. Le
+   formulaire, en effet, n'a pas de sens sans boutique : une entrée de stock
+   entre QUELQUE PART. Mais la liste des derniers mouvements, elle, a tout
+   son sens à l'échelle de toutes les boutiques — c'est même ce qu'un patron
+   regarde en premier le matin.
+
+   On montre donc la liste et on cache le formulaire, au lieu de tout
+   refuser. Signalé le 21 déc. 2026. */
+export default function MouvementsStock({ mode = "sortie", produits, vignettes = {}, avecVoix, chargerVoix, historique = [], boutiqueId, vueGlobale = false, nomsBoutiques = {}, fournisseurs = [], monNom, onRefresh, onStatut }) {
   const estSortie = mode === "sortie";
   const [produitSel, setProduitSel] = useState(null);
   const [nouveauNom, setNouveauNom] = useState("");
@@ -127,8 +137,9 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
-      {/* FORMULAIRE */}
-      <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${couleur}55`, padding: 14, marginBottom: 12 }}>
+      {/* FORMULAIRE — jamais en global : une entrée de stock entre QUELQUE
+          PART, et « où » n'a pas de réponse ici. */}
+      {!vueGlobale && <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${couleur}55`, padding: 14, marginBottom: 12 }}>
         <div style={{ fontWeight: "bold", color: C.text, fontSize: 14, marginBottom: 10 }}>
           <>{estSortie
               ? <><Icone nom="sorties" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Nouvelle sortie de stock</>
@@ -270,7 +281,14 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
           style={{ width: "100%", padding: 13, marginTop: 14, background: (enCours || trop) ? C.muted : couleur, color: estSortie ? "#fff" : C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 15, cursor: (enCours || trop) ? "not-allowed" : "pointer" }}>
           {enCours ? "..." : estSortie ? "Valider la sortie" : "Valider l'entrée"}
         </button>
-      </div>
+      </div>}
+
+      {vueGlobale && (
+        <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10, marginBottom: 10, fontSize: 12, color: C.muted }}>
+          <Icone nom="boutique" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+          Les mouvements de toutes tes boutiques. Pour en enregistrer un, choisis la boutique en haut.
+        </div>
+      )}
 
       {/* LES 30 DERNIERS MOUVEMENTS, JUSTE EN DESSOUS */}
       <div style={{ ...styleCarte(), padding: 14 }}>
@@ -287,6 +305,7 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
                 <div style={{ color: C.text, fontSize: 12 }}>{h.texte}</div>
                 <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
                   {h.date_iso} · {h.heure}
+                  {vueGlobale && <> · <Icone nom="boutique" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{nomsBoutiques[String(h.boutique_id)] || "Boutique"}</>}
                   {h.vendeur_nom && <span style={{ color: couleur, fontWeight: "bold" }}> · <Icone nom="personne" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{h.vendeur_nom}</span>}
                 </div>
               </div>

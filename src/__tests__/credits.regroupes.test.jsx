@@ -149,7 +149,11 @@ describe("Carnet de crédits : le numéro fait foi", () => {
       credit("a1", "Ahmad", "1x Batterie", 10000, TEL),
       credit("a2", "Flaba", "2x Pneu", 15000, TEL),
     ]);
-    expect(screen.getByText(/25[\s  ]?000/)).toBeTruthy();
+    /* 25 000 apparaît maintenant DEUX FOIS, et c'est juste : le total de
+       la personne, et le compteur « Ce qu'on me doit » ajouté en haut de
+       l'écran le 22 déc. 2026. Les deux disent la même somme parce qu'il
+       n'y a qu'un débiteur dans ce cas de test. */
+    expect(screen.getAllByText(/25[\s  ]?000/).length).toBeGreaterThan(0);
   });
 
   it("garde les deux lignes de crédit, une par article", () => {

@@ -7,22 +7,29 @@ import { aReassortir, seuilDe } from "../reassort";
 import { supabase } from "../supabase";
 import { echapperLike } from "../like";
 
-export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onStatut, boutique }) {
+export default function Fournisseurs({ produits, boutiqueActive, boutiqueIds = null, nomsBoutiques = {}, onRefresh, onStatut, boutique }) {
   const [fournisseurs, setFournisseurs] = useState([]);
   const [commandes, setCommandes] = useState([]);
   const [nom, setNom] = useState("");
   const [tel, setTel] = useState("");
   const [qtes, setQtes] = useState({}); // quantités de réassort éditables par produit
 
+  /* TOUTES LES BOUTIQUES D'UN COUP, EN LECTURE SEULE. Le même fournisseur
+     sert souvent plusieurs boutiques : les voir ensemble est utile. Mais un
+     fournisseur s'enregistre DANS une boutique. */
+  const estGlobal = Array.isArray(boutiqueIds) && boutiqueIds.length > 0;
+  const cleIds = estGlobal ? boutiqueIds.join(",") : (boutiqueActive ? String(boutiqueActive.id) : "");
+
   const charger = useCallback(async () => {
-    if (!boutiqueActive) return;
+    const ids = cleIds ? cleIds.split(",") : [];
+    if (ids.length === 0) return;
     const [{ data: f }, { data: c }] = await Promise.all([
-      supabase.from("fournisseurs").select("*").eq("boutique_id", boutiqueActive.id).order("nom"),
-      supabase.from("commandes").select("*").eq("boutique_id", boutiqueActive.id).eq("statut", "en_cours").order("created_at", { ascending: false }),
+      supabase.from("fournisseurs").select("*").in("boutique_id", ids).order("nom"),
+      supabase.from("commandes").select("*").in("boutique_id", ids).eq("statut", "en_cours").order("created_at", { ascending: false }),
     ]);
     setFournisseurs(f || []);
     setCommandes(c || []);
-  }, [boutiqueActive]);
+  }, [cleIds]);
 
   useEffect(() => { charger(); }, [charger]);
 
@@ -229,7 +236,7 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
         {/* Deux champs et un bouton sur une seule rangée débordaient de
             l'écran d'un téléphone : un champ en `flex: 1` ne descend pas
             sous la largeur de son contenu sans `minWidth: 0`. On empile. */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+        {!estGlobal && <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
           <input value={nom} onChange={e => setNom(e.target.value)} placeholder="Nom du fournisseur"
             style={{ width: "100%", minHeight: 44, padding: "10px 12px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text, fontSize: TAILLES.texte, boxSizing: "border-box" }} />
           <div style={{ display: "flex", gap: 8 }}>
@@ -240,11 +247,25 @@ export default function Fournisseurs({ produits, boutiqueActive, onRefresh, onSt
               Ajouter
             </button>
           </div>
-        </div>
+        </div>}
+        {estGlobal && (
+          <div style={{ fontSize: 11, color: C.muted, marginBottom: 10 }}>
+            <Icone nom="boutique" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />
+            Les fournisseurs de toutes tes boutiques. Pour en ajouter un, choisis la boutique en haut.
+          </div>
+        )}
         {fournisseurs.map(f => (
           <div key={f.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
             <div>
               <div style={{ color: C.text }}>{f.nom}</div>
+              {/* SANS LE NOM DE LA BOUTIQUE, une liste mélangée est
+                  illisible : on voit la ligne sans savoir où aller. */}
+              {estGlobal && (
+                <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
+                  <Icone nom="boutique" taille={11} style={{ verticalAlign: -2, marginRight: 4 }} />
+                  {nomsBoutiques[String(f.boutique_id)] || "Boutique"}
+                </div>
+              )}
               <Icone nom="mobile" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />
               {f.telephone && <div style={{ color: C.muted, fontSize: 11 }}> {f.telephone}</div>}
             </div>

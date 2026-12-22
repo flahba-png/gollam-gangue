@@ -26,6 +26,7 @@ import PremiereBoutique from "./components/PremiereBoutique";
 // Lazy : onglets secondaires (chargés à la demande → bundle initial plus léger)
 const Historique = lazy(() => import("./components/Historique"));
 const Stats = lazy(() => import("./components/Stats"));
+const Graphiques = lazy(() => import("./components/Graphiques"));
 const Transferts = lazy(() => import("./components/Transferts"));
 const Equipe = lazy(() => import("./components/Equipe"));
 const Fournisseurs = lazy(() => import("./components/Fournisseurs"));
@@ -41,6 +42,9 @@ const Journal = lazy(() => import("./components/Journal"));
 const Documents = lazy(() => import("./components/Documents"));
 const BonsCommande = lazy(() => import("./components/BonsCommande"));
 const Promotions = lazy(() => import("./components/Promotions"));
+const TranchesPrix = lazy(() => import("./components/TranchesPrix"));
+const Taxes = lazy(() => import("./components/Taxes"));
+const FacturesFournisseurs = lazy(() => import("./components/FacturesFournisseurs"));
 import { bipVente, bipErreur } from "./feedback";
 import { ADMIN_EMAIL, DUREE_ESSAI_JOURS, ADMIN_WHATSAPP } from "./config";
 import { prixMensuel, planEffectif, planAutorise } from "./plans";
@@ -464,6 +468,12 @@ export default function App() {
 
   // Boutique utilisée pour l'affichage (titres, reçus)
   const boutique = vueGlobale ? { nom: "Toutes les boutiques", ville: `${boutiques.length} boutique(s)` } : boutiqueActive;
+  /* Les écrans qui mélangent plusieurs boutiques doivent pouvoir NOMMER
+     celle de chaque ligne. Sans ça, une liste globale montre une dette
+     sans dire où aller la payer. */
+  const nomsBoutiques = useMemo(
+    () => Object.fromEntries((boutiques || []).map(b => [String(b.id), b.nom])),
+    [boutiques]);
 
   // « Suis-je l'admin ? » — c'est la base qui répond (fonction est_admin,
   // migration 43), pour que l'adresse ne voyage jamais jusqu'au navigateur.
@@ -816,6 +826,33 @@ export default function App() {
       .then(({ data }) => setPromotions(data || [])).catch(() => {});
   }, [boutiqueActive, vueGlobale]);
   useEffect(() => { chargerPromos(); }, [chargerPromos]);
+
+  /* LES TRANCHES DE PRIX. Elles complètent les paliers des articles qui
+     n'en portent pas — voir tarifsEffectifs dans tarifs.js. Chargées ici
+     une fois, et passées à qui calcule un prix : la vente, les documents,
+     et la fiche article pour choisir la tranche.
+
+     UNE BASE PAS ENCORE MIGRÉE NE DOIT PAS CASSER LA VENTE : sans tranche,
+     chaque article garde simplement ses propres prix, comme avant. */
+  const [tranches, setTranches] = useState([]);
+  const chargerTranches = useCallback(() => {
+    if (!boutiqueActive || vueGlobale) { setTranches([]); return; }
+    supabase.from("tranches_prix").select("*").eq("boutique_id", boutiqueActive.id)
+      .then(({ data }) => setTranches(data || [])).catch(() => setTranches([]));
+  }, [boutiqueActive, vueGlobale]);
+  useEffect(() => { chargerTranches(); }, [chargerTranches]);
+
+  /* LES TAXES DE LA BOUTIQUE. Même forme que les tranches, et même
+     prudence : `.catch` pour qu'une base pas encore migrée ne casse pas la
+     vente. Vide en vue globale — un taux commun à cinq boutiques qui ne
+     sont pas dans le même pays n'a pas de sens. */
+  const [taxes, setTaxes] = useState([]);
+  const chargerTaxes = useCallback(() => {
+    if (!boutiqueActive || vueGlobale) { setTaxes([]); return; }
+    supabase.from("taxes").select("*").eq("boutique_id", boutiqueActive.id)
+      .then(({ data }) => setTaxes(data || [])).catch(() => setTaxes([]));
+  }, [boutiqueActive, vueGlobale]);
+  useEffect(() => { chargerTaxes(); }, [chargerTaxes]);
 
   // Total dû aux fournisseurs (position nette au Dashboard)
   const [dettesFournisseurs, setDettesFournisseurs] = useState(0);
@@ -1524,7 +1561,7 @@ export default function App() {
   const VERROU_ONGLET = {
     transferts: "transferts", fournisseurs: "fournisseurs", dettes_fourn: "dettes_fourn",
     documents: "documents", chat: "messages", caisse: "cloture", inventaire: "inventaire",
-    stats: "statistiques", bons_commande: "bons_commande", promotions: "promotions",
+    stats: "statistiques", bons_commande: "bons_commande", promotions: "promotions", tranches: "promotions", taxes: "documents",
     journal: "journal",
   };
   const ouvert = (fonction) => planAutorise(plan, fonction);
@@ -1554,6 +1591,9 @@ export default function App() {
     { id: "entrees", title: "Entrées de stock" },
     { id: "sorties", title: "Sorties de stock" },
     { id: "promotions", title: "Promotions" },
+    { id: "tranches", title: "Tranches de prix" },
+    { id: "taxes", title: "Taxes" },
+    { id: "factures_fourn", title: "Factures fournisseurs" },
     { id: "credits", title: t("credits"), badge: credits.length },
     { id: "documents", title: t("documents") },
     { id: "chat", title: "Clients & Messages", badge: msgNonLus },
@@ -1561,6 +1601,7 @@ export default function App() {
     { id: "caisse", title: t("caisse") },
     { id: "inventaire", title: t("inventaire") },
     { id: "stats", title: t("stats") },
+    { id: "graphiques", title: "Graphiques" },
     { id: "journal", title: "Journal" },
     ...(estAdmin ? [{ id: "admin", title: t("admin") }] : []),
   ];
@@ -1583,7 +1624,7 @@ export default function App() {
   // pas — seul le chemin pour y arriver est raccourci.
   const GROUPES_ECRANS = [
     { title: "Mouvements de stock", icone: "transferts", membres: ["entrees", "sorties", "transferts", "inventaire"] },
-    { title: "Rapports", icone: "stats", membres: ["historique", "stats"] },
+    { title: "Rapports", icone: "stats", membres: ["historique", "stats", "graphiques"] },
   ];
   const groupeDe = (id) => GROUPES_ECRANS.find(g => g.membres.includes(id));
   // Liste servant à construire les menus : les membres d'un groupe sont
@@ -1621,8 +1662,9 @@ export default function App() {
     { titre: "Accueil", ids: ["dashboard"], extras: [{ id: "__profil", icone: "profil", title: "Mon profil", action: () => setCompteOuvert(true) }] },
     { titre: "Ventes", ids: ["saisie", "credits", "documents", "promotions"] },
     // "entrees" et "historique" portent leurs groupes (Mouvements, Rapports)
-    { titre: "Stock", ids: ["stock", "entrees"] },
-    { titre: "Achats", ids: ["fournisseurs", "bons_commande", "dettes_fourn"] },
+    { titre: "Stock", ids: ["stock", "entrees", "tranches"] },
+    { titre: "Réglages", ids: ["taxes"] },
+    { titre: "Achats", ids: ["fournisseurs", "bons_commande", "factures_fourn", "dettes_fourn"] },
     { titre: "Acteurs", ids: ["chat", "equipe"] },
     { titre: "Rapports", ids: ["historique"] },
     { titre: "Trésorerie", ids: ["caisse"] },
@@ -1969,71 +2011,46 @@ export default function App() {
                 <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Vue globale active.<br />Choisis une boutique précise en haut pour enregistrer une opération.
               </div>
             ) : (
-              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} />
+              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} tranches={tranches} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} />
             )}
           </div>
         )}
         {onglet === "transferts" && ouvert("transferts") && (
-          vueGlobale ? (
-            <div style={{ padding: "0 12px" }}>
-              <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour gérer ses transferts.
-              </div>
-            </div>
-          ) : (
-            <Transferts produits={produits} boutiques={boutiques} active={boutiqueActive} proprietaireId={session.user.id} transferts={transferts} onRefresh={chargerDonnees} onStatut={setStatut} />
-          )
+            <Transferts produits={produits} boutiques={boutiques} active={boutiqueActive} proprietaireId={session.user.id} transferts={transferts} vueGlobale={vueGlobale} onRefresh={chargerDonnees} onStatut={setStatut} />
         )}
         {onglet === "historique" && <Historique historique={historique} produits={produits} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onImprimer={h => imprimerFacture(h, boutique)} onWhatsApp={h => envoyerRecuWhatsApp(h, boutique)} onRetour={effectuerRetour} voirBenefice={peutVoirBenefice}
           joursCharges={JOURS_HISTORIQUE} toutCharge={toutHistorique} onToutCharger={() => setToutHistorique(true)} peutRetourner={perms.vente_modifier || estPatron} peutModifier={perms.vente_modifier || estPatron} onSupprimer={supprimerMouvement} onStatut={setStatut} />}
-        {onglet === "stock" && <Stock produits={produits} boutiqueId={boutiqueActive?.id} boutique={boutiqueActive} onRefresh={chargerDonnees} fournisseurs={fournisseurs} onTransfer={!vueGlobale && boutiques.length > 1 ? () => setOnglet("transferts") : null} voirPrixAchat={perms.prix_achat_voir} peutModifier={perms.stock_modifier || estPatron} onAudit={loggerModif} onStatut={setStatut} />}
-        {onglet === "fournisseurs" && ouvert("fournisseurs") && estPatron && (
-          vueGlobale ? (
-            <div style={{ padding: "0 12px" }}>
-              <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour gérer le réassort.
-              </div>
-            </div>
-          ) : (
-            <Fournisseurs produits={produits} boutiqueActive={boutiqueActive} onRefresh={chargerDonnees} onStatut={setStatut} boutique={boutique} />
-          )
+        {onglet === "stock" && <Stock produits={produits} boutiqueId={boutiqueActive?.id} boutique={boutiqueActive} onRefresh={chargerDonnees} fournisseurs={fournisseurs} tranches={tranches} onTransfer={!vueGlobale && boutiques.length > 1 ? () => setOnglet("transferts") : null} voirPrixAchat={perms.prix_achat_voir} peutModifier={perms.stock_modifier || estPatron} onAudit={loggerModif} onStatut={setStatut} historique={historique} />}
+                {onglet === "fournisseurs" && ouvert("fournisseurs") && estPatron && (
+            <Fournisseurs produits={produits} boutiqueActive={boutiqueActive} onRefresh={chargerDonnees} onStatut={setStatut} boutique={boutique}  boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} />
         )}
         {(onglet === "entrees" || onglet === "sorties") && (
-          vueGlobale ? (
-            <div style={{ padding: "0 12px" }}>
-              <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour gérer ses mouvements de stock.
-              </div>
-            </div>
-          ) : (
             <MouvementsStock mode={onglet === "sorties" ? "sortie" : "entree"}
               produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix}
               historique={historique} boutiqueId={boutiqueActive?.id}
+              vueGlobale={vueGlobale} nomsBoutiques={nomsBoutiques}
               fournisseurs={fournisseurs} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
-          )
         )}
+        {/* EN VUE GLOBALE, CET ÉCRAN RÉPOND AU LIEU DE REFUSER. L'écran
+            lui-même se met en lecture seule quand il reçoit plusieurs
+            boutiques : voir le commentaire en tête de DettesFournisseurs. */}
         {onglet === "dettes_fourn" && ouvert("dettes_fourn") && estPatron && (
-          vueGlobale ? (
-            <div style={{ padding: "0 12px" }}>
-              <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour voir ses dettes fournisseurs.
-              </div>
-            </div>
-          ) : (
-            <DettesFournisseurs boutiqueId={boutiqueActive?.id} boutique={boutiqueActive} fournisseurs={fournisseurs} monNom={monNom} onStatut={setStatut} />
-          )
+          <DettesFournisseurs boutiqueId={boutiqueActive?.id} boutique={boutiqueActive}
+            boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques}
+            fournisseurs={fournisseurs} monNom={monNom} onStatut={setStatut} />
+        )}
+        {/* LES FACTURES FOURNISSEURS SE LISENT EN VUE GLOBALE : savoir ce
+            qu'on doit, toutes boutiques confondues, est exactement ce que le
+            patron vient chercher. Enregistrer et payer restent dans une
+            boutique précise — c'est son argent à elle qui part. */}
+        {onglet === "factures_fourn" && ouvert("dettes_fourn") && estPatron && (
+          <FacturesFournisseurs boutiqueId={boutiqueActive?.id}
+            boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques}
+            fournisseurs={fournisseurs} monNom={monNom} onStatut={setStatut} />
         )}
         {onglet === "credits" && <Credits credits={credits} kpi={kpi} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onStatut={setStatut} boutique={boutique} clientsConnus={clientsConnus} monNom={monNom} />}
         {onglet === "documents" && ouvert("documents") && (
-          vueGlobale ? (
-            <div style={{ padding: "0 12px" }}>
-              <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour gérer ses documents.
-              </div>
-            </div>
-          ) : (
-            <Documents produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} monNom={monNom} onStatut={setStatut} onRefresh={chargerDonnees} prefill={docPrefill} onPrefillDone={() => setDocPrefill(null)} />
-          )
+            <Documents produits={produits} taxes={taxes} boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} tranches={tranches} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} monNom={monNom} onStatut={setStatut} onRefresh={chargerDonnees} prefill={docPrefill} onPrefillDone={() => setDocPrefill(null)} />
         )}
         {onglet === "chat" && ouvert("messages") && (
           vueGlobale ? (
@@ -2054,15 +2071,7 @@ export default function App() {
           )
         )}
         {onglet === "caisse" && ouvert("cloture") && (
-          vueGlobale ? (
-            <div style={{ padding: "0 12px" }}>
-              <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
-                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise en haut pour clôturer sa caisse.
-              </div>
-            </div>
-          ) : (
-            <Cloture historique={historique} boutiqueActive={boutiqueActive} monNom={monNom} estPatron={estPatron} onStatut={setStatut} />
-          )
+            <Cloture historique={historique} boutiqueActive={boutiqueActive} boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} monNom={monNom} estPatron={estPatron} onStatut={setStatut} />
         )}
         {onglet === "equipe" && estPatron && (
           vueGlobale ? (
@@ -2086,10 +2095,48 @@ export default function App() {
             <Inventaire produits={produits} boutiqueActive={boutiqueActive} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
           )
         )}
+        {/* LES GRAPHIQUES SE LISENT EN VUE GLOBALE AUSSI : on ne fait que
+            lire, et comparer les boutiques d'un coup d'œil est justement ce
+            que le patron vient chercher. La valeur du stock suit la
+            permission des prix d'achat, comme la marge. */}
+        {onglet === "graphiques" && ouvert("statistiques") && estPatron && (
+          <Graphiques historique={historique} produits={produits}
+            voirPrixAchat={perms.prix_achat_voir} credits={credits}
+            dettesFournisseurs={dettesFournisseurs} boutique={boutiqueActive || boutique}
+            onStatut={setStatut} />
+        )}
+
         {onglet === "stats" && ouvert("statistiques") && estPatron && <Stats kpi={kpi} historique={historique} produits={produits} credits={credits} dettesFournisseurs={dettesFournisseurs} boutique={boutique} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale} onRefresh={chargerDonnees} onStatut={setStatut} />}
         {onglet === "bons_commande" && ouvert("bons_commande") && estPatron && (
-          vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}><Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour gérer ses bons de commande.</div></div>
-            : <BonsCommande produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} fournisseurs={fournisseurs} boutiqueId={boutiqueActive?.id} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
+            <BonsCommande produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} fournisseurs={fournisseurs} boutiqueId={boutiqueActive?.id} boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} monNom={monNom} onRefresh={chargerDonnees} onStatut={setStatut} />
+        )}
+        {/* RÉGLAGE DU PATRON : une remise de gros engage la marge de la
+            boutique, ce n'est pas un réglage de vendeur. */}
+        {onglet === "tranches" && ouvert("promotions") && estPatron && (
+          vueGlobale ? (
+            <div style={{ padding: "0 12px" }}>
+              <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour régler ses tranches de prix.
+              </div>
+            </div>
+          ) : (
+            <TranchesPrix boutiqueId={boutiqueActive?.id} produits={produits} monNom={monNom}
+              onStatut={setStatut} onRefresh={() => { chargerTranches(); chargerDonnees(); }} />
+          )
+        )}
+        {/* LES TAXES SE RÈGLENT DANS UNE BOUTIQUE : un taux commun à cinq
+            boutiques qui ne sont pas dans le même pays n'a pas de sens. */}
+        {onglet === "taxes" && ouvert("documents") && estPatron && (
+          vueGlobale ? (
+            <div style={{ padding: "0 12px" }}>
+              <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
+                <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour régler ses taxes.
+              </div>
+            </div>
+          ) : (
+            <Taxes boutiqueId={boutiqueActive?.id} boutique={boutiqueActive}
+              onStatut={setStatut} onRefresh={chargerTaxes} />
+          )
         )}
         {onglet === "promotions" && ouvert("promotions") && estPatron && (
           vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}><Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour gérer ses promotions.</div></div>

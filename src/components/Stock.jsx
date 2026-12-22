@@ -4,6 +4,8 @@ import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { SEUIL_DORMANT } from "../reassort";
+import { BandeCompteurs } from "./Compteurs";
+import FicheProduit from "./FicheProduit";
 import Scanner from "./Scanner";
 import { compresserPhoto, vignetteDepuisDataUrl, partagerPubArticle } from "../affiche";
 import EtiquetteVocale from "./EtiquetteVocale";
@@ -71,8 +73,9 @@ const TRIS = [
 const VIGNETTE_PX = 320;
 const VIGNETTE_Q = 0.68;
 
-export default function Stock({ produits, boutiqueId, boutique, onRefresh, fournisseurs = [], onTransfer, voirPrixAchat = true, peutModifier = true, onAudit, onStatut }) {
+export default function Stock({ produits, boutiqueId, boutique, onRefresh, fournisseurs = [], tranches = [], onTransfer, voirPrixAchat = true, peutModifier = true, onAudit, onStatut, historique = [] }) {
   const [recherche, setRecherche] = useState("");
+  const [ficheId, setFicheId] = useState(null);
   const [editId, setEditId] = useState(null);
   const [editData, setEditData] = useState({});
 
@@ -239,6 +242,51 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
 
   useEffect(() => { setLimite(PAR_PAGE); }, [recherche, categorie, marque, tri]);
 
+  /* LA MARGE DE STOCK.
+
+     Relevé chez un concurrent le 21 déc. 2026 : il affiche ce que le stock
+     a coûté, ce qu'il rapportera, et la différence. Chez nous il n'y avait
+     que la valeur de vente — un chiffre qui flatte sans rien dire.
+
+     Les trois ensemble répondent à la vraie question : « si je vends tout
+     ce qui est dans le magasin, combien je gagne ». C'est ce qui décide
+     s'il faut commander ou attendre.
+
+     LES FRAIS SONT COMPTÉS. Un article acheté 1 000 avec 100 de transport
+     a coûté 1 100. Oublier le transport, c'est se croire plus riche qu'on
+     n'est — l'erreur que fait tout carnet papier.
+
+     RÉSERVÉ : ce bloc expose les prix d'achat. Il ne s'affiche que si
+     voirPrixAchat est vrai, la permission qui existe déjà pour le
+     bénéfice. Le patron l'a ; il peut la donner à qui il veut. */
+  const margeStock = useMemo(() => {
+    let achat = 0, vente = 0;
+    produits.forEach(p2 => {
+      const q = p2.stock || 0;
+      if (q <= 0) return;
+      achat += ((p2.prix_achat || 0) + (p2.frais_unitaire || 0)) * q;
+      vente += (p2.prix_vente || 0) * q;
+    });
+    return { achat, vente, marge: vente - achat };
+  }, [produits]);
+
+  /* Ce qui demande une action : rupture d'abord, alerte ensuite. Un
+     article à zéro ne se vend plus — c'est de l'argent qui part chez le
+     voisin pendant qu'on ne le sait pas. */
+  const etatStock = useMemo(() => {
+    let rupture = 0, alerte = 0;
+    produits.forEach(p2 => {
+      const q = p2.stock || 0;
+      if (q <= 0) rupture += 1;
+      else if (q <= (p2.seuil_alerte ?? 2)) alerte += 1;
+    });
+    return { rupture, alerte };
+  }, [produits]);
+
+  const ficheProduit = useMemo(
+    () => produits.find(p2 => String(p2.id) === String(ficheId)) || null,
+    [produits, ficheId]);
+
   const produitsFiltres = useMemo(() => {
     const q = recherche.toLowerCase();
     const liste = produits.filter(p => {
@@ -276,7 +324,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   const startEdit = (p) => {
     setEditId(p.id);
     setEditData({ nom: p.nom, marque: p.marque || "", categorie: p.categorie || "", prixAchat: p.prix_achat, prixVente: p.prix_vente, stock: p.stock, seuil: p.seuil_alerte ?? 2, fournisseurId: p.fournisseur_id || "", codeBarre: p.code_barre || "", refOem: p.reference_oem || "", compat: p.compatibilite || "", frais: p.frais_unitaire || 0, carton: p.unites_par_carton || 1,
-      prixDemiGros: p.prix_demi_gros || "", prixGros: p.prix_gros || "",
+      prixDemiGros: p.prix_demi_gros || "", prixGros: p.prix_gros || "", trancheId: p.tranche_id || "",
       seuilDemiGros: p.seuil_demi_gros ?? 3, seuilGros: p.seuil_gros ?? ((p.unites_par_carton || 0) > 1 ? p.unites_par_carton : ""),
       photo: photoDe(p), photo_min: p.photo_min || vignettes[p.id] || "", voix: "" });
     /* L'étiquette vocale pèse ~16 Ko : on la charge pour CE produit seulement,
@@ -342,6 +390,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       compatibilite: editData.compat || null,
       frais_unitaire: parseInt(editData.frais) || 0,
       unites_par_carton: Math.max(1, parseInt(editData.carton) || 1),
+      tranche_id: editData.trancheId || null,
       prix_demi_gros: parseInt(editData.prixDemiGros) || 0,
       prix_gros: parseInt(editData.prixGros) || 0,
       seuil_demi_gros: parseInt(editData.seuilDemiGros) || 0,
@@ -386,6 +435,17 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
     if (onAudit) await onAudit({ table: "produits", cibleId: id, action: "suppression", ancien });
     onRefresh();
   };
+
+  /* LA FICHE REMPLACE L'ÉCRAN au lieu de se poser dessus. Sur un
+     téléphone, une fiche en surimpression laisse le catalogue visible
+     derrière et on ne sait plus où on est. Le bouton « Fermer » et le
+     bouton retour du téléphone ramènent tous les deux au catalogue. */
+  if (ficheProduit) {
+    return (
+      <FicheProduit produit={ficheProduit} historique={historique}
+        voirPrixAchat={voirPrixAchat} onFermer={() => setFicheId(null)} />
+    );
+  }
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
@@ -496,12 +556,40 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
         </div>
       )}
 
+      <BandeCompteurs
+        tuiles={[
+          { libelle: "ARTICLES", valeur: produits.length, couleur: C.text },
+          { libelle: "RUPTURE", valeur: etatStock.rupture, couleur: etatStock.rupture > 0 ? C.red : C.green },
+          { libelle: "À RECOMMANDER", valeur: etatStock.alerte, couleur: etatStock.alerte > 0 ? C.orange : C.green },
+        ]}
+        montant={fmt(margeStock.vente)}
+        libelleMontant="Valeur de vente du stock"
+        couleurMontant={C.text} />
+
+      {/* LA MARGE : le prix d'achat sort d'ici, donc la permission commande. */}
+      {voirPrixAchat && margeStock.achat > 0 && (
+        <div style={{ ...styleCarte(), padding: 12, marginBottom: 10 }}>
+          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 8 }}>
+            <Icone nom="argent" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />SI JE VENDS TOUT CE QUI EST LÀ
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 4 }}>
+            <span style={{ color: C.muted }}>Ce que le stock m'a coûté (transport compris)</span>
+            <span>{fmt(margeStock.achat)}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 6 }}>
+            <span style={{ color: C.muted }}>Ce qu'il rapportera</span>
+            <span>{fmt(margeStock.vente)}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 6, borderTop: `1px solid ${C.border}`, fontSize: 13 }}>
+            <strong>Bénéfice</strong>
+            <strong style={{ color: margeStock.marge > 0 ? C.green : C.red }}>{fmt(margeStock.marge)}</strong>
+          </div>
+        </div>
+      )}
+
       <div style={{ ...styleCarte(), padding: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}><Icone nom="stock" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />CATALOGUE ({produitsFiltres.length} articles)</div>
-          <div style={{ color: C.muted, fontSize: 11 }}>
-            Valeur : {fmt(produits.reduce((s, p) => s + ((p.prix_vente || 0) * (p.stock || 0)), 0))}
-          </div>
         </div>
 
         {/* Deux vides différents, donc deux actions différentes :
@@ -606,6 +694,40 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                 {/* Tarifs gros (facultatif) */}
                 <div style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, padding: 8 }}>
                   <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", letterSpacing: 0.5, marginBottom: 6 }}><Icone nom="argent" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />TARIFS GROS (facultatif)</div>
+
+                  {/* LA TRANCHE AVANT LES PRIX, ET CE N'EST PAS UN DÉTAIL.
+
+                      C'est le chemin qu'on veut voir pris : régler une fois
+                      pour tout le stock. Les deux champs en dessous restent
+                      pour l'exception — l'article dont le prix de gros a été
+                      négocié à part. Mettre la tranche en dessous en aurait
+                      fait une option qu'on ne trouve jamais.
+
+                      Un prix écrit ici GAGNE sur la tranche : c'est dit à
+                      l'écran, parce que sinon le patron remplit les deux et
+                      ne comprend pas lequel s'applique. */}
+                  {tranches.length > 0 && (
+                    <div style={{ marginBottom: 8 }}>
+                      <select value={editData.trancheId || ""} aria-label="Tranche de prix de l'article"
+                        onChange={e => setEditData(d => ({ ...d, trancheId: e.target.value }))}
+                        style={{ ...inputStyle, width: "100%" }}>
+                        <option value="">
+                          {tranches.find(t => t.par_defaut)
+                            ? `Tranche par défaut (${tranches.find(t => t.par_defaut).nom})`
+                            : "Aucune tranche"}
+                        </option>
+                        {tranches.map(t => (
+                          <option key={t.id} value={t.id}>{t.nom}</option>
+                        ))}
+                      </select>
+                      {(editData.prixDemiGros || editData.prixGros) ? (
+                        <div style={{ fontSize: 11, color: C.yellow, marginTop: 4 }}>
+                          <Icone nom="alerte" taille={12} style={{ verticalAlign: -2, marginRight: 4 }} />
+                          Les prix écrits ci-dessous passent avant la tranche.
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
                   <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 6, marginBottom: 6 }}>
                     <input type="number" value={editData.prixDemiGros} onChange={e => setEditData(d => ({ ...d, prixDemiGros: e.target.value }))}
                       style={inputStyle} placeholder="Prix demi-gros" />
@@ -694,6 +816,13 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                   }}>
                     {p.stock || 0} u
                   </span>
+                  {/* SON PASSÉ — visible par tout le monde, vendeur compris.
+                      Lire l'historique d'un article n'est pas le modifier, et
+                      c'est le vendeur qui est devant l'étagère quand la
+                      question se pose. */}
+                  <button onClick={() => setFicheId(p.id)}
+                    aria-label={`Voir le passé de ${p.nom}`} title="Tout ce qui est arrivé à cet article"
+                    style={{ background: C.surface2, color: C.muted, border: `1px solid ${C.border}`, padding: "8px 12px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}><Icone nom="historique" taille={16} /></button>
                   {peutModifier && <div style={{ display: "flex", gap: 4 }}>
                     <button onClick={() => photoDe(p) ? partagerPubArticle({ ...p, photo: photoDe(p) }, boutique, onStatut) : (onStatut && onStatut("Ajoute d'abord une photo à l'article (crayon) pour créer sa pub."))}
                       aria-label="Créer la pub" title="Créer le visuel publicitaire de cet article"

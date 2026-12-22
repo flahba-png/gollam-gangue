@@ -3,6 +3,7 @@ import { C, fmt, heure, todayISO, isoVersFr, envoyerWhatsApp, ageEnJours, SEUIL_
 import { dateMetier } from "../operations";
 import { EtatVide } from "./Etats";
 import { Icone } from "../icones";
+import { BandeCompteurs } from "./Compteurs";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { messageRelance as buildRelance, relancerWhatsApp, relancerSMS as relanceSMS } from "../relance";
@@ -245,8 +246,24 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
     }
   };
 
+  /* LE CHIFFRE AVANT D'OUVRIR. Sur un carnet de 200 crédits, personne ne
+     compte. Les trois nombres qui changent une décision : combien de
+     personnes me doivent, combien sont en retard, et surtout COMBIEN ON
+     ME DOIT EN TOUT. */
+  const totalDu = useMemo(
+    () => credits.reduce((s2, c) => s2 + (c.reste_a_payer || 0), 0), [credits]);
+
   return (
     <div style={{ padding: "0 12px 12px" }}>
+      <BandeCompteurs
+        tuiles={[
+          { libelle: "CLIENTS", valeur: groupesClients.length, couleur: C.text },
+          { libelle: "CRÉDITS", valeur: credits.length, couleur: C.text },
+          { libelle: "EN RETARD", valeur: enRetard.length, couleur: enRetard.length > 0 ? C.red : C.green },
+        ]}
+        montant={totalDu > 0 ? fmt(totalDu) : null}
+        libelleMontant="Ce qu'on me doit" />
+
       {detteAvant && (
         <DetteAvant boutiqueId={boutiqueId} credits={credits} clientsConnus={clientsConnus} monNom={monNom}
           onFait={onRefresh} onStatut={onStatut} onClose={() => setDetteAvant(false)} />

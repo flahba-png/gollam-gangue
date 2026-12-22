@@ -11,7 +11,18 @@ import { echapperLike } from "../like";
 // avec réception (totale ou partielle) qui ajoute au stock.
 const ilyaJours = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().split("T")[0]; };
 
-export default function BonsCommande({ produits, vignettes = {}, avecVoix, chargerVoix, fournisseurs = [], boutiqueId, monNom, onRefresh, onStatut }) {
+/* TOUTES LES BOUTIQUES D'UN COUP — EN LECTURE SEULE.
+
+   Cet écran répondait « Choisis une boutique précise » en vue globale.
+   Signalé le 21 déc. 2026 en comparant Gollam à un logiciel concurrent où
+   chaque liste porte un filtre « toutes les boutiques » qui marche.
+
+   ON LIT, ON N'ÉCRIT PAS : enregistrer demande de savoir DANS QUELLE
+   boutique on agit, et proposer le geste sans boutique choisie, c'est
+   fabriquer l'erreur. */
+export default function BonsCommande({ produits, vignettes = {}, avecVoix, chargerVoix, fournisseurs = [], boutiqueId, boutiqueIds = null, nomsBoutiques = {}, monNom, onRefresh, onStatut }) {
+  const estGlobal = Array.isArray(boutiqueIds) && boutiqueIds.length > 0;
+  const cleIds = estGlobal ? boutiqueIds.join(",") : (boutiqueId ? String(boutiqueId) : "");
   const [bons, setBons] = useState([]);
   const [dDebut, setDDebut] = useState(ilyaJours(30));
   const [dFin, setDFin] = useState(todayISO());
@@ -33,13 +44,16 @@ export default function BonsCommande({ produits, vignettes = {}, avecVoix, charg
   const [enCours, setEnCours] = useState(false);
 
   const charger = useCallback(async () => {
-    if (!boutiqueId) { setBons([]); return; }
-    const cle = `bons_commande_${boutiqueId}`;
-    const { data, error } = await supabase.from("bons_commande").select("*").eq("boutique_id", boutiqueId)
+    const ids = cleIds ? cleIds.split(",") : [];
+    if (ids.length === 0) { setBons([]); return; }
+    const cle = `bons_commande_${ids[0]}`;
+    const { data, error } = await supabase.from("bons_commande").select("*").in("boutique_id", ids)
       .gte("date", dDebut).lte("date", dFin).order("created_at", { ascending: false });
-    if (error) { setBons(estIndisponible(error) ? lireLocal(cle) : []); return; }
-    setBons(fusionnerLocal(cle, data));
-  }, [boutiqueId, dDebut, dFin]);
+    /* Le repli hors-ligne ne vaut que pour UNE boutique : le cache local
+       est rangé par boutique, et le mélanger donnerait une liste fausse. */
+    if (error) { setBons(estIndisponible(error) && !estGlobal ? lireLocal(cle) : []); return; }
+    setBons(estGlobal ? (data || []) : fusionnerLocal(cle, data));
+  }, [cleIds, estGlobal, dDebut, dFin]);
   useEffect(() => { charger(); }, [charger]);
 
   const filtres = useMemo(() => bons.filter(b => fFiltre === "tous" || String(b.fournisseur_id) === fFiltre), [bons, fFiltre]);
@@ -146,7 +160,14 @@ export default function BonsCommande({ produits, vignettes = {}, avecVoix, charg
         </select>
       </div>
 
-      {!creation ? (
+      {estGlobal && (
+        <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10, marginBottom: 10, fontSize: 12, color: C.muted }}>
+          <Icone nom="boutique" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+          Les commandes de toutes tes boutiques. Pour en créer ou en réceptionner une, choisis la boutique en haut.
+        </div>
+      )}
+
+      {estGlobal ? null : !creation ? (
         <button onClick={() => setCreation(true)} style={{ width: "100%", padding: 11, marginBottom: 12, background: C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
           + Créer un bon de commande d'achat
         </button>
@@ -280,6 +301,14 @@ export default function BonsCommande({ produits, vignettes = {}, avecVoix, charg
               <div>
                 <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{b.fournisseur_nom || "—"}</div>
                 <div style={{ color: C.muted, fontSize: 11 }}>Créé {b.date} · Prévu {b.prevu_le || "—"} · Reçu {recuTexte(b)}</div>
+                {/* SANS LE NOM DE LA BOUTIQUE, une liste mélangée est
+                    illisible : on voit la ligne sans savoir où aller. */}
+                {estGlobal && (
+                  <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
+                    <Icone nom="boutique" taille={11} style={{ verticalAlign: -2, marginRight: 4 }} />
+                    {nomsBoutiques[String(b.boutique_id)] || "Boutique"}
+                  </div>
+                )}
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ color: C.green, fontWeight: "bold", fontSize: 13 }}>{fmt(b.montant)}</div>

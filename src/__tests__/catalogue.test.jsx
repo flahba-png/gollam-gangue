@@ -312,8 +312,19 @@ describe("détrompeurs : rendre l'erreur visible avant qu'elle coûte", () => {
        Gollam fusionne et additionne la quantité — comportement qui
        existait sans test, on le verrouille. */
     const s = readFileSync("src/components/SaisieForm.jsx", "utf8");
+    /* ON LIT TOUTE LA FONCTION, PAS 900 CARACTÈRES.
+
+       Première version : une tranche de longueur fixe depuis le début de
+       la fonction. Le 22 déc. 2026, un commentaire ajouté en tête a poussé
+       la ligne cherchée hors de la fenêtre, et le test a échoué alors que
+       le code était juste. Un garde qui saute sur un commentaire fait
+       perdre du temps et apprend à ignorer les échecs. On borne donc sur
+       la fonction suivante. */
     const i = s.indexOf("const ajouterAuPanier");
-    const corps = s.slice(i, i + 900);
+    const fin = s.indexOf("const retirerLigne", i);
+    expect(i).toBeGreaterThan(-1);
+    expect(fin).toBeGreaterThan(i);
+    const corps = s.slice(i, fin);
     expect(corps).toMatch(/findIndex\(l => l\.produitId === p\.id\)/);
     expect(corps).toMatch(/qte: copie\[i\]\.qte \+ q/);
   });

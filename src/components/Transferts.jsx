@@ -16,7 +16,16 @@ const logMouvement = (boutiqueId, texte, details = null) =>
     details_facture: details ? { type: "transfert", ...details } : null,
   });
 
-export default function Transferts({ produits = [], boutiques = [], active, proprietaireId, transferts = [], onRefresh, onStatut }) {
+/* TOUTES LES BOUTIQUES D'UN COUP.
+
+   Cet écran répondait « Choisis une boutique précise » en vue globale, alors
+   que les transferts étaient DÉJÀ lus pour tout le propriétaire : la donnée
+   était là, seul l'affichage refusait. Un patron ne pouvait pas voir, d'un
+   coup d'œil, tout ce qui circulait entre ses lieux.
+
+   EN GLOBAL ON LIT, ON N'ÉCRIT PAS : envoyer part d'une boutique précise, et
+   réceptionner se fait dans celle qui reçoit. */
+export default function Transferts({ produits = [], boutiques = [], active, proprietaireId, transferts = [], vueGlobale = false, onRefresh, onStatut }) {
   const [produitId, setProduitId] = useState("");
   const [destId, setDestId] = useState("");
   const [quantite, setQuantite] = useState("1");
@@ -28,8 +37,14 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
   const nomLieu = (id) => boutiques.find(b => b.id === id)?.nom || "?";
 
   // Transferts concernant la boutique active
-  const recusEnAttente = transferts.filter(t => t.dest_id === active?.id && t.statut === "en_attente");
-  const envoyes = transferts.filter(t => t.source_id === active?.id).slice(0, 10);
+  /* En global : tout ce qui attend, et tout ce qui a circulé — quelle que
+     soit la boutique. Sinon, le point de vue d'une boutique précise. */
+  const recusEnAttente = vueGlobale
+    ? transferts.filter(t => t.statut === "en_attente")
+    : transferts.filter(t => t.dest_id === active?.id && t.statut === "en_attente");
+  const envoyes = vueGlobale
+    ? transferts.slice(0, 20)
+    : transferts.filter(t => t.source_id === active?.id).slice(0, 10);
 
   // Envoyer un transfert : déduit le stock de la source immédiatement
   const envoyer = async () => {
@@ -145,7 +160,14 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
-      {autresLieux.length === 0 ? (
+      {vueGlobale && (
+        <div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 10, marginBottom: 10, fontSize: 12, color: C.muted }}>
+          <Icone nom="boutique" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+          Tout ce qui circule entre tes lieux. Pour envoyer ou réceptionner, choisis la boutique en haut.
+        </div>
+      )}
+
+      {!vueGlobale && autresLieux.length === 0 ? (
         <div style={{ ...styleCarte(), padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}>
           Tu n'as qu'un seul lieu. Crée une 2ᵉ boutique ou un entrepôt (menu en haut) pour transférer du stock.
         </div>
@@ -161,8 +183,14 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
               {recusEnAttente.map(t => (
                 <div key={t.id} style={{ background: C.surface2, borderRadius: 8, padding: 12, marginBottom: 8, border: `1px solid ${C.border}` }}>
                   <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{t.quantite}x {t.produit_nom}</div>
-                  <div style={{ color: C.muted, fontSize: 11, marginBottom: 8 }}>De : {nomLieu(t.source_id)} · {t.date_envoi}</div>
-                  <div style={{ display: "flex", gap: 8 }}>
+                  <div style={{ color: C.muted, fontSize: 11, marginBottom: 8 }}>
+                    De : {nomLieu(t.source_id)}
+                    {/* En global, « De : X » ne suffit pas : il faut savoir
+                        QUI attend la marchandise pour aller la réceptionner. */}
+                    {vueGlobale && <> → {nomLieu(t.dest_id)}</>}
+                    {" · "}{t.date_envoi}
+                  </div>
+                  {!vueGlobale && <div style={{ display: "flex", gap: 8 }}>
                     <button onClick={() => valider(t)}
                       style={{ flex: 1, padding: "7px 0", background: C.green, color: C.bg, border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
                       <Icone nom="valide" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
@@ -172,14 +200,15 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
                       style={{ padding: "7px 12px", background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
                       Refuser
                     </button>
-                  </div>
+                  </div>}
                 </div>
               ))}
             </div>
           )}
 
-          {/* NOUVEAU TRANSFERT */}
-          <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
+          {/* NOUVEAU TRANSFERT — jamais en global : un envoi part d'une
+              boutique précise, et « laquelle » n'a pas de réponse ici. */}
+          {!vueGlobale && <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
             <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="transferts" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("envoyer_transfert").toUpperCase()}</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <select value={produitId} onChange={e => setProduitId(e.target.value)} style={selStyle}>
@@ -205,17 +234,19 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
                 : <><Icone nom="sorties" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Envoyer le transfert</>}
               </button>
             </div>
-          </div>
+          </div>}
 
           {/* HISTORIQUE DES ENVOIS */}
           <div style={{ ...styleCarte(), padding: 14 }}>
-            <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="sorties" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("mes_envois").toUpperCase()}</div>
+            <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="sorties" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{vueGlobale ? `TOUS LES TRANSFERTS (${envoyes.length})` : t("mes_envois").toUpperCase()}</div>
             {envoyes.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun transfert envoyé.</div>}
             {envoyes.map(t => (
               <div key={t.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
                 <div>
                   <div style={{ color: C.text }}>{t.quantite}x {t.produit_nom}</div>
-                  <div style={{ color: C.muted, fontSize: 11 }}>→ {nomLieu(t.dest_id)} · {t.date_envoi}</div>
+                  <div style={{ color: C.muted, fontSize: 11 }}>
+                    {vueGlobale && <>{nomLieu(t.source_id)} </>}→ {nomLieu(t.dest_id)} · {t.date_envoi}
+                  </div>
                 </div>
                 {badge(t.statut)}
               </div>
