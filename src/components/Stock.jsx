@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { SEUIL_DORMANT } from "../reassort";
 import { BandeCompteurs } from "./Compteurs";
+import { etatStock as proportionsStock } from "../graphiques";
 import FicheProduit from "./FicheProduit";
 import Scanner from "./Scanner";
 import { compresserPhoto, vignetteDepuisDataUrl, partagerPubArticle } from "../affiche";
@@ -273,6 +274,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   /* Ce qui demande une action : rupture d'abord, alerte ensuite. Un
      article à zéro ne se vend plus — c'est de l'argent qui part chez le
      voisin pendant qu'on ne le sait pas. */
+  const parts = useMemo(() => proportionsStock(produits), [produits]);
   const etatStock = useMemo(() => {
     let rupture = 0, alerte = 0;
     produits.forEach(p2 => {
@@ -565,6 +567,39 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
         montant={fmt(margeStock.vente)}
         libelleMontant="Valeur de vente du stock"
         couleurMontant={C.text} />
+
+      {/* LA PROPORTION, PAS SEULEMENT LES NOMBRES — 22 déc. 2026.
+
+          Les compteurs juste au-dessus donnent « 187 en rupture ». Mais
+          187 sur 2724 articles n'est pas la même nouvelle que 187 sur
+          300 : dans un cas c'est 7 %, dans l'autre c'est plus de la
+          moitié du magasin. Le nombre seul ne permet pas de faire la
+          différence, et c'est la différence qui dit s'il faut courir.
+
+          UNE BARRE PLUTÔT QU'UN ANNEAU : sur un téléphone tenu d'une
+          main, une barre pleine largeur se lit mieux qu'un disque, et
+          les proportions s'y comparent à l'œil sans effort. */}
+      {parts.total > 0 && (
+        <div style={{ ...styleCarte(), padding: 12, marginBottom: 10 }}>
+          <div style={{ display: "flex", height: 12, borderRadius: 6, overflow: "hidden",
+            background: C.border, marginBottom: 9 }}>
+            {parts.dispo > 0 && <div style={{ width: `${(parts.dispo / parts.total) * 100}%`, background: C.positif }} />}
+            {parts.alerte > 0 && <div style={{ width: `${(parts.alerte / parts.total) * 100}%`, background: C.orange }} />}
+            {parts.rupture > 0 && <div style={{ width: `${(parts.rupture / parts.total) * 100}%`, background: C.red }} />}
+          </div>
+          {parts.parts.map((x, i) => (
+            <div key={x.nom} style={{ display: "flex", justifyContent: "space-between",
+              fontSize: 12, padding: "3px 0" }}>
+              <span>
+                <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3,
+                  marginRight: 7, background: [C.positif, C.orange, C.red][i] || C.muted }} />
+                {x.nom}
+              </span>
+              <span style={{ color: C.muted }}>{x.valeur} · {x.pct} %</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* LA MARGE : le prix d'achat sort d'ici, donc la permission commande. */}
       {voirPrixAchat && margeStock.achat > 0 && (

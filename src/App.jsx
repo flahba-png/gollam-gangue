@@ -1623,7 +1623,23 @@ export default function App() {
   // barre de sous-onglets en haut du contenu. Les écrans eux-mêmes ne changent
   // pas — seul le chemin pour y arriver est raccourci.
   const GROUPES_ECRANS = [
-    { title: "Mouvements de stock", icone: "transferts", membres: ["entrees", "sorties", "transferts", "inventaire"] },
+    /* DÉPLIÉ SUR ORDINATEUR, REPLIÉ SUR TÉLÉPHONE — 22 déc. 2026.
+
+       Les quatre opérations de stock existaient déjà, mais derrière une
+       seule entrée : on ne devinait pas qu'elles étaient là.
+
+       Sur un ordinateur, la barre latérale a de la place : les quatre
+       s'affichent, et on voit d'un coup ce que l'application sait faire.
+       Sur un téléphone tenu d'une main dans une boutique, quatre lignes
+       de plus sont quatre lignes à faire défiler avec un client qui
+       attend — elles restent donc groupées, avec leurs sous-onglets.
+
+       LES RAPPORTS RESTENT GROUPÉS PARTOUT, et ce n'est pas un oubli :
+       une sortie de stock se fait plusieurs fois par jour et doit se
+       voir, un rapport s'ouvre une fois par semaine. */
+    ...(estBureau ? [] : [
+      { title: "Mouvements de stock", icone: "transferts", membres: ["entrees", "sorties", "transferts", "inventaire"] },
+    ]),
     { title: "Rapports", icone: "stats", membres: ["historique", "stats", "graphiques"] },
   ];
   const groupeDe = (id) => GROUPES_ECRANS.find(g => g.membres.includes(id));
@@ -1661,8 +1677,10 @@ export default function App() {
   const SECTIONS_NAV = [
     { titre: "Accueil", ids: ["dashboard"], extras: [{ id: "__profil", icone: "profil", title: "Mon profil", action: () => setCompteOuvert(true) }] },
     { titre: "Ventes", ids: ["saisie", "credits", "documents", "promotions"] },
-    // "entrees" et "historique" portent leurs groupes (Mouvements, Rapports)
-    { titre: "Stock", ids: ["stock", "entrees", "tranches"] },
+    // "historique" porte son groupe (Rapports). Sur téléphone, "entrees"
+    // porte le groupe Mouvements ; sur ordinateur les quatre sont dépliées,
+    // et les identifiants absents sont simplement ignorés ici.
+    { titre: "Stock", ids: ["stock", "entrees", "sorties", "transferts", "inventaire", "tranches"] },
     { titre: "Réglages", ids: ["taxes"] },
     { titre: "Achats", ids: ["fournisseurs", "bons_commande", "factures_fourn", "dettes_fourn"] },
     { titre: "Acteurs", ids: ["chat", "equipe"] },
