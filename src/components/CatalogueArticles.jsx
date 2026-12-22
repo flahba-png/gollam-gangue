@@ -205,14 +205,26 @@ export default function CatalogueArticles({
              juste. Sur l'écran d'un ordinateur, chaque carte faisait la
              moitié de la fenêtre — et la photo, carrée, suivait.
 
-             `auto-fill` avec un minimum de 150 px redonne exactement deux
-             colonnes sur un téléphone (342 px utiles, 9 px d'écart) et en
-             met sept sur un écran large, avec des photos à taille humaine.
-             Une ligne, et cela vaut pour les trois écrans qui partagent ce
-             choix d'articles : la vente, le bon de vente, le bon de
-             commande. */
+             `auto-fill` avec un minimum de 160 px donne deux colonnes sur
+             un téléphone et une rangée pleine sur un écran large.
+
+             LA LARGEUR NE BOUGE PLUS, C'EST LA HAUTEUR QU'ON COUPE. On a
+             d'abord voulu resserrer à trois colonnes de 105 px ; le patron
+             a corrigé : « je parle des cartes plus petites, mais pas plus
+             petites au niveau que tu crois ». Il avait raison. Rétrécir la
+             carte rétrécit le NOM, et ses articles s'appellent « BATTERIE
+             PLAQUE CONAR 12V » — sur une colonne étroite, deux voisins
+             deviennent indistinguables, et on vend le mauvais.
+
+             C'est la PHOTO qui était trop grosse : pleine largeur, carrée,
+             elle faisait à elle seule les deux tiers de la carte. Elle
+             passe en vignette à côté du nom. Même largeur, même texte,
+             carte trois fois plus courte.
+
+             Cela vaut pour les trois écrans qui partagent ce choix
+             d'articles : la vente, le bon de vente, le bon de commande. */
           <div style={{ display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 9 }}>
+            gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 8 }}>
             {filtres.map(g => {
               const img = vignetteDeGroupe(g, vignettes);
               const rupture = (g.stockTotal || 0) <= 0;
@@ -226,13 +238,21 @@ export default function CatalogueArticles({
                     background: C.surface, borderRadius: 10, padding: 7,
                     border: `1px solid ${pris ? C.green : C.border}`,
                   }}>
-                  {img
-                    ? <img src={img} alt="" loading="lazy"
-                        style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "cover", borderRadius: 7, display: "block" }} />
-                    : <div style={{
-                        width: "100%", aspectRatio: "1 / 1", borderRadius: 7, background: C.surface2,
-                        display: "flex", alignItems: "center", justifyContent: "center", color: C.muted,
-                      }}><Icone nom="photo" taille={26} /></div>}
+                  {/* LA VIGNETTE, À CÔTÉ DU NOM ET NON PLUS AU-DESSUS.
+
+                      52 px : assez pour reconnaître un article d'un coup
+                      d'œil — ce qui compte pour un vendeur qui lit mal —
+                      sans manger la carte. `flexShrink: 0` l'empêche de
+                      s'écraser quand le nom est long. */}
+                  <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                    {img
+                      ? <img src={img} alt="" loading="lazy"
+                          style={{ width: 52, height: 52, objectFit: "cover", borderRadius: 7,
+                            display: "block", flexShrink: 0 }} />
+                      : <div style={{
+                          width: 52, height: 52, borderRadius: 7, background: C.surface2, flexShrink: 0,
+                          display: "flex", alignItems: "center", justifyContent: "center", color: C.muted,
+                        }}><Icone nom="photo" taille={20} /></div>}
 
                   {/* ÉCOUTER LE NOM, sans ajouter l'article au panier. */}
                   {aUneVoix(g) && (
@@ -241,8 +261,8 @@ export default function CatalogueArticles({
                       onClick={e => { e.stopPropagation(); ecouter(g); }}
                       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ecouter(g); } }}
                       style={{
-                        position: "absolute", top: 11, left: 11, width: 28, height: 28,
-                        borderRadius: 14, background: "#000000AA",
+                        position: "absolute", bottom: 7, left: 7, width: 24, height: 24,
+                        borderRadius: 12, background: "#000000AA",
                         color: joue ? C.green : C.text,
                         display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
                       }}><Icone nom="ecouter" taille={15} /></span>
@@ -252,22 +272,29 @@ export default function CatalogueArticles({
                       articles de suite, on perd le compte de ce qu'on a mis. */}
                   {pris > 0 && (
                     <span style={{
-                      position: "absolute", top: 11, right: 11, minWidth: 22, height: 22,
-                      borderRadius: 11, background: C.green, color: "#06240F",
+                      position: "absolute", top: 7, right: 7, minWidth: 20, height: 20,
+                      borderRadius: 10, background: C.green, color: "#06240F",
                       fontSize: 12, fontWeight: "bold", display: "flex",
                       alignItems: "center", justifyContent: "center", padding: "0 5px",
                     }}>{pris}</span>
                   )}
 
-                  <div style={{
-                    color: C.text, fontSize: 13, marginTop: 6, lineHeight: 1.25, minHeight: 33,
-                    overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
-                  }}>{g.nom}</div>
-                  <div style={{ fontSize: 14, fontWeight: "bold", color: C.green, marginTop: 3 }}>
-                    {fmt(g.prix_vente || 0)}
-                  </div>
-                  <div style={{ fontSize: 11, fontWeight: "bold", color: rupture ? C.red : C.muted }}>
-                    {rupture ? "rupture" : `stock ${g.stockTotal}`}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      {/* LE NOM GARDE SA TAILLE (13 px) ET SES TROIS
+                          LIGNES. C'est lui qui évite de vendre le mauvais
+                          article ; la photo ne fait que confirmer. */}
+                      <div style={{
+                        color: C.text, fontSize: 13, lineHeight: 1.22,
+                        overflow: "hidden", display: "-webkit-box",
+                        WebkitLineClamp: 3, WebkitBoxOrient: "vertical",
+                      }}>{g.nom}</div>
+                      <div style={{ fontSize: 14, fontWeight: "bold", color: C.green, marginTop: 3 }}>
+                        {fmt(g.prix_vente || 0)}
+                      </div>
+                      <div style={{ fontSize: 11, fontWeight: "bold", color: rupture ? C.red : C.muted }}>
+                        {rupture ? "rupture" : `stock ${g.stockTotal}`}
+                      </div>
+                    </div>
                   </div>
                 </button>
               );

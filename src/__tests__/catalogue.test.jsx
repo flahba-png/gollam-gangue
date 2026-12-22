@@ -363,24 +363,67 @@ describe("LA GRILLE S'ADAPTE À LA LARGEUR DE L'ÉCRAN", () => {
 
   it("ELLE N'EST PLUS FIGÉE À DEUX COLONNES", () => {
     const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
-    expect(s).toMatch(/gridTemplateColumns: "repeat\(auto-fill, minmax\(150px, 1fr\)\)"/);
-    expect(s).not.toMatch(/gridTemplateColumns: "1fr 1fr", gap: 9/);
+    expect(s).toMatch(/gridTemplateColumns: "repeat\(auto-fill, minmax\(\d+px, 1fr\)\)"/);
+    expect(s).not.toMatch(/gridTemplateColumns: "1fr 1fr"/);
   });
 
   it("ET LE MINIMUM GARDE DEUX COLONNES SUR UN TÉLÉPHONE", () => {
-    /* 342 px utiles sur un écran de 375 px. Avec un minimum de 150 px et
-       9 px d'écart : (342 + 9) / (150 + 9) = 2 colonnes.
-       Un minimum plus grand n'en laisserait qu'une, et le catalogue
-       deviendrait deux fois plus long à parcourir. */
+    /* 342 px utiles sur un écran de 375 px. Une seule colonne doublerait
+       la longueur du catalogue ; trois rétréciraient le NOM, et c'est le
+       nom qui évite de vendre le mauvais article. */
     const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
     const min = Number(s.match(/minmax\((\d+)px, 1fr\)/)[1]);
-    const gap = 9;
-    const utile = 342;
-    expect(Math.floor((utile + gap) / (min + gap))).toBe(2);
+    const gap = Number(s.match(/minmax\(\d+px, 1fr\)\)", gap: (\d+)/)[1]);
+    expect(Math.floor((342 + gap) / (min + gap))).toBe(2);
+  });
+});
+
+describe("LA PHOTO RÉTRÉCIT, PAS LA CARTE", () => {
+  /* Le patron, le 22 déc. 2026, après une première tentative à trois
+     colonnes étroites : « je parle des cartes plus petites, mais pas
+     plus petites au niveau que tu crois ».
+
+     Il avait raison. Rétrécir la carte rétrécit le nom, et ses articles
+     s'appellent « BATTERIE PLAQUE CONAR 12V » : sur une colonne étroite,
+     deux voisins deviennent indistinguables et on vend le mauvais.
+     C'est la photo qui faisait les deux tiers de la carte. */
+
+  const SRC = () => readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+
+  it("LA VIGNETTE A UNE TAILLE FIXE, elle ne prend plus toute la largeur", () => {
+    const s = SRC();
+    expect(s).toMatch(/width: 52, height: 52, objectFit: "cover"/);
+    expect(s).not.toMatch(/width: "100%", aspectRatio: "1 \/ 1"/);
   });
 
-  it("la photo reste carrée : une grille qui s'étire déformerait les articles", () => {
-    const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
-    expect(s).toMatch(/aspectRatio: "1 \/ 1"/);
+  it("ET ELLE NE S'ÉCRASE PAS quand le nom est long", () => {
+    /* Sans flexShrink: 0, un nom de trois lignes comprime la photo en
+       un trait illisible — et c'est la photo qui sert au vendeur qui
+       lit mal. */
+    const s = SRC();
+    /* Les DEUX cas : la photo, et le carré gris de l'article sans photo. */
+    expect(s).toMatch(/width: 52, height: 52, objectFit: "cover", borderRadius: 7,\s*display: "block", flexShrink: 0/);
+    expect(s).toMatch(/width: 52, height: 52, borderRadius: 7, background: C\.surface2, flexShrink: 0/);
+  });
+
+  it("LE NOM GARDE SA TAILLE ET GAGNE UNE LIGNE", () => {
+    /* La règle de lisibilité interdit moins de 11 px ; on ne descend pas
+       le nom pour gagner de la place, on prend celle de la photo. */
+    const s = SRC();
+    expect(s).toMatch(/color: C\.text, fontSize: 13, lineHeight: 1\.22/);
+    expect(s).toMatch(/WebkitLineClamp: 3/);
+  });
+
+  it("le prix et le stock restent lisibles", () => {
+    const s = SRC();
+    expect(s).toMatch(/fontSize: 14, fontWeight: "bold", color: C\.green/);
+    expect(s).toMatch(/\{rupture \? "rupture" : `stock \$\{g\.stockTotal\}`\}/);
+  });
+
+  it("et la pastille « déjà pris » reste visible sur la carte raccourcie", () => {
+    /* Elle était posée sur la grande photo ; sans la déplacer, elle
+       serait tombée dans le vide. */
+    const s = SRC();
+    expect(s).toMatch(/position: "absolute", top: 7, right: 7/);
   });
 });

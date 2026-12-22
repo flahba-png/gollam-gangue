@@ -61,6 +61,43 @@ Le reste n'enlève rien et ne déplace rien. Ce sont des ajouts.
 
 ---
 
+## 3 bis. Trois défauts corrigés le même jour
+
+Ceux-là ne demandent aucune migration. Ils marchent dès le déploiement.
+
+**Un client créé dans « Clients & Messages » existe maintenant partout.**
+Avant, l'écran le voyait et le reste de l'application non : tu créais une
+fiche, tu allais vendre, ton client n'existait pas. Deux listes vivaient
+en parallèle et ne se parlaient pas.
+
+**Vendre au coût ou en dessous ne passe plus en silence.**
+Et attention, le défaut était pire que ce qu'on croyait : le vrai coût
+d'un article, c'est son prix d'achat PLUS le transport. Un article acheté
+10 000 et transporté pour 500 a coûté 10 500. Vendu à 10 200, il était
+au-dessus du prix d'achat et perdait quand même 300 F — invisible, même
+en vérifiant à la main.
+
+  - Toi, tu vois la perte exacte sur la ligne et le total avant
+    d'enregistrer. Tu peux passer : écouler un stock mort à perte, c'est
+    parfois la bonne décision, et ce n'est pas à l'application d'en
+    décider à ta place.
+  - Le vendeur, lui, est arrêté. Il ne voit pas les coûts, il ne peut pas
+    juger. Son message ne porte AUCUN chiffre : le montant de la perte
+    lui donnerait ton prix d'achat par simple soustraction.
+
+  Ce que ça ne fait pas : un vendeur curieux peut deviner le coût en
+  baissant le prix jusqu'à voir l'alerte. Tout plancher révèle le
+  plancher. Ça protège contre l'erreur, pas contre quelqu'un qui cherche.
+
+**Les articles ne s'affichent plus trop gros.**
+La grille s'adapte à la largeur de l'écran, et la photo est passée de
+toute la largeur à une vignette de 52 px à côté du nom. La carte a perdu
+les deux tiers de sa hauteur ; le nom, lui, a gagné une ligne. Comme les
+trois écrans partagent le même choix d'articles, ça vaut pour la vente,
+le bon de vente et le bon de commande.
+
+---
+
 ## 4. Les nouveaux écrans
 
 | Où | Quoi |
