@@ -38,3 +38,7 @@ vitest.out
 
 # Fichiers temporaires de Wrangler (déploiement Cloudflare)
 .wrangler/
+
+# Sauvegardes Supabase : des DONNÉES RÉELLES de clients (noms, numéros,
+# montants, dettes). Elles ne doivent jamais partir dans le dépôt.
+sauvegardes/
