@@ -44,18 +44,23 @@ const afficher = (onStatut = () => {}) => render(
   <Equipe boutiqueActive={{ id: "b1", nom: "Q" }} proprietaireId="u1" historique={[]} onStatut={onStatut} />
 );
 
-describe("modifier les coordonnées d'un employé", () => {
+/* Le 23 déc. 2026, cette fiche a cessé de ne porter que les
+   coordonnées : le rôle et les accès s'y modifient aussi. Le bouton a
+   donc été renommé, et ces gardes visaient son LIBELLÉ exact plutôt que
+   ce qu'il fait — ils ont sauté sans qu'aucun comportement change. Ils
+   visent maintenant « Modifier la fiche de X ». */
+describe("modifier la fiche d'un employé", () => {
   beforeEach(() => { echoue = false; dernierUpdate = null; });
 
   it("un bouton nommé permet d'ouvrir la fiche", async () => {
     afficher();
-    expect(await screen.findByLabelText(/Modifier les coordonnées de KOFFI Jean/)).toBeTruthy();
+    expect(await screen.findByLabelText(/Modifier la fiche de KOFFI Jean/)).toBeTruthy();
   });
 
   it("le nom et le téléphone sont modifiables", async () => {
     const onStatut = vi.fn();
     afficher(onStatut);
-    await userEvent.click(await screen.findByLabelText(/Modifier les coordonnées de KOFFI Jean/));
+    await userEvent.click(await screen.findByLabelText(/Modifier la fiche de KOFFI Jean/));
 
     const champNom = screen.getByLabelText("Nom de l'employé");
     await userEvent.clear(champNom);
@@ -69,7 +74,7 @@ describe("modifier les coordonnées d'un employé", () => {
 
   it("l'email reste corrigeable tant que l'employé ne s'est pas connecté", async () => {
     afficher();
-    await userEvent.click(await screen.findByLabelText(/Modifier les coordonnées de KOFFI Jean/));
+    await userEvent.click(await screen.findByLabelText(/Modifier la fiche de KOFFI Jean/));
 
     const champMail = screen.getByLabelText("Email de l'employé");
     expect(champMail.disabled, "il n'a jamais pu entrer : il faut pouvoir corriger sa faute de frappe").toBe(false);
@@ -83,7 +88,7 @@ describe("modifier les coordonnées d'un employé", () => {
 
   it("l'email d'un employé déjà connecté n'est plus modifiable", async () => {
     afficher();
-    await userEvent.click(await screen.findByLabelText(/Modifier les coordonnées de AMINATA Diallo/));
+    await userEvent.click(await screen.findByLabelText(/Modifier la fiche de AMINATA Diallo/));
 
     expect(screen.getByLabelText(/Email de l'employé \(non modifiable\)/).disabled).toBe(true);
     expect(screen.getByText(/n'est plus rattaché par l'email/)).toBeTruthy();
@@ -92,7 +97,7 @@ describe("modifier les coordonnées d'un employé", () => {
   it("refuse un email qui n'en est pas un, sans rien écrire en base", async () => {
     const onStatut = vi.fn();
     afficher(onStatut);
-    await userEvent.click(await screen.findByLabelText(/Modifier les coordonnées de KOFFI Jean/));
+    await userEvent.click(await screen.findByLabelText(/Modifier la fiche de KOFFI Jean/));
 
     const champMail = screen.getByLabelText("Email de l'employé");
     await userEvent.clear(champMail);
@@ -107,7 +112,7 @@ describe("modifier les coordonnées d'un employé", () => {
   it("refuse un nom vide", async () => {
     const onStatut = vi.fn();
     afficher(onStatut);
-    await userEvent.click(await screen.findByLabelText(/Modifier les coordonnées de KOFFI Jean/));
+    await userEvent.click(await screen.findByLabelText(/Modifier la fiche de KOFFI Jean/));
     await userEvent.clear(screen.getByLabelText("Nom de l'employé"));
     await userEvent.click(screen.getByText("Enregistrer"));
 
@@ -120,13 +125,18 @@ describe("modifier les coordonnées d'un employé", () => {
     const onStatut = vi.fn();
     echoue = true;
     afficher(onStatut);
-    await userEvent.click(await screen.findByLabelText(/Modifier les coordonnées de KOFFI Jean/));
+    await userEvent.click(await screen.findByLabelText(/Modifier la fiche de KOFFI Jean/));
     await userEvent.type(screen.getByLabelText("Téléphone de l'employé"), "11");
     await userEvent.click(screen.getByText("Enregistrer"));
 
     await waitFor(() => {
       const dit = onStatut.mock.calls.map(c => c[0]).join(" | ");
-      expect(dit).toMatch(/n'ont PAS été modifiées/);
+      /* Ce qui compte : il DIT que rien n'a changé, et il ne met pas
+         de ✅. La formulation exacte, elle, peut bouger — c'est en
+         visant « n'ont PAS été modifiées » au mot près que ce garde a
+         sauté quand la fiche a cessé de ne porter que les coordonnées. */
+      expect(dit).toMatch(/PAS été modifiée/);
+      expect(dit).toMatch(/Rien n'a changé/);
       expect(dit).not.toMatch(/✅/);
     });
   });

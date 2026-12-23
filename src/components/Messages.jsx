@@ -13,6 +13,8 @@ export default function Messages({
   credits, historique, produits, boutiqueId, boutique, estPatron, onImprimer, onNouvelleVente, onDevis, onRefresh,
   // Prévient l'application quand le carnet de clients change ici.
   onClientsChange,
+  // Modifier ou supprimer un client réécrit tout le carnet de crédits.
+  peutModifierClient = false,
 }) {
   /* ON OUVRE SUR LE CARNET DE CLIENTS.
      C'est l'écran le plus utile de Gollam — qui te doit de l'argent, et
@@ -46,7 +48,8 @@ export default function Messages({
       ) : (
         <SuiviClient credits={credits} historique={historique} boutiqueId={boutiqueId} boutique={boutique}
           boutiqueActive={boutiqueActive} estPatron={estPatron} monNom={monNom}
-          onImprimer={onImprimer} onNouvelleVente={onNouvelleVente} onDevis={onDevis} onStatut={onStatut} onRefresh={onRefresh} onClientsChange={onClientsChange} />
+          onImprimer={onImprimer} onNouvelleVente={onNouvelleVente} onDevis={onDevis} onStatut={onStatut} onRefresh={onRefresh} onClientsChange={onClientsChange}
+          peutModifierClient={peutModifierClient} />
       )}
     </div>
   );

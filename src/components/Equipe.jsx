@@ -22,6 +22,34 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
   const [edEmail, setEdEmail] = useState("");
   const [enCours, setEnCours] = useState(false);
 
+  /* MODIFIER LES ACCÈS D'UN EMPLOYÉ DÉJÀ EN PLACE — 23 déc. 2026.
+
+     Les cases d'accès n'existaient qu'au moment de l'AJOUT. Après, on ne
+     pouvait plus changer que le nom, le téléphone et l'email. Promouvoir
+     un vendeur en gérant, ou retirer un accès à quelqu'un en qui on a
+     moins confiance, obligeait à le retirer puis à le recréer — donc à
+     lui faire perdre son accès le temps qu'il recrée son compte.
+
+     C'est le même défaut que celui du 9 déc. 2026, à un cran plus loin :
+     ce jour-là on avait rendu les COORDONNÉES modifiables, en écrivant
+     noir sur blanc que recréer un employé lui coûtait « son rôle et ses
+     permissions » — sans rendre ces deux-là modifiables pour autant.
+
+     Aucune migration : les colonnes `role` et `permissions` de la table
+     `membres` existent déjà, elles sont seulement en lecture seule. */
+  const [edRole, setEdRole] = useState("vendeur");
+  const [edPerms, setEdPerms] = useState({ ...PERMS_VENDEUR });
+  const [edAccesOuvert, setEdAccesOuvert] = useState(false);
+
+  /* Toucher un rôle REMET LES CASES AU MODÈLE. C'est voulu — c'est à ça
+     que sert un rôle — mais il faut le dire à l'écran, sinon un réglage
+     fin monté case par case disparaît sans prévenir. */
+  const edChoisirRole = (r) => {
+    setEdRole(r);
+    setEdPerms(r === "gerant" ? { ...PERMS_GERANT } : { ...PERMS_VENDEUR });
+  };
+  const edTogglePerm = (id) => setEdPerms(p => ({ ...p, [id]: !p[id] }));
+
   // Choisir un rôle applique un preset (Vendeur = sans finances, Gérant = tout)
   const choisirRole = (r) => {
     setRole(r);
@@ -74,6 +102,15 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
     setEdNom(m.nom || "");
     setEdTel(m.telephone || "");
     setEdEmail(m.email || "");
+    /* ON PART DE CE QUI EST EN BASE, pas du modèle du rôle. Un employé
+       réglé case par case verrait sinon ses accès remis au modèle au
+       simple fait d'ouvrir sa fiche pour corriger son numéro. */
+    setEdRole(m.role || "vendeur");
+    setEdPerms({
+      ...(m.role === "gerant" ? PERMS_GERANT : PERMS_VENDEUR),
+      ...(m.permissions && typeof m.permissions === "object" ? m.permissions : {}),
+    });
+    setEdAccesOuvert(false);
   };
   const annulerEdition = () => setEdition(null);
 
@@ -81,7 +118,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
     const nomNet = edNom.trim();
     if (!nomNet) { onStatut("⚠️ Le nom ne peut pas être vide."); return; }
 
-    const champs = { nom: nomNet, telephone: edTel.trim() };
+    const champs = { nom: nomNet, telephone: edTel.trim(), role: edRole, permissions: edPerms };
     // Email modifiable seulement tant que l'employé ne s'est pas connecté.
     if (!m.user_id) {
       const mailNet = edEmail.trim().toLowerCase();
@@ -93,10 +130,14 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
     setEnCours(true);
     const { error } = await supabase.from("membres").update(champs).eq("id", m.id);
     setEnCours(false);
-    if (error) { onStatut(`❌ Les coordonnées de ${m.nom} n'ont PAS été modifiées (${error.message}). Rien n'a changé.`); return; }
+    if (error) { onStatut(`❌ La fiche de ${m.nom} n'a PAS été modifiée (${error.message}). Rien n'a changé.`); return; }
 
     setEdition(null);
-    onStatut(`✅ Coordonnées de ${nomNet} mises à jour.`);
+    /* ON DIT SI LE RÔLE A CHANGÉ. « Fiche mise à jour » sur une
+       promotion en gérant serait trop discret pour ce que ça ouvre. */
+    onStatut(edRole !== (m.role || "vendeur")
+      ? `✅ ${nomNet} est maintenant ${edRole}.`
+      : `✅ Fiche de ${nomNet} mise à jour.`);
     charger();
   };
 
@@ -186,7 +227,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
           /* FICHE EN COURS DE MODIFICATION — elle remplace la ligne, pour
              qu'on voie bien qu'on est en train de changer CET employé-là. */
           <div key={m.id} style={{ padding: "12px 0", borderBottom: `1px solid ${C.border}`, display: "grid", gap: 8 }}>
-            <div style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>Modifier les coordonnées</div>
+            <div style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>Modifier la fiche</div>
 
             <input value={edNom} onChange={e => setEdNom(e.target.value)}
               placeholder="Nom de l'employé" aria-label="Nom de l'employé" style={inp} />
@@ -209,6 +250,47 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
                 <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
                   C'est avec cet email que {m.nom || "l'employé"} créera son compte. Corrige-le s'il n'arrive pas à entrer.
                 </div>
+              </div>
+            )}
+
+            {/* LE RÔLE ET LES ACCÈS, MODIFIABLES ICI AUSSI. */}
+            <div style={{ fontSize: 11, color: C.muted, fontWeight: 600, marginTop: 4 }}>Rôle et accès</div>
+            <div style={{ display: "flex", gap: 6 }} aria-label="Rôle de l'employé">
+              {[{ id: "vendeur", label: "Vendeur" }, { id: "gerant", label: "Gérant" }].map(r => (
+                <button key={r.id} type="button" onClick={() => edChoisirRole(r.id)}
+                  aria-pressed={edRole === r.id}
+                  style={{ flex: 1, minHeight: 40, borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer",
+                    border: `1px solid ${edRole === r.id ? C.green : C.border}`,
+                    background: edRole === r.id ? C.green + "22" : "transparent",
+                    color: edRole === r.id ? C.green : C.muted }}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11, color: C.muted }}>
+              Toucher un rôle remet toutes les cases ci-dessous à son modèle.
+            </div>
+
+            <button type="button" onClick={() => setEdAccesOuvert(o => !o)}
+              aria-label={`Personnaliser les accès de ${m.nom}`}
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 10px", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, cursor: "pointer", color: C.text, fontSize: 12, fontWeight: "bold" }}>
+              <span>Personnaliser les accès</span>
+              <span style={{ color: C.muted }}>{edAccesOuvert ? "▲" : "▼"}</span>
+            </button>
+            {edAccesOuvert && (
+              <div style={{ background: C.surface2, borderRadius: 8, padding: 10, display: "flex", flexDirection: "column", gap: 10 }}>
+                {CATEGORIES_PERMS.map(cat => (
+                  <div key={cat.titre}>
+                    <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 4 }}>{cat.titre}</div>
+                    {cat.perms.map(pm => (
+                      <label key={pm.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0", cursor: "pointer", fontSize: 12, color: C.text }}>
+                        <input type="checkbox" checked={!!edPerms[pm.id]} onChange={() => edTogglePerm(pm.id)}
+                          aria-label={pm.label} style={{ width: 16, height: 16, accentColor: C.green }} />
+                        {pm.label}
+                      </label>
+                    ))}
+                  </div>
+                ))}
               </div>
             )}
 
@@ -252,7 +334,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
                   <button onClick={() => envoyerWhatsApp(m.telephone, `Bonjour ${m.nom}`)} title="WhatsApp" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "4px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
                 </>
               )}
-                            <button aria-label={`Modifier les coordonnées de ${m.nom}`} title="Modifier les coordonnées" onClick={() => ouvrirEdition(m)}
+                            <button aria-label={`Modifier la fiche de ${m.nom}`} title="Modifier le nom, le rôle et les accès" onClick={() => ouvrirEdition(m)}
                 style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="modifier" taille={16} /></button>
               <button aria-label="Retirer ce membre de la boutique" title="Retirer ce membre de la boutique" onClick={() => retirer(m)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
             </div>

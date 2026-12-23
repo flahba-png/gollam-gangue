@@ -19,7 +19,7 @@ import { verdictPrix, messagePrix, estBloque } from "../prixPlancher";
 
 const PREFIX = { devis: "DEV", facture: "FAC", bon_livraison: "BL" };
 
-export default function Documents({ produits, taxes = [], vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, boutiqueIds = null, nomsBoutiques = {}, tranches = [], credits = [], historique = [], clientsExtra = [], monNom = "", onStatut, onRefresh, prefill, onPrefillDone, voirPrixAchat = false }) {
+export default function Documents({ produits, taxes = [], vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, boutiqueIds = null, nomsBoutiques = {}, tranches = [], credits = [], historique = [], clientsExtra = [], monNom = "", onStatut, onRefresh, prefill, onPrefillDone, voirPrixAchat = false, peutEmettre = true }) {
   const TYPES = [
     { id: "devis", label: t("devis"), icone: "devis" },
     { id: "facture", label: t("facture"), icone: "recu" }, // identifiant "facture" conservé en base
@@ -295,6 +295,12 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
   });
 
   const enregistrer = async () => {
+    /* LE GARDE EST DANS LA FONCTION, pas seulement sur le bouton.
+       Masquer un bouton ne protège de rien : la fonction reste
+       appelable. Voir permissions.js — `documents_emettre` est VRAI par
+       défaut pour un vendeur, parce qu'il le fait déjà aujourd'hui ; le
+       patron la décoche personne par personne. */
+    if (!peutEmettre) { onStatut("⚠️ Tu n'as pas le droit d'émettre un document."); return; }
     if (lignes.length === 0) { onStatut("⚠️ Ajoute au moins une ligne."); return; }
 
     if (lignesBloquees.length > 0) {
@@ -386,6 +392,7 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
   const ouvrir = (d) => imprimerDocument(d, boutique, { partager: partagerImage(d) });
 
   const changerStatut = async (doc, statut, mode) => {
+    if (!peutEmettre) { onStatut("⚠️ Tu n'as pas le droit de changer le statut d'un document."); return; }
     // Marquer une facture payée sans vérifier, c'est croire qu'un client a
     // réglé alors que rien n'a bougé en base.
     const { error } = await supabase.from("documents").update({ statut }).eq("id", doc.id);
@@ -425,6 +432,9 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
      élégant, et aurait mis en jeu un comportement qui marche depuis des
      mois pour un gain nul. */
   const encaisser = async (doc, montantBrut, mode) => {
+    /* ENCAISSER, C'EST DIRE QUE L'ARGENT EST ARRIVÉ. Même clé que
+       l'émission : qui ne peut pas émettre ne peut pas encaisser. */
+    if (!peutEmettre) { onStatut("⚠️ Tu n'as pas le droit d'encaisser un document."); return; }
     const total = doc.total_ht || 0;
     const deja = doc.paye || 0;
     const reste = Math.max(0, total - deja);

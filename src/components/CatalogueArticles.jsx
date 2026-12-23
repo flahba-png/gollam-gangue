@@ -3,7 +3,7 @@ import { C, fmt } from "../theme";
 import { Icone } from "../icones";
 import MicroRecherche from "./MicroRecherche";
 import { meilleursNoms } from "../vocal";
-import { grouperProduits, filtrerGroupes, vignetteDeGroupe, famillesDe, garderFamille } from "../catalogue";
+import { grouperProduits, filtrerGroupes, vignetteDeGroupe, famillesDe, garderFamille, marquesDe, garderMarque } from "../catalogue";
 import { useEcoute } from "../useEcoute";
 import { useCouche } from "../couches";
 
@@ -57,6 +57,13 @@ export default function CatalogueArticles({
   const { aUneVoix, ecouter, joue } = useEcoute(avecVoix, chargerVoix);
   const [q, setQ] = useState("");
   const [famille, setFamille] = useState(""); // "" = toutes
+  /* LA MARQUE — 23 déc. 2026, demandé par le patron.
+
+     Dans une boutique de pièces, le client dit « un patin pour CD110 »
+     avant de dire « un patin ». La marque et la catégorie SE CUMULENT :
+     si choisir une marque effaçait la catégorie, le commerçant
+     repartirait de zéro à chaque fois. */
+  const [marque, setMarque] = useState(""); // "" = toutes
   const [dit, setDit] = useState("");
   const [nomsVocaux, setNomsVocaux] = useState([]);
   const [msgVocal, setMsgVocal] = useState("");
@@ -105,7 +112,36 @@ export default function CatalogueArticles({
      commerçant qui ne l'a jamais remplie, la liste est vide et la rangée
      ne s'affiche pas du tout, plutôt qu'une barre morte. */
   const familles = useMemo(() => famillesDe(groupes), [groupes]);
-  const retenus = useMemo(() => garderFamille(groupes, famille), [groupes, famille]);
+
+  /* LES MARQUES PROPOSÉES SUIVENT LA CATÉGORIE CHOISIE.
+
+     Sinon la barre afficherait des marques qui ne donnent plus aucun
+     article une fois la catégorie appliquée : on touche, et la grille
+     se vide. Un filtre qui mène au vide se lit comme une panne. */
+  const marques = useMemo(() => marquesDe(garderFamille(groupes, famille)),
+    [groupes, famille]);
+
+  /* UN FILTRE ACTIF NE DOIT JAMAIS DEVENIR INVISIBLE.
+
+     Le piège, trouvé en écrivant le test : on choisit « CD110 », puis
+     une catégorie qui ne contient que du CD110. La barre des marques
+     n'a plus qu'une entrée, donc elle se cache — et le filtre reste
+     actif, sans rien à l'écran pour le dire. Pire : si la catégorie ne
+     contient PAS la marque choisie, la grille se vide sans cause
+     visible, et le commerçant part chercher l'article dans le magasin.
+
+     Deux réponses, pas une :
+     - la marque choisie se remet à « toutes » dès qu'elle n'existe plus
+       dans la catégorie ;
+     - la barre reste affichée tant qu'une marque est choisie, même
+       seule, pour qu'on puisse toujours revenir en arrière. */
+  useEffect(() => {
+    if (marque && !marques.some(m => m.nom === marque)) setMarque("");
+  }, [marque, marques]);
+
+  const retenus = useMemo(
+    () => garderMarque(garderFamille(groupes, famille), marque),
+    [groupes, famille, marque]);
 
   /* 200 au lieu des 30 du petit menu : ici on fait défiler, et les images
      ne se chargent qu'en arrivant à l'écran (loading="lazy"). */
@@ -199,6 +235,36 @@ export default function CatalogueArticles({
         </div>
       )}
 
+      {/* LA BARRE DES MARQUES, SOUS CELLE DES CATÉGORIES.
+
+          Elle ne s'affiche que s'il y a au moins DEUX marques : avec une
+          seule, le filtre ne filtre rien et ne fait que prendre une
+          ligne de l'écran. */}
+      {(marques.length > 1 || marque) && (
+        <div style={{
+          display: "flex", gap: 7, padding: "4px 12px 3px", flexShrink: 0,
+          overflowX: "auto", whiteSpace: "nowrap", WebkitOverflowScrolling: "touch",
+        }} aria-label="Filtrer par marque">
+          {[{ nom: "", libelle: "Toutes marques", nb: null }, ...marques.map(m => ({ ...m, libelle: m.nom }))]
+            .map(m => {
+              const actif = marque === m.nom;
+              return (
+                <button key={m.nom || "_toutes"} type="button" onClick={() => setMarque(m.nom)}
+                  aria-pressed={actif}
+                  style={{
+                    flexShrink: 0, cursor: "pointer", borderRadius: 999, padding: "6px 12px",
+                    fontSize: 12, background: actif ? C.green + "22" : "transparent",
+                    border: `1px dashed ${actif ? C.green : C.border}`,
+                    color: actif ? C.green : C.muted,
+                  }}>
+                  {m.libelle}
+                  {m.nb !== null && <b style={{ fontSize: 11, marginLeft: 3, opacity: 0.75 }}>{m.nb}</b>}
+                </button>
+              );
+            })}
+        </div>
+      )}
+
       {(dit || msgVocal) && (
         <div style={{ padding: "6px 13px", fontSize: 12, color: msgVocal ? C.yellow : C.muted, flexShrink: 0 }}>
           {msgVocal || `Entendu : « ${dit} »`}
@@ -215,7 +281,12 @@ export default function CatalogueArticles({
       }}>
         {filtres.length === 0 ? (
           <div style={{ color: C.muted, fontSize: 13, fontStyle: "italic", padding: "18px 4px", textAlign: "center" }}>
-            {famille ? `Aucun article dans « ${famille} » ne correspond.` : "Aucun article ne correspond."}
+            {/* LE MESSAGE NOMME CE QUI FILTRE, sinon le commerçant croit
+                que son article a disparu du stock. */}
+            {marque && famille ? `Aucun article « ${marque} » dans « ${famille} ».`
+              : marque ? `Aucun article de la marque « ${marque} » ne correspond.`
+              : famille ? `Aucun article dans « ${famille} » ne correspond.`
+              : "Aucun article ne correspond."}
           </div>
         ) : (
           /* LA GRILLE S'ADAPTE À LA LARGEUR — 22 déc. 2026.

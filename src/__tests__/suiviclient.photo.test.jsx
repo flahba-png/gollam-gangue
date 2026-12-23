@@ -71,7 +71,14 @@ const poser = () => {
   const onStatut = vi.fn();
   render(<SuiviClient credits={[CREDIT]} historique={[]} boutiqueId="b1"
     boutique={{ nom: "Boutique Test" }} boutiqueActive={{ id: "b1" }}
-    monNom="Patron" onStatut={onStatut} onRefresh={() => {}} />);
+    monNom="Patron" onStatut={onStatut} onRefresh={() => {}}
+    /* Depuis le 23 déc. 2026, modifier un client demande la permission
+       `clients_modifier` — renommer un client réécrit son nom dans tout
+       le carnet de crédits. Ces tests-ci portent sur la PHOTO, pas sur
+       le droit d'y toucher : on monte donc l'écran avec la permission,
+       comme le patron l'a. Le droit lui-même est éprouvé dans
+       permissions.cablage.test.js. */
+    peutModifierClient={true} />);
   return { onStatut, user: userEvent.setup() };
 };
 

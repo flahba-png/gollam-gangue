@@ -16,6 +16,23 @@ export const CATEGORIES_PERMS = [
     perms: [
       { id: "credit_accorder", label: "Accorder un crédit" },
       { id: "vente_modifier", label: "Modifier / supprimer une vente" }, // → journal d'audit
+      { id: "documents_emettre", label: "Émettre et encaisser des bons de vente" },
+    ],
+  },
+  {
+    titre: "👤 Clients",
+    perms: [
+      /* MODIFIER UN CLIENT N'EST PAS UNE MODIFICATION DE FICHE.
+
+         Renommer un client réécrit son nom dans les CRÉDITS, les
+         DOCUMENTS, les NOTES et tout l'HISTORIQUE (voir sauverEdit dans
+         SuiviClient.jsx). Autrement dit : qui peut renommer peut changer
+         qui doit de l'argent à qui.
+
+         Jusqu'au 23 déc. 2026, aucune permission ne l'encadrait — tout
+         vendeur pouvait le faire. CRÉER un client reste libre : c'est le
+         geste de tous les jours, et il n'efface rien. */
+      { id: "clients_modifier", label: "Modifier ou supprimer un client" },
     ],
   },
   {
@@ -40,6 +57,23 @@ export const PERMS_VENDEUR = {
   vente_modifier: false,
   benefice_voir: false,
   caisse_voir: true,
+
+  /* ÉMETTRE DES BONS : VRAI PAR DÉFAUT.
+
+     Les vendeurs le font déjà aujourd'hui ; mettre cette clé à faux
+     leur retirerait d'un coup, au déploiement, une capacité dont la
+     boutique dépend. Le patron la décoche personne par personne s'il
+     le veut. */
+  documents_emettre: true,
+
+  /* MODIFIER UN CLIENT : FAUX PAR DÉFAUT, et c'est un CHANGEMENT.
+
+     Les vendeurs le pouvaient avant, sans qu'aucune clé ne l'encadre.
+     Ils ne le pourront plus. C'est voulu : renommer un client réécrit
+     son nom dans tout le carnet de crédits, et ce n'est pas un geste
+     qu'on laisse ouvert par défaut. Le patron peut le rendre à qui il
+     veut, en connaissance de cause. */
+  clients_modifier: false,
 };
 
 // Permissions effectives d'un utilisateur sur une boutique

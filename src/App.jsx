@@ -1626,7 +1626,7 @@ export default function App() {
     perms.stock_modifier && { id: "entrees", title: "Entrées de stock" },
     perms.stock_modifier && { id: "sorties", title: "Sorties de stock" },
     perms.credit_accorder && { id: "credits", title: t("credits"), badge: credits.length },
-    { id: "documents", title: t("documents") },
+    perms.documents_emettre && { id: "documents", title: t("documents") },
     { id: "chat", title: t("chat"), badge: msgNonLus },
     perms.caisse_voir && { id: "caisse", title: t("caisse") },
   ].filter(Boolean);
@@ -2081,7 +2081,7 @@ export default function App() {
         )}
         {onglet === "credits" && <Credits credits={credits} kpi={kpi} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onStatut={setStatut} boutique={boutique} clientsConnus={clientsConnus} monNom={monNom} />}
         {onglet === "documents" && ouvert("documents") && (
-            <Documents produits={produits} taxes={taxes} boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} tranches={tranches} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} monNom={monNom} onStatut={setStatut} onRefresh={chargerDonnees} prefill={docPrefill} onPrefillDone={() => setDocPrefill(null)} voirPrixAchat={perms.prix_achat_voir} />
+            <Documents produits={produits} taxes={taxes} boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} tranches={tranches} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} monNom={monNom} onStatut={setStatut} onRefresh={chargerDonnees} prefill={docPrefill} onPrefillDone={() => setDocPrefill(null)} voirPrixAchat={perms.prix_achat_voir} peutEmettre={perms.documents_emettre} />
         )}
         {onglet === "chat" && ouvert("messages") && (
           vueGlobale ? (
@@ -2097,6 +2097,7 @@ export default function App() {
               credits={credits} historique={historique} produits={produits} boutiqueId={boutiqueActive?.id} boutique={boutique}
               estPatron={estPatron} onRefresh={chargerDonnees}
               onClientsChange={chargerClients}
+              peutModifierClient={perms.clients_modifier}
               onImprimer={h => imprimerFacture(h, boutique)}
               onNouvelleVente={() => { setOnglet("saisie"); setStatut("🛒 Enregistre la vente/crédit pour ce client."); }}
               onDevis={(client, phone) => { setDocPrefill({ client, phone, type: "devis" }); setOnglet("documents"); }} />

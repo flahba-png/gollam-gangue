@@ -91,6 +91,35 @@ export const famillesDe = (groupes = []) => {
     .sort((a, b) => a.nom.localeCompare(b.nom));
 };
 
+/* LES MARQUES — 23 déc. 2026.
+
+   Demandé par le patron : « lors des ventes, en choisissant les
+   articles, on doit pouvoir filtrer par marque ».
+
+   Dans une boutique de pièces, le client ne dit pas « un patin de
+   frein » : il dit « un patin pour CD110 ». La marque est souvent la
+   PREMIÈRE chose qu'il donne, avant même la pièce. Filtrer par
+   catégorie seule obligeait à parcourir toutes les marques mélangées.
+
+   MARQUE ET CATÉGORIE SE CUMULENT, elles ne se remplacent pas : on veut
+   « les patins de CD110 », pas « les patins » ou « tout le CD110 ». */
+export const marquesDe = (groupes = []) => {
+  const map = new Map();
+  (groupes || []).forEach(g => {
+    const m = (g.marque || "").trim();
+    if (!m) return;
+    map.set(m, (map.get(m) || 0) + 1);
+  });
+  return [...map.entries()]
+    .map(([nom, nb]) => ({ nom, nb }))
+    .sort((a, b) => a.nom.localeCompare(b.nom));
+};
+
+/* Garder une seule marque. Chaîne vide = toutes. */
+export const garderMarque = (groupes = [], marque = "") =>
+  !marque ? groupes
+          : (groupes || []).filter(g => (g.marque || "").trim() === marque);
+
 /* Garder une seule famille. Une chaîne vide veut dire « toutes », qui
    reste le comportement par défaut. */
 export const garderFamille = (groupes = [], famille = "") =>

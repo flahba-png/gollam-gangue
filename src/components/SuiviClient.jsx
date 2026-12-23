@@ -40,7 +40,7 @@ const jourLabel = (iso) => {
 };
 const heureDe = (iso) => { try { return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
 
-export default function SuiviClient({ credits, historique, boutiqueId, boutique, boutiqueActive, estPatron = false, monNom, onImprimer, onNouvelleVente, onDevis, onStatut, onRefresh, onClientsChange }) {
+export default function SuiviClient({ credits, historique, boutiqueId, boutique, boutiqueActive, estPatron = false, monNom, onImprimer, onNouvelleVente, onDevis, onStatut, onRefresh, onClientsChange, peutModifierClient = false }) {
   const [recherche, setRecherche] = useState("");
   const [clientSel, setClientSel] = useState(null);
   const [notes, setNotes] = useState([]);
@@ -148,6 +148,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   // n'est pas dans la liste. Un échec ici ne doit rien bloquer : on peut
   // toujours corriger le nom et le numéro sans image.
   const ouvrirEdition = (c) => {
+    if (!peutModifierClient) { onStatut && onStatut("⚠️ Tu n'as pas le droit de modifier un client."); return; }
     setEdNom(c.nom); setEdPhone(c.phone || "");
     setEdPhoto(""); setEdPhotoMin(c.photo_min || "");
     setEditOuvert(o => !o);
@@ -260,6 +261,9 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
 
   // Supprimer (client manuel sans historique) ou masquer (client avec ventes/crédits).
   const supprimerClient = async (c) => {
+    /* LE GARDE EST ICI AUSSI, pas seulement sur le bouton. Masquer un
+       bouton ne protège de rien : la fonction reste appelable. */
+    if (!peutModifierClient) { onStatut && onStatut("⚠️ Tu n'as pas le droit de supprimer un client."); return; }
     const aHistorique = (c.totalAchats || 0) > 0 || (c.dette || 0) > 0;
     if (aHistorique) {
       if (!confirm(`Masquer « ${c.nom} » de la liste ?\nSon historique de ventes et de crédits sera conservé.`)) return;
@@ -752,12 +756,17 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
           {clientSel.phone && clientSel.dette > 0 && (
             <button onClick={() => relancerWhatsApp({ nom: clientSel.nom, phone: clientSel.phone, reste: clientSel.dette }, boutique)} title="Relancer (WhatsApp)" style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
           )}
-          <button onClick={() => ouvrirEdition(clientSel)}
+          {/* MODIFIER ET SUPPRIMER SONT SOUS PERMISSION depuis le
+              23 déc. 2026. Renommer un client réécrit son nom dans les
+              crédits, les documents, les notes et l'historique : qui peut
+              renommer peut changer qui doit de l'argent. CRÉER un client
+              reste libre — c'est le geste de tous les jours. */}
+          {peutModifierClient && <button onClick={() => ouvrirEdition(clientSel)}
             title="Modifier le nom, le numéro ou la photo"
-            style={{ background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="modifier" taille={16} /></button>
-          <button onClick={() => supprimerClient(clientSel)}
+            style={{ background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="modifier" taille={16} /></button>}
+          {peutModifierClient && <button onClick={() => supprimerClient(clientSel)}
             title={(clientSel.totalAchats || 0) > 0 || (clientSel.dette || 0) > 0 ? "Masquer de la liste (garde l'historique)" : "Supprimer le client"}
-            style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
+            style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 8, padding: "6px 9px", fontSize: 14, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>}
         </div>
       </div>
 
