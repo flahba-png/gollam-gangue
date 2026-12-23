@@ -10,13 +10,33 @@ export default function Journal({ boutiqueId }) {
   const [chargement, setChargement] = useState(true);
   const [filtre, setFiltre] = useState("tous"); // tous | suppression | modification | retour
 
+  /* UNE PANNE DE LECTURE NE DOIT PAS SE LIRE COMME UN JOURNAL VIDE.
+
+     Trouvé le 23 déc. 2026 en répondant à « qui a accès au journal ».
+     Le chargement ne prenait que `data` et jetait `error`. Résultat :
+     un refus de la base, une coupure réseau ou une migration manquante
+     affichaient « Aucune action enregistrée ».
+
+     C'est le pire endroit où faire ça. Le journal sert à voir ce qui
+     s'est passé : un journal vide par panne dit exactement le contraire
+     de la vérité, et rassure au moment où il faudrait alerter. */
+  const [erreur, setErreur] = useState("");
+
   const charger = useCallback(async () => {
     if (!boutiqueId) { setItems([]); setChargement(false); return; }
     setChargement(true);
-    const [{ data: audit }, { data: mods }] = await Promise.all([
+    setErreur("");
+    const [{ data: audit, error: eAudit }, { data: mods, error: eMods }] = await Promise.all([
       supabase.from("journal_audit").select("*").eq("boutique_id", boutiqueId).order("created_at", { ascending: false }).limit(200),
       supabase.from("logs_modifications").select("*").eq("boutique_id", boutiqueId).order("created_at", { ascending: false }).limit(200),
     ]);
+    /* UNE SEULE DES DEUX TABLES QUI TOMBE SUFFIT À MENTIR : le journal
+       paraîtrait complet en ayant perdu la moitié des lignes. */
+    if (eAudit || eMods) {
+      setErreur((eAudit || eMods).message || "lecture impossible");
+      setChargement(false);
+      return;
+    }
     const a = (audit || []).map(r => ({ ts: r.created_at, user: r.user_nom, action: r.action, detail: resumeAudit(r) }));
     const m = (mods || []).map(r => ({ ts: r.created_at, user: r.user_nom, action: r.action, detail: resumeMod(r) }));
     setItems([...a, ...m].sort((x, y) => new Date(y.ts) - new Date(x.ts)));
@@ -35,8 +55,27 @@ export default function Journal({ boutiqueId }) {
     <div style={{ padding: "0 12px 12px" }}>
       <div style={{ ...styleCarte(), padding: 12, marginBottom: 12 }}>
         <div style={{ color: C.text, fontSize: 13, fontWeight: "bold", marginBottom: 4 }}><Icone nom="journal" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />Journal des actions sensibles</div>
-        <div style={{ color: C.muted, fontSize: 11 }}>Trace des suppressions, modifications et retours. Visible par toi seul (patron).</div>
+        <div style={{ color: C.muted, fontSize: 11 }}>Trace des suppressions, modifications et retours. Visible seulement par le patron, et par qui il autorise.</div>
       </div>
+
+      {erreur && (
+        /* ON DIT « ILLISIBLE », JAMAIS « VIDE ». La différence est tout :
+           l'une appelle à chercher pourquoi, l'autre rassure à tort. */
+        <div style={{ ...styleCarte(), padding: 12, marginBottom: 12, borderColor: C.red, background: C.red + "12" }}>
+          <div style={{ color: C.red, fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>
+            ⚠️ Journal ILLISIBLE — ce n'est pas un journal vide
+          </div>
+          <div style={{ color: C.text, fontSize: 12, lineHeight: 1.45 }}>
+            Des actions ont pu être enregistrées sans s'afficher ici. Ne conclus rien
+            de cet écran tant qu'il est dans cet état.
+          </div>
+          <div style={{ color: C.muted, fontSize: 11, marginTop: 6 }}>Détail : {erreur}</div>
+          <button onClick={charger}
+            style={{ marginTop: 9, minHeight: 40, width: "100%", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12, cursor: "pointer" }}>
+            Réessayer
+          </button>
+        </div>
+      )}
 
       <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
         {FILTRES.map(f => (

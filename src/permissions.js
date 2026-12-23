@@ -36,6 +36,20 @@ export const CATEGORIES_PERMS = [
     ],
   },
   {
+    titre: "🔍 Contrôle",
+    perms: [
+      /* LE JOURNAL EST LE SECRET DU PATRON, PAS CELUI DU RÔLE.
+
+         Décidé le 23 déc. 2026, en réponse à « les 2 » : caché par
+         défaut MÊME AUX GÉRANTS, et donné à qui le patron veut.
+
+         Le propriétaire l'a toujours, sans passer par cette clé (voir
+         App.jsx) : une case décochée par mégarde ne doit pas pouvoir
+         lui fermer son propre journal. */
+      { id: "journal_voir", label: "Voir le journal des actions sensibles" },
+    ],
+  },
+  {
     titre: "💰 Finances",
     perms: [
       { id: "benefice_voir", label: "Voir le gain total (bénéfices)" },
@@ -47,7 +61,20 @@ export const CATEGORIES_PERMS = [
 export const TOUTES_PERMS = CATEGORIES_PERMS.flatMap(c => c.perms.map(p => p.id));
 
 // Tout activé (gérant)
-export const PERMS_GERANT = Object.fromEntries(TOUTES_PERMS.map(k => [k, true]));
+/* LE GÉRANT A TOUT — SAUF LE JOURNAL.
+
+   C'est la seule exception, et elle est voulue : le journal trace QUI a
+   supprimé ou modifié quoi. Le donner d'office à un gérant reviendrait à
+   lui montrer la trace de ses propres actes, et c'est au patron de
+   décider si c'est ce qu'il veut. Il la donne case par case.
+
+   LE PROPRIÉTAIRE NE PASSE PAS PAR CETTE CLÉ (voir App.jsx) : son accès
+   tient à son rôle, pour qu'une case décochée par mégarde ne puisse
+   jamais lui fermer son propre journal. */
+export const PERMS_GERANT = {
+  ...Object.fromEntries(TOUTES_PERMS.map(k => [k, true])),
+  journal_voir: false,
+};
 
 // Vendeur : encaisse + crédit + clôture (à l'aveugle), mais pas les finances ni le stock
 export const PERMS_VENDEUR = {
@@ -74,6 +101,12 @@ export const PERMS_VENDEUR = {
      qu'on laisse ouvert par défaut. Le patron peut le rendre à qui il
      veut, en connaissance de cause. */
   clients_modifier: false,
+
+  /* LE JOURNAL : FAUX POUR TOUT LE MONDE, GÉRANTS COMPRIS.
+
+     C'est la seule clé qu'aucun rôle n'accorde. Le propriétaire l'a par
+     son rôle, sans passer par là. */
+  journal_voir: false,
 };
 
 // Permissions effectives d'un utilisateur sur une boutique

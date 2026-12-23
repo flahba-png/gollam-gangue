@@ -1615,7 +1615,11 @@ export default function App() {
     { id: "inventaire", title: t("inventaire") },
     { id: "stats", title: t("stats") },
     { id: "graphiques", title: "Graphiques" },
-    { id: "journal", title: "Journal" },
+    /* LE JOURNAL : LE PROPRIÉTAIRE TOUJOURS, UN GÉRANT SEULEMENT S'IL A
+       LA CLÉ. Décidé le 23 déc. 2026 (« les 2 »). Le rôle passe avant la
+       clé pour le propriétaire : une case décochée par mégarde ne doit
+       pas pouvoir lui fermer son propre journal. */
+    ...(monRole === "proprietaire" || perms.journal_voir ? [{ id: "journal", title: "Journal" }] : []),
     ...(estAdmin ? [{ id: "admin", title: t("admin") }] : []),
   ];
   // Onglets du vendeur filtrés selon ses permissions
@@ -2175,7 +2179,7 @@ export default function App() {
           vueGlobale ? <div style={{ padding: "0 12px" }}><div style={{ background: C.surface, borderRadius: 8, border: `1px solid ${C.border}`, padding: 20, textAlign: "center", color: C.muted, fontSize: 13 }}><Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Choisis une boutique précise pour gérer ses promotions.</div></div>
             : <Promotions produits={produits} boutiqueId={boutiqueActive?.id} monNom={monNom} onStatut={setStatut} onRefresh={chargerPromos} clientsConnus={clientsConnus} boutique={boutiqueActive} />
         )}
-        {onglet === "journal" && ouvert("journal") && estPatron && <Journal boutiqueId={vueGlobale ? null : boutiqueActive?.id} />}
+        {onglet === "journal" && ouvert("journal") && (monRole === "proprietaire" || perms.journal_voir) && <Journal boutiqueId={vueGlobale ? null : boutiqueActive?.id} />}
         {fonctionVerrouillee && (
           <SousCle fonction={fonctionVerrouillee} nbBoutiques={boutiques.length || 1}
             onVoirOffres={() => setVoirOffres(true)} />
