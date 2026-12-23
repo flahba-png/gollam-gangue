@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { C, fmt, today, todayISO, envoyerWhatsApp, appeler , styleCarte} from "../theme";
+import { C, fmt, today, todayISO, heure, envoyerWhatsApp, appeler , styleCarte} from "../theme";
 import { Icone } from "../icones";
+import ChoixMode from "./ChoixMode";
+import { imprimerRecuPaiement, envoyerRecuPaiementWhatsApp, SENS_FOURNISSEUR } from "../recuPaiement";
+import { BLOQUEE } from "../impression";
+import { TYPE_PAIEMENT_FOURNISSEUR } from "../caisse";
 import { BandeCompteurs } from "./Compteurs";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
@@ -91,6 +95,19 @@ export default function DettesFournisseurs({ boutiqueId, boutique, boutiqueIds =
     charger();
   };
 
+  /* LE MODE DU RÈGLEMENT — 23 déc. 2026, demandé par le patron :
+     « dans tous les côtés de paiement ». Un mode par dette, pas un pour
+     l'écran : on règle rarement deux fournisseurs par le même canal. */
+  const [modesPaie, setModesPaie] = useState({});
+
+  /* LE REÇU DU RÈGLEMENT. Côté fournisseur, c'est la boutique qui PAIE :
+     le papier sert à prouver au fournisseur qu'il a été réglé, et à
+     garder la preuve que le commerçant a payé. Le sens est porté par
+     SENS_FOURNISSEUR — voir recuPaiement.js, où se trompe de sens
+     signifie prouver le contraire de ce qui s'est passé. */
+  const [recu, setRecu] = useState(null);
+  const modeDe = (id) => modesPaie[id] || "especes";
+
   const payer = async (d) => {
     const m = parseInt(paiements[d.id]) || 0;
     if (m <= 0) { onStatut("⚠️ Entre un montant."); return; }
@@ -99,6 +116,67 @@ export default function DettesFournisseurs({ boutiqueId, boutique, boutiqueIds =
     const { error } = await supabase.from("dettes_fournisseurs")
       .update({ paye: (d.paye || 0) + m, reste_a_payer: reste }).eq("id", d.id);
     if (error) { onStatut(msgErreur(error)); return; }
+
+    /* L'ARGENT QUI SORT DOIT LAISSER UNE TRACE — ajouté le 23 déc. 2026.
+
+       Vérifié sur les données réelles du patron : 4 020 000 F versés à
+       ses fournisseurs d'après cette table, ZÉRO trace dans
+       l'historique. L'argent sortait du commerce sans exister nulle
+       part, et sa clôture lui annonçait d'autant plus de manque.
+
+       POURQUOI PAS UN TYPE « DÉPENSE ». Le bénéfice se calcule
+       `marge - depenses`, et la marge a DÉJÀ déduit le prix d'achat des
+       articles vendus. Enregistrer ce versement en dépense soustrairait
+       deux fois le coût de la même marchandise — 4 millions de bénéfice
+       en moins, pour une correction censée aider.
+
+       Un paiement fournisseur est un MOUVEMENT DE CAISSE, pas une
+       charge : la charge a été comptée à la vente. Voir caisse.js.
+
+       L'ÉCRITURE VIENT APRÈS la mise à jour de la dette, et son échec
+       ne l'annule pas : mieux vaut une dette juste avec une trace
+       manquante — qu'on signale — qu'un paiement perdu des deux côtés. */
+    const { error: errTrace } = await supabase.from("historique").insert({
+      boutique_id: boutiqueId,
+      heure: heure(),
+      /* ISO, PAS LE FORMAT FRANÇAIS. La clôture filtre sur
+         `h.date_iso !== dateF` où dateF est en aaaa-mm-jj : un
+         « 23/12/2026 » ne correspondrait à aucun jour, et la sortie de
+         caisse n'apparaîtrait jamais — le bug qu'on corrige, revenu par
+         la petite porte. */
+      date_iso: todayISO(),
+      texte: `🏭 Paiement fournisseur : ${d.fournisseur_nom}`,
+      type: TYPE_PAIEMENT_FOURNISSEUR,
+      montant: m,
+      mode_paiement: modeDe(d.id),
+      benefice_etabli: 0,
+      vendeur_nom: monNom,
+      details_facture: {
+        fournisseur: d.fournisseur_nom,
+        description: d.description || null,
+        reste_apres: reste,
+      },
+    });
+    if (errTrace) {
+      onStatut(`⚠️ ${fmt(m)} enregistré sur la dette de ${d.fournisseur_nom}, MAIS la sortie de caisse n'a PAS été notée (${errTrace.message}). Ta clôture de ce soir attendra ${fmt(m)} de trop : note-le comme dépense sur l'écran Vente.`);
+      setPaiements(p => ({ ...p, [d.id]: "" }));
+      charger();
+      return;
+    }
+
+    setRecu({
+      sens: SENS_FOURNISSEUR,
+      nom: d.fournisseur_nom,
+      telephone: telDe(d),
+      montant: m,
+      mode: modeDe(d.id),
+      reste,
+      motif: d.description || null,
+      id: d.id,
+      heure: heure(),
+      vendeur: monNom,
+    });
+
     setPaiements(p => ({ ...p, [d.id]: "" }));
     onStatut(reste === 0 ? `✅ Dette envers ${d.fournisseur_nom} soldée.` : `✅ ${fmt(m)} payé à ${d.fournisseur_nom}, reste ${fmt(reste)}.`);
     charger();
@@ -147,6 +225,44 @@ export default function DettesFournisseurs({ boutiqueId, boutique, boutiqueIds =
           </div>
         )}
       </div>
+
+      {/* LE REÇU DU DERNIER RÈGLEMENT. On ne l'imprime pas tout seul :
+          beaucoup de règlements se font sans que le fournisseur attende
+          un papier, et une fenêtre d'impression à chaque paiement serait
+          insupportable. On propose, le commerçant décide. */}
+      {recu && (
+        <div style={{ background: C.surface, border: `1px solid ${C.green}`, borderRadius: 8, padding: 12, marginBottom: 10 }}>
+          <div style={{ fontSize: 13, color: C.text, fontWeight: 600, marginBottom: 8 }}>
+            🧾 Reçu — {fmt(recu.montant)} payé à {recu.nom}
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button onClick={() => {
+              /* Une fenêtre refusée doit s'expliquer : sinon le
+                 commerçant tape sur le bouton, rien ne se passe, et il
+                 croit l'application cassée. */
+              if (imprimerRecuPaiement(recu, boutique) === BLOQUEE) {
+                onStatut("⚠️ Ton navigateur a bloqué la fenêtre du reçu. Autorise les fenêtres pour ce site, puis réessaie.");
+              }
+            }}
+              style={{ flex: "1 1 120px", minHeight: 44, background: C.yellow, color: C.bg, border: "none", borderRadius: 8, fontWeight: 700, cursor: "pointer", fontSize: 13 }}>
+              🖨️ Imprimer
+            </button>
+            <button onClick={() => {
+              if (!recu.telephone) {
+                onStatut(`ℹ️ ${recu.nom} n'a pas de numéro enregistré : WhatsApp va te demander de le choisir dans tes contacts.`);
+              }
+              envoyerRecuPaiementWhatsApp(recu, boutique, recu.telephone);
+            }}
+              style={{ flex: "1 1 120px", minHeight: 44, background: C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: 700, cursor: "pointer", fontSize: 13 }}>
+              📲 WhatsApp
+            </button>
+            <button onClick={() => setRecu(null)} aria-label="Fermer le reçu"
+              style={{ minHeight: 44, padding: "0 14px", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: 8, cursor: "pointer", fontSize: 13 }}>
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {enRetard.length > 0 && (
         <div style={{ background: C.red + "18", borderRadius: 8, border: `1px solid ${C.red}44`, padding: 10, marginBottom: 10 }}>
@@ -228,11 +344,20 @@ export default function DettesFournisseurs({ boutiqueId, boutique, boutiqueIds =
                   </div>
                 </div>
               </div>
-              {!estGlobal && <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                <input type="number" inputMode="numeric" value={paiements[d.id] || ""} onChange={e => setPaiements(p => ({ ...p, [d.id]: e.target.value }))}
-                  placeholder="Montant payé..." style={{ ...inp, flex: 1 }} />
-                <button onClick={() => payer(d)} style={{ padding: "9px 16px", background: C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>Payer</button>
-              </div>}
+              {!estGlobal && <>
+                {/* LE MODE SE CHOISIT AVANT DE PAYER. C'est lui qui dira
+                    si la somme sort du tiroir ou du compte Wave — donc
+                    si la clôture du soir doit la déduire des espèces. */}
+                <div style={{ marginTop: 10 }}>
+                  <ChoixMode valeur={modeDe(d.id)} compact titre="Payé par"
+                    onChange={(m) => setModesPaie(prev => ({ ...prev, [d.id]: m }))} />
+                </div>
+                <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                  <input type="number" inputMode="numeric" value={paiements[d.id] || ""} onChange={e => setPaiements(p => ({ ...p, [d.id]: e.target.value }))}
+                    placeholder="Montant payé..." style={{ ...inp, flex: 1 }} />
+                  <button onClick={() => payer(d)} style={{ padding: "9px 16px", minHeight: 44, background: C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>Payer</button>
+                </div>
+              </>}
             </div>
           );
         })}

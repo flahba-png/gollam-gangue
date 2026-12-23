@@ -3,6 +3,9 @@ import { C, fmt, heure, todayISO, isoVersFr, envoyerWhatsApp, ageEnJours, SEUIL_
 import { dateMetier } from "../operations";
 import { EtatVide } from "./Etats";
 import { Icone } from "../icones";
+import ChoixMode from "./ChoixMode";
+import { imprimerRecuPaiement, envoyerRecuPaiementWhatsApp, SENS_CLIENT } from "../recuPaiement";
+import { BLOQUEE } from "../impression";
 import { BandeCompteurs } from "./Compteurs";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
@@ -188,6 +191,42 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
      puissent payer l'un après l'autre sans se gêner. */
   const encaissementsEnCours = useRef(new Set());
 
+  /* LE MODE DE PAIEMENT DU VERSEMENT — 23 déc. 2026.
+
+     Le patron : « dans les paiements, on doit demander les modes de
+     paiement. Lors des règlements d'un client, dans tous les côtés de
+     paiement. »
+
+     Jusqu'ici, cet écran n'en demandait aucun : l'insertion partait sans
+     `mode_paiement`, et tout retombait en espèces (modePaiement() rend
+     MODES_PAIEMENT[0] quand l'identifiant est inconnu).
+
+     CE QUE ÇA CASSAIT. La clôture du soir compare le tiroir au total des
+     espèces. Un client qui règle 50 000 F par Wave, enregistré en
+     espèces, fabrique un manque de 50 000 F dans la caisse. Le
+     commerçant cherche alors un vol qui n'existe pas — et l'erreur
+     accuse quelqu'un en silence.
+
+     UN MODE PAR FICHE, pas un seul pour l'écran : deux clients peuvent
+     passer payer l'un après l'autre, l'un en espèces, l'autre par Orange
+     Money. Un réglage global ferait traîner le choix du premier sur le
+     second. */
+  const [modesVers, setModesVers] = useState({});
+
+  /* LE REÇU DU DERNIER VERSEMENT — 23 déc. 2026, demandé par le patron :
+     « on doit pouvoir faire un reçu de paiement après un règlement ».
+
+     ON N'IMPRIME PAS TOUT SEUL. Beaucoup de versements se font sans que
+     le client attende un papier, et une fenêtre d'impression qui s'ouvre
+     à chaque encaissement, en pleine vente, serait insupportable. On
+     propose : le commerçant décide.
+
+     UN SEUL REÇU EN MÉMOIRE, le dernier. Garder une pile donnerait au
+     commerçant le choix entre plusieurs boutons identiques, et c'est
+     comme ça qu'on imprime le reçu du mauvais client. */
+  const [recu, setRecu] = useState(null);
+  const modeDe = (id) => modesVers[id] || "especes";
+
   const encaisserCredit = async (creditId) => {
     if (encaissementsEnCours.current.has(creditId)) return;
     const fiche = credits.find(c => c.id === creditId);
@@ -211,6 +250,7 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
         texte: `💰 Versement de ${fiche.client} (${fiche.article})`,
         type: "vente",
         montant,
+        mode_paiement: modeDe(creditId),
         benefice_etabli: 0,
         details_facture: { client: fiche.client, article: `Acompte : ${fiche.article}`, total: montant, reste: nouveau, type: nouveau === 0 ? "Solde de Compte" : "Remboursement Partiel" }
       });
@@ -236,6 +276,22 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
       onStatut(nouveau === 0
         ? `✅ Crédit de ${fiche.client} entièrement soldé !`
         : `✅ Versement noté. Reste : ${fmt(nouveau)}`);
+
+      /* LE REÇU EST PRÉPARÉ APRÈS COUP, jamais avant : un reçu de
+         quelque chose qui n'a pas été enregistré est un faux. On arrive
+         ici seulement quand l'argent ET la dette sont écrits. */
+      setRecu({
+        sens: SENS_CLIENT,
+        nom: fiche.client,
+        telephone: fiche.client_phone || "",
+        montant,
+        mode: modeDe(creditId),
+        reste: nouveau,
+        motif: fiche.article ? `Acompte : ${fiche.article}` : null,
+        id: creditId,
+        heure: heure(),
+        vendeur: monNom,
+      });
 
       setMontantsRembours(prev => ({ ...prev, [creditId]: "" }));
       onRefresh();
@@ -263,6 +319,42 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
         ]}
         montant={totalDu > 0 ? fmt(totalDu) : null}
         libelleMontant="Ce qu'on me doit" />
+
+      {/* LE REÇU DU DERNIER VERSEMENT. En haut, parce que le client est
+          encore devant le comptoir quand il le demande. */}
+      {recu && (
+        <div style={{ background: C.surface2, border: `1px solid ${C.green}`, borderRadius: R.carte, padding: 12, marginBottom: 10 }}>
+          <div style={{ fontSize: TAILLES.texte, color: C.text, fontWeight: 600, marginBottom: 8 }}>
+            🧾 Reçu de {recu.nom} — {fmt(recu.montant)}
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button onClick={() => {
+              /* Une fenêtre refusée doit s'expliquer : sans ce message,
+                 le commerçant tape sur le bouton et il ne se passe
+                 RIEN — il croit l'application cassée. */
+              if (imprimerRecuPaiement(recu, boutique) === BLOQUEE) {
+                onStatut("⚠️ Ton navigateur a bloqué la fenêtre du reçu. Autorise les fenêtres pour ce site, puis réessaie.");
+              }
+            }}
+              style={{ flex: "1 1 120px", minHeight: 44, background: C.yellow, color: C.bg, border: "none", borderRadius: R.bouton, fontWeight: 700, cursor: "pointer", fontSize: TAILLES.texte }}>
+              🖨️ Imprimer
+            </button>
+            <button onClick={() => {
+              if (!recu.telephone) {
+                onStatut(`ℹ️ ${recu.nom} n'a pas de numéro enregistré : WhatsApp va te demander de le choisir dans tes contacts.`);
+              }
+              envoyerRecuPaiementWhatsApp(recu, boutique, recu.telephone);
+            }}
+              style={{ flex: "1 1 120px", minHeight: 44, background: C.green, color: C.bg, border: "none", borderRadius: R.bouton, fontWeight: 700, cursor: "pointer", fontSize: TAILLES.texte }}>
+              📲 WhatsApp
+            </button>
+            <button onClick={() => setRecu(null)} aria-label="Fermer le reçu"
+              style={{ minHeight: 44, padding: "0 14px", background: "transparent", color: C.muted, border: `1px solid ${C.border}`, borderRadius: R.bouton, cursor: "pointer", fontSize: TAILLES.texte }}>
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {detteAvant && (
         <DetteAvant boutiqueId={boutiqueId} credits={credits} clientsConnus={clientsConnus} monNom={monNom}
@@ -462,6 +554,14 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
                   style={{ width: "100%", minHeight: 44, padding: "10px 12px", background: C.surface,
                     border: `1px solid ${C.border}`, borderRadius: R.champ, color: C.text,
                     fontSize: TAILLES.moyen, boxSizing: "border-box", outline: "none" }} />
+                {/* LE MODE SE CHOISIT AVANT D'ENCAISSER, pas après : un
+                    choix proposé après coup ne serait jamais fait. */}
+                <div style={{ marginTop: 10 }}>
+                  <ChoixMode valeur={modeDe(c.id)} compact
+                    titre="Reçu par"
+                    onChange={(m) => setModesVers(prev => ({ ...prev, [c.id]: m }))} />
+                </div>
+
                 <button onClick={() => encaisserCredit(c.id)}
                   style={{ width: "100%", minHeight: 46, marginTop: 8, background: C.yellow, color: C.bg,
                     border: "none", borderRadius: R.bouton, fontWeight: 700, cursor: "pointer", fontSize: TAILLES.moyen }}>
