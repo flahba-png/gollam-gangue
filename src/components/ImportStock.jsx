@@ -24,6 +24,32 @@ const CHAMPS = [
   { id: "categorie", label: "Catégorie", mots: ["categorie", "catégorie", "famille", "rayon", "type"] },
   { id: "reference_oem", label: "Référence (OEM)", mots: ["ref", "référence", "reference", "oem"] },
   { id: "code_barre", label: "Code-barres", mots: ["code", "barre", "barcode", "ean"] },
+
+  /* QUATRE COLONNES AJOUTÉES LE 23 DÉC. 2026.
+
+     Le patron a vu qu'il manquait la quantité par carton. En vérifiant,
+     il en manquait quatre — et la plus grave n'était pas celle-là.
+
+     FRAIS_UNITAIRE EST LA PLUS GRAVE. Le prix plancher calcule
+     `prix_achat + frais_unitaire` (voir prixPlancher.js) : c'est le
+     transport. Un commerçant qui importe 3 000 articles depuis Excel
+     avait TOUS ses frais à zéro, donc le garde anti-perte posé le matin
+     même ne protégeait rien chez lui — en lui faisant croire le
+     contraire. C'est le même défaut que le bon de vente sans contrôle
+     de prix : une protection qui ne couvre qu'une partie du chemin.
+
+     UNITES_PAR_CARTON : sans elle, impossible de vendre au carton, alors
+     que c'est comme ça qu'on achète chez le grossiste.
+
+     SEUIL_ALERTE : sans elle, tout retombe à 2 — et « À racheter »
+     devient faux pour un article qu'on tient par cinquante.
+
+     COMPATIBILITE : pour quelles motos la pièce va. C'est la question
+     que le client pose en premier au comptoir. */
+  { id: "unites_par_carton", label: "Quantité par carton", num: true, mots: ["carton", "colis", "par carton", "unites par carton", "upc", "conditionnement"] },
+  { id: "frais_unitaire", label: "Frais unitaires (transport)", num: true, mots: ["frais", "transport", "fret", "douane", "approche"] },
+  { id: "seuil_alerte", label: "Seuil d'alerte (qté)", num: true, mots: ["seuil alerte", "seuilalerte", "alerte", "minimum", "mini", "stock mini"] },
+  { id: "compatibilite", label: "Compatibilité (modèles)", mots: ["compatibilite", "compatibilité", "modele", "modèle", "pour", "adaptable"] },
 ];
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
@@ -130,6 +156,18 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
         categorie: mapping.categorie != null ? String(r[mapping.categorie] ?? "").trim() || null : null,
         reference_oem: mapping.reference_oem != null ? String(r[mapping.reference_oem] ?? "").trim() || null : null,
         code_barre: mapping.code_barre != null ? String(r[mapping.code_barre] ?? "").trim() || null : null,
+
+        /* UN CARTON NE PEUT PAS CONTENIR ZÉRO PIÈCE. Une colonne vide ou
+           un 0 saisi par erreur donnerait une division par zéro à la
+           vente au carton : on retombe sur 1, c'est-à-dire « pas de
+           carton », qui est le comportement d'avant. */
+        unites_par_carton: mapping.unites_par_carton != null
+          ? Math.max(1, toNum(r[mapping.unites_par_carton]) || 1) : 1,
+        frais_unitaire: mapping.frais_unitaire != null ? toNum(r[mapping.frais_unitaire]) : 0,
+        /* `?? 2` et non `|| 2` : un seuil d'alerte à 0 est un choix
+           légitime (« ne m'alerte jamais »), que `||` écraserait. */
+        seuil_alerte: mapping.seuil_alerte != null ? (toNum(r[mapping.seuil_alerte]) ?? 2) : 2,
+        compatibilite: mapping.compatibilite != null ? String(r[mapping.compatibilite] ?? "").trim() || null : null,
       };
       const cle = norm(nom);
       if (parNom.has(cle)) {
@@ -167,18 +205,31 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
       // (et si la base ne les connaît pas encore, on réessaie sans elles).
       const avecGros = ["prix_demi_gros", "prix_gros", "seuil_demi_gros", "seuil_gros", "marque"].some(k => mapping[k] != null);
       const sansGros = (row) => { const { prix_demi_gros, prix_gros, seuil_demi_gros, seuil_gros, marque, ...reste } = row; return reste; };
+
+      /* MÊME PRUDENCE QUE POUR LES TARIFS GROS : on n'envoie les quatre
+         colonnes que si le commerçant en a mappé au moins une, et on
+         réessaie sans elles si la base ne les connaît pas encore. Un
+         import qui échoue en bloc sur une base non migrée ferait perdre
+         les 3 000 lignes pour une colonne facultative. */
+      const avecExtras = ["unites_par_carton", "frais_unitaire", "seuil_alerte", "compatibilite"].some(k => mapping[k] != null);
+      const sansExtras = (row) => { const { unites_par_carton, frais_unitaire, seuil_alerte, compatibilite, ...reste } = row; return reste; };
+      const allege = (row) => sansExtras(sansGros(row));
       const nouveaux = prepares.filter(p => !p.existant)
         .map(p => ({
           boutique_id: boutiqueId, nom: p.nom, prix_achat: p.prix_achat, prix_vente: p.prix_vente,
           ...(avecGros ? { prix_demi_gros: p.prix_demi_gros, prix_gros: p.prix_gros, seuil_demi_gros: p.seuil_demi_gros, seuil_gros: p.seuil_gros, marque: p.marque } : {}),
           stock: p.stock, categorie: p.categorie, reference_oem: p.reference_oem, code_barre: p.code_barre,
+          ...(avecExtras ? {
+            unites_par_carton: p.unites_par_carton, frais_unitaire: p.frais_unitaire,
+            seuil_alerte: p.seuil_alerte, compatibilite: p.compatibilite,
+          } : {}),
         }));
       for (let i = 0; i < nouveaux.length; i += 200) {
         let lot = nouveaux.slice(i, i + 200);
         let { error } = await supabase.from("produits").insert(lot);
-        if (error && estIndisponible(error) && avecGros) {
-          // Base pas encore migrée : on réimporte sans les colonnes de gros
-          ({ error } = await supabase.from("produits").insert(lot.map(sansGros)));
+        if (error && estIndisponible(error) && (avecGros || avecExtras)) {
+          // Base pas encore migrée : on réimporte sans les colonnes optionnelles
+          ({ error } = await supabase.from("produits").insert(lot.map(allege)));
         }
         if (error) throw error;
       }
@@ -200,10 +251,17 @@ export default function ImportStock({ produits, boutiqueId, onRefresh, onStatut,
           if (p.categorie) patch.categorie = p.categorie;
           if (p.reference_oem) patch.reference_oem = p.reference_oem;
           if (p.code_barre) patch.code_barre = p.code_barre;
+          /* On ne met à jour que ce que le commerçant a RÉELLEMENT
+             mappé : sans ce garde, un fichier sans colonne « frais »
+             remettrait à zéro des frais déjà saisis à la main. */
+          if (mapping.unites_par_carton != null) patch.unites_par_carton = p.unites_par_carton;
+          if (mapping.frais_unitaire != null) patch.frais_unitaire = p.frais_unitaire;
+          if (mapping.seuil_alerte != null) patch.seuil_alerte = p.seuil_alerte;
+          if (mapping.compatibilite != null) patch.compatibilite = p.compatibilite;
           let { error } = await supabase.from("produits").update(patch).eq("id", exist.id);
           if (error && estIndisponible(error)) {
             // Base pas encore migrée : on met à jour sans les colonnes de gros
-            ({ error } = await supabase.from("produits").update(sansGros(patch)).eq("id", exist.id));
+            ({ error } = await supabase.from("produits").update(allege(patch)).eq("id", exist.id));
           }
           if (!error) majFaites++;
         }
