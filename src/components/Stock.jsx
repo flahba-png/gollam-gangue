@@ -14,6 +14,7 @@ import { estIndisponible } from "../fallback";
 import { msgErreur } from "../erreurs";
 import { EtatVide } from "./Etats";
 const ImportStock = lazy(() => import("./ImportStock"));
+import { exporterStockExcel } from "../exportStock";
 
 // Au-delà de ce nombre de jours sans vente ni entrée, l'article est signalé :
 // c'est de l'argent immobilisé sur une étagère.
@@ -502,6 +503,32 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
           <Icone nom="entrees" taille={16} />Importer depuis Excel / CSV
         </button>
       )}
+
+      {/* L'EXPORT DU STOCK — 23 déc. 2026, demandé par le patron :
+          « dans les stocks, on doit pouvoir exporter l'information du
+          stock comme un fichier Excel ».
+
+          ON EXPORTE CE QUI EST AFFICHÉ (`produitsFiltres`), pas tout le stock.
+          Le commerçant qui a cherché « frein » et tapé Exporter attend
+          les freins. Lui donner les 3 719 articles serait le trahir en
+          silence — et c'est le genre de fichier qu'on n'ouvre jamais
+          pour vérifier.
+
+          LE BOUTON EST VISIBLE PAR TOUT LE MONDE, mais ce qu'il écrit
+          dépend de `voirPrixAchat` : un vendeur obtient le stock et les
+          prix de vente, jamais le prix d'achat ni la marge. Voir
+          exportStock.js — c'est le point sensible de ce chantier. */}
+      <button onClick={() => {
+        const n = exporterStockExcel(produitsFiltres, { boutique, voirPrixAchat });
+        /* ON DIT COMBIEN DE LIGNES. « ✅ Exporté » ne confirme rien : le
+           commerçant ne saurait pas si son fichier est complet. */
+        onStatut && onStatut(n === 0
+          ? "⚠️ Aucun article à exporter : ton filtre ne laisse rien passer."
+          : `✅ ${n} article(s) exportés${voirPrixAchat ? " (prix d'achat compris)" : ""}.`);
+      }}
+        style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", padding: 12, marginBottom: 10, background: C.blue + "18", color: C.blue, border: "none", borderRadius: R.bouton, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
+        <Icone nom="sorties" taille={16} />Exporter vers Excel
+      </button>
 
       {onTransfer && (
         <button onClick={onTransfer}
