@@ -145,7 +145,11 @@ export const corpsBonInventaire = ({ produits = [], boutique = null,
 export const imprimerBonInventaire = ({ produits = [], boutique = null,
   avecTheorique = false, date = new Date() }) =>
   ouvrirImpression({
-    titre: `Bon d'inventaire — ${boutique?.nom || ""}`,
+    /* LE TITRE EST DU HTML, PAS DU TEXTE. Il part dans <title> ET dans
+       la barre de retour. `ouvrirImpression` nomme d'ailleurs son
+       paramètre `titreEchappe` : le contrat était écrit, il n'était
+       simplement pas tenu ici. */
+    titre: `Bon d'inventaire — ${esc(boutique?.nom || "")}`,
     styles: STYLES,
     corps: corpsBonInventaire({ produits, boutique, avecTheorique, date }),
   });

@@ -91,10 +91,21 @@ export const imprimerDossierActivite = (historique, credits, produits, boutique,
       <td class="r">${m.jours}</td>
     </tr>`).join("");
 
+  /* CES TROIS CHAMPS PARTAIENT DANS LE HTML SANS ÊTRE ÉCHAPPÉS.
+     Trouvé le 23 déc. 2026 en revue de sécurité.
+
+     `ident` est inséré tel quel plus bas, parce que le séparateur
+     `&nbsp;·&nbsp;` est du HTML voulu. Mais les VALEURS, elles, sont
+     saisies à la main par le commerçant : il faut les échapper une par
+     une, pas renoncer à échapper l'ensemble.
+
+     La fenêtre d'impression tourne sur le même domaine que
+     l'application, donc avec la session ouverte. Tout ce qui s'y
+     exécute a les droits de qui l'a ouverte. */
   const ident = [
-    boutique?.statut_juridique ? `Forme : ${boutique.statut_juridique}` : "",
-    boutique?.rccm ? `RCCM : ${boutique.rccm}` : "",
-    boutique?.ncc ? `NCC : ${boutique.ncc}` : "",
+    boutique?.statut_juridique ? `Forme : ${esc(boutique.statut_juridique)}` : "",
+    boutique?.rccm ? `RCCM : ${esc(boutique.rccm)}` : "",
+    boutique?.ncc ? `NCC : ${esc(boutique.ncc)}` : "",
   ].filter(Boolean).join(" &nbsp;·&nbsp; ");
 
   const w = window.open("", "_blank", "width=860,height=960");
