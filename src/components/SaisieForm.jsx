@@ -193,12 +193,12 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
     return messagePrix(verdictPrix(l.pu, p), voirPrixAchat);
   };
 
-  /* Le vendeur est ARRÊTÉ ; le patron est seulement prévenu. Écouler un
-     stock mort à perte est parfois la bonne décision — mais ce n'est pas
-     au vendeur de la prendre, il ne voit pas les coûts. */
+  /* PERSONNE NE VEND AU COÛT OU EN DESSOUS — décision du patron, le
+     23 déc. 2026 : « on doit vendre pour pouvoir gagner dessus ». Voir
+     prixPlancher.js pour ce qui lui a été dit avant qu'il tranche. */
   const lignesBloquees = panier.filter(l => {
     const p = produitDe(l?.produitId);
-    return p && estBloque(verdictPrix(l.pu, p), voirPrixAchat);
+    return p && estBloque(verdictPrix(l.pu, p));
   });
 
   const perte = pertePanier(panier, produits);
@@ -269,9 +269,14 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
        aucun moyen de juger. Le patron, lui, a vu la perte exacte sur
        chaque ligne et passe. */
     if (lignesBloquees.length > 0) {
-      msgAlerte(lignesBloquees.length === 1
-        ? `« ${lignesBloquees[0].nom} » : prix trop bas. Demande au patron.`
-        : `${lignesBloquees.length} articles sont à un prix trop bas. Demande au patron.`);
+      const un = lignesBloquees.length === 1;
+      msgAlerte(voirPrixAchat
+        ? (un
+            ? `« ${lignesBloquees[0].nom} » est au coût ou en dessous. Remonte le prix.`
+            : `${lignesBloquees.length} articles sont au coût ou en dessous. Remonte les prix.`)
+        : (un
+            ? `« ${lignesBloquees[0].nom} » : prix trop bas. Demande au patron.`
+            : `${lignesBloquees.length} articles sont à un prix trop bas. Demande au patron.`));
       return;
     }
 
@@ -790,11 +795,11 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
           background: C.red + "18", border: `1px solid ${C.red}55` }}>
           <div style={{ color: C.red, fontWeight: 700, fontSize: 12, marginBottom: 3 }}>
             <Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-            CETTE VENTE PERD {fmt(perte.perte)}
+            VENTE REFUSÉE : {fmt(perte.perte)} DE PERTE
           </div>
           <div style={{ color: C.muted, fontSize: 11 }}>
-            {perte.nb} article(s) sous leur coût, transport compris.
-            Tu peux continuer si c&apos;est voulu.
+            {perte.nb} article(s) au coût ou en dessous, transport compris.
+            Remonte les prix pour pouvoir enregistrer.
           </div>
         </div>
       )}

@@ -48,14 +48,14 @@ describe("L'alerte sur la ligne", () => {
     poser({ voirPrixAchat: true });
     auPanier();
     fixerPrix(10200);
-    expect(screen.getByText(/À perte : 300 F sous le coût/)).toBeTruthy();
+    expect(screen.getByText(/Refusé — à perte : 300 F sous le coût/)).toBeTruthy();
   });
 
   it("LE VENDEUR EST PRÉVENU SANS AUCUN CHIFFRE", () => {
     poser({ voirPrixAchat: false });
     auPanier();
     fixerPrix(10200);
-    const alerte = screen.getByText(/Demande au patron/);
+    const alerte = screen.getByText(/impossible de vendre/i);
     expect(alerte).toBeTruthy();
     expect(alerte.textContent).not.toMatch(/300|10 ?500/);
   });
@@ -64,18 +64,18 @@ describe("L'alerte sur la ligne", () => {
     poser({ voirPrixAchat: true });
     auPanier();
     fixerPrix(10500);
-    expect(screen.getByText(/Aucun bénéfice/)).toBeTruthy();
+    expect(screen.getByText(/Refusé — aucun bénéfice/)).toBeTruthy();
   });
 
   it("un prix correct n'affiche rien", () => {
     poser({ voirPrixAchat: true });
     auPanier();
     fixerPrix(15000);
-    expect(screen.queryByText(/À perte|Aucun bénéfice|Demande au patron/)).toBeNull();
+    expect(screen.queryByText(/Refusé|impossible de vendre/i)).toBeNull();
   });
 });
 
-describe("Qui peut enregistrer", () => {
+describe("Personne n'enregistre une vente à perte", () => {
   it("LE VENDEUR EST ARRÊTÉ", () => {
     const { onSubmit } = poser({ voirPrixAchat: false });
     auPanier();
@@ -84,12 +84,22 @@ describe("Qui peut enregistrer", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("LE PATRON PASSE : écouler un stock mort est parfois la bonne décision", () => {
+  it("ET LE PATRON AUSSI — décision du 23 déc. 2026", () => {
+    /* « Un blocage net, parce qu'on doit vendre pour pouvoir gagner
+       dessus. » Un bandeau qu'on peut ignorer ne protège rien. */
     const { onSubmit } = poser({ voirPrixAchat: true });
     auPanier();
     fixerPrix(9000);
     fireEvent.submit(document.querySelector("form"));
-    expect(onSubmit).toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("AU COÛT EXACT NON PLUS", () => {
+    const { onSubmit } = poser({ voirPrixAchat: true });
+    auPanier();
+    fixerPrix(10500);
+    fireEvent.submit(document.querySelector("form"));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("et le vendeur enregistre normalement un prix correct", () => {
@@ -102,18 +112,18 @@ describe("Qui peut enregistrer", () => {
 });
 
 describe("Le total de la perte", () => {
-  it("S'AFFICHE AVANT D'ENREGISTRER, pour le patron", () => {
+  it("DIT QUE LA VENTE EST REFUSÉE ET COMBIEN", () => {
     /* Ligne par ligne, 300 F ne font pas lever la tête. Le total, si. */
     poser({ voirPrixAchat: true });
     auPanier();
     fixerPrix(10200);
-    expect(screen.getByText(/CETTE VENTE PERD/)).toBeTruthy();
+    expect(screen.getByText(/VENTE REFUSÉE/)).toBeTruthy();
   });
 
-  it("et pas au vendeur : chaque ligne fautive lui est déjà bloquée", () => {
+  it("et pas au vendeur : le montant lui donnerait le prix d'achat", () => {
     poser({ voirPrixAchat: false });
     auPanier();
     fixerPrix(10200);
-    expect(screen.queryByText(/CETTE VENTE PERD/)).toBeNull();
+    expect(screen.queryByText(/VENTE REFUSÉE/)).toBeNull();
   });
 });

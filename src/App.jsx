@@ -2081,7 +2081,7 @@ export default function App() {
         )}
         {onglet === "credits" && <Credits credits={credits} kpi={kpi} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onStatut={setStatut} boutique={boutique} clientsConnus={clientsConnus} monNom={monNom} />}
         {onglet === "documents" && ouvert("documents") && (
-            <Documents produits={produits} taxes={taxes} boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} tranches={tranches} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} monNom={monNom} onStatut={setStatut} onRefresh={chargerDonnees} prefill={docPrefill} onPrefillDone={() => setDocPrefill(null)} />
+            <Documents produits={produits} taxes={taxes} boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} tranches={tranches} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} monNom={monNom} onStatut={setStatut} onRefresh={chargerDonnees} prefill={docPrefill} onPrefillDone={() => setDocPrefill(null)} voirPrixAchat={perms.prix_achat_voir} />
         )}
         {onglet === "chat" && ouvert("messages") && (
           vueGlobale ? (

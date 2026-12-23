@@ -66,28 +66,40 @@ describe("Le verdict sur un prix", () => {
   });
 });
 
-describe("Qui est arrêté, qui est prévenu", () => {
-  it("LE VENDEUR NE PEUT PAS VENDRE À PERTE", () => {
-    expect(estBloque(verdictPrix(9000, ARTICLE), false)).toBe(true);
-    expect(estBloque(verdictPrix(10500, ARTICLE), false)).toBe(true);
+describe("Qui est arrêté : TOUT LE MONDE", () => {
+  /* Première version : le vendeur bloqué, le patron seulement prévenu
+     par un bandeau. Il a essayé, et il a tranché le 23 déc. 2026 : « un
+     blocage net, parce qu'on doit vendre pour pouvoir gagner dessus ».
+     Un avertissement qu'on peut ignorer d'un geste n'est pas un
+     garde-fou, c'est une décoration. */
+
+  it("LE VENDEUR NE PEUT PAS", () => {
+    expect(estBloque(verdictPrix(9000, ARTICLE))).toBe(true);
+    expect(estBloque(verdictPrix(10500, ARTICLE))).toBe(true);
   });
 
-  it("LE PATRON LE PEUT : écouler un stock mort est parfois la bonne décision", () => {
-    expect(estBloque(verdictPrix(9000, ARTICLE), true)).toBe(false);
+  it("ET LE PATRON NON PLUS", () => {
+    /* La mutation à craindre : quelqu'un rebranche une exception « juste
+       pour le patron », et on revient exactement à ce qu'il a refusé. */
+    expect(estBloque(verdictPrix(9000, ARTICLE), true)).toBe(true);
+    expect(estBloque(verdictPrix(10500, ARTICLE), true)).toBe(true);
   });
 
-  it("et personne n'est arrêté sur un prix correct", () => {
-    expect(estBloque(verdictPrix(12000, ARTICLE), false)).toBe(false);
+  it("personne n'est arrêté sur un prix correct", () => {
+    expect(estBloque(verdictPrix(12000, ARTICLE))).toBe(false);
   });
 
-  it("ni sur un article au coût inconnu", () => {
-    expect(estBloque(verdictPrix(1, SANS_COUT), false)).toBe(false);
+  it("NI SUR UN ARTICLE AU COÛT INCONNU", () => {
+    /* Un catalogue mal renseigné bloquerait sinon des ventes normales,
+       et le commerçant contournerait le garde au lieu de s'y fier. */
+    expect(estBloque(verdictPrix(1, SANS_COUT))).toBe(false);
   });
 });
 
 describe("Les messages", () => {
-  it("LE PATRON VOIT LE MONTANT EXACT", () => {
+  it("LE PATRON VOIT LE MONTANT EXACT, ET QUE C'EST REFUSÉ", () => {
     const m = messagePrix(verdictPrix(10200, ARTICLE), true);
+    expect(m).toMatch(/Refusé/);
     expect(m).toMatch(/300/);
     expect(m).toMatch(/transport compris/);
   });
@@ -96,7 +108,7 @@ describe("Les messages", () => {
     /* Lui donner le montant de la perte revient à lui donner le prix
        d'achat : il suffit d'une soustraction. */
     const m = messagePrix(verdictPrix(10200, ARTICLE), false);
-    expect(m).toMatch(/Demande au patron/);
+    expect(m).toMatch(/impossible de vendre/i);
     expect(m).not.toMatch(/300/);
     expect(m).not.toMatch(/10500|10 500/);
   });

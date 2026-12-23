@@ -14,7 +14,7 @@
    choisir plusieurs articles de suite compte juste, et que cet écran
    n'enregistre jamais rien lui-même. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import CatalogueArticles from "../components/CatalogueArticles";
@@ -425,5 +425,73 @@ describe("LA PHOTO RÉTRÉCIT, PAS LA CARTE", () => {
        serait tombée dans le vide. */
     const s = SRC();
     expect(s).toMatch(/position: "absolute", top: 7, right: 7/);
+  });
+});
+
+describe("AGRANDIR LA PHOTO D'UN ARTICLE", () => {
+  /* Le patron, le 23 déc. 2026, après le passage à la vignette de 52 px :
+     « comme ça, on doit pouvoir visualiser l'article ou bien ».
+
+     La question était juste. Une liste compacte où l'on n'identifie plus
+     rien ne vaut pas mieux qu'une liste trop longue — on aurait échangé
+     un défaut contre un autre. */
+
+  /* Les articles de la suite n'ont pas de photo : sans vignette, il n'y
+     a pas de bouton d'agrandissement, et le test ne prouverait rien. */
+  const PHOTO = "data:image/png;base64,iVBORw0KGgo=";
+  const avecPhoto = (props = {}) => poser({ vignettes: { 1: PHOTO }, ...props });
+  const toucherPhoto = (user) => user.click(screen.getByLabelText(/Agrandir la photo de/));
+
+  it("TOUCHER LA PHOTO L'AGRANDIT", async () => {
+    const { user } = avecPhoto();
+    await toucherPhoto(user);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("ET N'AJOUTE PAS L'ARTICLE AU PANIER", async () => {
+    /* Hésiter sur un article ne doit pas l'acheter. C'est un geste
+       séparé, comme le haut-parleur juste à côté. */
+    const { onAjouter, user } = avecPhoto();
+    await toucherPhoto(user);
+    expect(onAjouter).not.toHaveBeenCalled();
+  });
+
+  it("l'écran nomme l'article, son prix et son stock", async () => {
+    const { user } = avecPhoto();
+    const bouton = screen.getByLabelText(/Agrandir la photo de/);
+    const nom = bouton.getAttribute("aria-label").replace(/^Agrandir la photo de /, "");
+    await user.click(bouton);
+    const boite = screen.getByRole("dialog");
+    expect(boite.textContent).toContain(nom);
+    expect(boite.textContent).toMatch(/stock|rupture/i);
+  });
+
+  it("ON PEUT AJOUTER DEPUIS L'AGRANDISSEMENT", async () => {
+    /* Sinon il faudrait fermer, retrouver la carte dans la grille et
+       toucher à nouveau — trois gestes pour un seul besoin. */
+    const { onAjouter, user } = avecPhoto();
+    await toucherPhoto(user);
+    const boite = screen.getByRole("dialog");
+    await user.click(within(boite).getByText("Ajouter"));
+    expect(onAjouter).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("et « Fermer » ne met rien au panier", async () => {
+    const { onAjouter, user } = avecPhoto();
+    await toucherPhoto(user);
+    await user.click(within(screen.getByRole("dialog")).getByText("Fermer"));
+    expect(onAjouter).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("ON AGRANDIT LA VIGNETTE, SANS ALLER CHERCHER LA PHOTO PLEINE", () => {
+    /* Une requête et quelques centaines de kilo-octets à chaque
+       hésitation, sur une connexion qui se paie au mégaoctet et qui
+       tombe. La vignette fait 320 px : à 300 px à l'écran elle suffit,
+       et l'agrandissement marche hors ligne. */
+    const s = readFileSync("src/components/CatalogueArticles.jsx", "utf8");
+    expect(s).toMatch(/src=\{vignetteDeGroupe\(agrandi, vignettes\)\}/);
+    expect(s).not.toMatch(/from\("produits"\)/);
   });
 });

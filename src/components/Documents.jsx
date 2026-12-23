@@ -15,10 +15,11 @@ import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
 import { useCouche } from "../couches";
 import { imprimerDocument, envoyerDocumentWhatsApp, envoyerDocumentSMS, LIBELLE_DOC, PLURIEL_DOC, texteDocument } from "../documents";
 import { t } from "../i18n";
+import { verdictPrix, messagePrix, estBloque } from "../prixPlancher";
 
 const PREFIX = { devis: "DEV", facture: "FAC", bon_livraison: "BL" };
 
-export default function Documents({ produits, taxes = [], vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, boutiqueIds = null, nomsBoutiques = {}, tranches = [], credits = [], historique = [], clientsExtra = [], monNom = "", onStatut, onRefresh, prefill, onPrefillDone }) {
+export default function Documents({ produits, taxes = [], vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, boutiqueIds = null, nomsBoutiques = {}, tranches = [], credits = [], historique = [], clientsExtra = [], monNom = "", onStatut, onRefresh, prefill, onPrefillDone, voirPrixAchat = false }) {
   const TYPES = [
     { id: "devis", label: t("devis"), icone: "devis" },
     { id: "facture", label: t("facture"), icone: "recu" }, // identifiant "facture" conservé en base
@@ -271,8 +272,42 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
     return `✅ ${libelle} ${num} créé. Stock sorti : ${r.resume}.`;
   };
 
+  /* LE PRIX PLANCHER, ICI AUSSI — 23 déc. 2026.
+
+     Il n'avait été branché que sur l'écran de vente. Le bon de vente et
+     le bon de commande fixent pourtant les mêmes prix sur les mêmes
+     articles, et n'avaient AUCUN contrôle : le patron a fait son essai
+     par là, et tout est passé.
+
+     Une protection qui ne couvre qu'un chemin sur deux est pire qu'une
+     absence de protection, parce qu'on se croit couvert. */
+  const produitDeLigne = (l) => produits.find(p => String(p.id) === String(l?.produitId));
+
+  const alertePrix = (l) => {
+    const p = produitDeLigne(l);
+    if (!p) return null;
+    return messagePrix(verdictPrix(l.pu, p), voirPrixAchat);
+  };
+
+  const lignesBloquees = lignes.filter(l => {
+    const p = produitDeLigne(l);
+    return p && estBloque(verdictPrix(l.pu, p));
+  });
+
   const enregistrer = async () => {
     if (lignes.length === 0) { onStatut("⚠️ Ajoute au moins une ligne."); return; }
+
+    if (lignesBloquees.length > 0) {
+      const un = lignesBloquees.length === 1;
+      onStatut(voirPrixAchat
+        ? (un
+            ? `⚠️ « ${lignesBloquees[0].nom} » est au coût ou en dessous. Remonte le prix.`
+            : `⚠️ ${lignesBloquees.length} lignes sont au coût ou en dessous. Remonte les prix.`)
+        : (un
+            ? `⚠️ « ${lignesBloquees[0].nom} » : prix trop bas. Demande au patron.`
+            : `⚠️ ${lignesBloquees.length} lignes sont à un prix trop bas. Demande au patron.`));
+      return;
+    }
     setEnCours(true);
     const numero = await prochainNumero(type);
     /* Mieux vaut un document non créé qu'un document au numéro d'un
@@ -720,6 +755,16 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
                   style={{ ...inp, width: 76, padding: "4px 6px", textAlign: "right" }} />
                 <button onClick={() => setLignes(prev => prev.filter((_, j) => j !== i))} aria-label={`Retirer ${l.nom}`} style={{ background: C.red + "22", color: C.red, border: "none", borderRadius: 8, padding: "8px 11px", cursor: "pointer", fontSize: 13 }}><Icone nom="fermer" taille={16} /></button>
               </div>
+              {/* L'ALERTE SOUS LA LIGNE QU'ELLE CONCERNE, là où le doigt
+                  vient de taper. Un message en bas de l'écran arriverait
+                  après que le commerçant est passé à l'article suivant. */}
+              {alertePrix(l) && (
+                <div style={{ marginTop: 5, padding: "6px 8px", borderRadius: 6,
+                  background: C.red + "18", color: C.red, fontSize: 11, fontWeight: 600 }}>
+                  <Icone nom="alerte" taille={12} style={{ verticalAlign: -2, marginRight: 5 }} />
+                  {alertePrix(l)}
+                </div>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 3 }}>
                 <span style={{ color: C.muted }}>{l.qte} × {fmt(l.pu)} = <strong style={{ color: C.text }}>{fmt(l.qte * l.pu)}</strong></span>
                 {l.aPaliers && (

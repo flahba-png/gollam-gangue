@@ -32,6 +32,25 @@ import { useCouche } from "../couches";
 export default function CatalogueArticles({
   produits = [], vignettes = {}, avecVoix, chargerVoix, panier = [], onAjouter, onFermer,
 }) {
+  /* AGRANDIR LA PHOTO — 23 déc. 2026.
+
+     La vignette est passée à 52 px pour raccourcir la carte. Le patron a
+     posé la bonne question : « comme ça, on doit pouvoir visualiser
+     l'article ou bien ». Oui — sinon on a échangé une liste trop longue
+     contre une liste où l'on n'identifie plus rien.
+
+     ON AGRANDIT LA VIGNETTE, ON NE VA PAS CHERCHER LA PHOTO PLEINE.
+     La vignette fait 320 px (VIGNETTE_PX dans Stock.jsx) : affichée à
+     300 px sur un téléphone, elle est nette. Aller chercher la photo
+     d'origine coûterait une requête et quelques centaines de kilo-octets
+     à chaque hésitation — sur une connexion qui se paie au mégaoctet,
+     et qui tombe. Comme ça, l'agrandissement marche HORS LIGNE.
+
+     TOUCHER LA PHOTO N'AJOUTE PAS AU PANIER. C'est un geste séparé, comme
+     le haut-parleur juste à côté : hésiter sur un article ne doit pas
+     l'acheter. */
+  const [agrandi, setAgrandi] = useState(null);
+
   /* LE HAUT-PARLEUR RESTE. Cet écran est fait pour qui ne lit pas : lui
      retirer la possibilité d'entendre le nom de l'article serait exactement
      le mauvais échange. */
@@ -246,9 +265,15 @@ export default function CatalogueArticles({
                       s'écraser quand le nom est long. */}
                   <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
                     {img
-                      ? <img src={img} alt="" loading="lazy"
-                          style={{ width: 52, height: 52, objectFit: "cover", borderRadius: 7,
-                            display: "block", flexShrink: 0 }} />
+                      ? <span role="button" tabIndex={0}
+                          aria-label={`Agrandir la photo de ${g.nom}`}
+                          onClick={e => { e.stopPropagation(); setAgrandi(g); }}
+                          onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setAgrandi(g); } }}
+                          style={{ display: "block", flexShrink: 0, cursor: "zoom-in", position: "relative" }}>
+                          <img src={img} alt="" loading="lazy"
+                            style={{ width: 52, height: 52, objectFit: "cover", borderRadius: 7,
+                              display: "block", flexShrink: 0 }} />
+                        </span>
                       : <div style={{
                           width: 52, height: 52, borderRadius: 7, background: C.surface2, flexShrink: 0,
                           display: "flex", alignItems: "center", justifyContent: "center", color: C.muted,
@@ -325,6 +350,59 @@ export default function CatalogueArticles({
                    le patron a eu le doute lui-même le 19 déc. 2026, donc les
                    commerçants l'auront. « Valider » dit ce que la personne
                    croit faire : je confirme mon choix. */}Valider</button>
+        </div>
+      )}
+
+      {/* LA PHOTO EN GRAND.
+
+          Le geste qui rend la petite vignette acceptable : on hésite, on
+          touche, on voit. L'article est nommé, chiffré, et on peut
+          l'ajouter de là — sinon il faudrait fermer, retrouver la carte
+          dans la grille, et toucher à nouveau. */}
+      {agrandi && (
+        <div role="dialog" aria-label={`Photo de ${agrandi.nom}`}
+          onClick={() => setAgrandi(null)}
+          style={{
+            position: "fixed", inset: 0, zIndex: 60, background: "#000000E6",
+            display: "flex", flexDirection: "column", alignItems: "center",
+            justifyContent: "center", padding: 20, gap: 14,
+          }}>
+          <img src={vignetteDeGroupe(agrandi, vignettes)} alt={`Photo de ${agrandi.nom}`}
+            style={{ width: "100%", maxWidth: 320, aspectRatio: "1 / 1",
+              objectFit: "cover", borderRadius: 12, display: "block" }} />
+
+          <div style={{ textAlign: "center", maxWidth: 320 }}>
+            <div style={{ color: "#FFFFFF", fontSize: 16, fontWeight: 600, lineHeight: 1.3 }}>
+              {agrandi.nom}
+            </div>
+            <div style={{ color: C.green, fontSize: 20, fontWeight: "bold", marginTop: 5 }}>
+              {fmt(agrandi.prix_vente || 0)}
+            </div>
+            <div style={{ fontSize: 12, fontWeight: "bold", marginTop: 2,
+              color: (agrandi.stockTotal || 0) <= 0 ? C.red : "#FFFFFF99" }}>
+              {(agrandi.stockTotal || 0) <= 0 ? "rupture" : `stock ${agrandi.stockTotal}`}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 10, width: "100%", maxWidth: 320 }}>
+            {/* FERMER EST À GAUCHE ET AJOUTER À DROITE, comme partout
+                ailleurs dans l'application : le geste qui engage est
+                toujours du même côté, sinon on l'apprend par l'erreur. */}
+            <button type="button" onClick={e => { e.stopPropagation(); setAgrandi(null); }}
+              style={{ flex: 1, padding: "12px 10px", borderRadius: 9, fontSize: 14,
+                border: `1px solid #FFFFFF44`, background: "transparent",
+                color: "#FFFFFF", cursor: "pointer" }}>
+              Fermer
+            </button>
+            <button type="button"
+              onClick={e => { e.stopPropagation(); onAjouter && onAjouter(agrandi); setAgrandi(null); }}
+              aria-label={`Ajouter ${agrandi.nom}`}
+              style={{ flex: 1, padding: "12px 10px", borderRadius: 9, fontSize: 14,
+                border: "none", background: C.green, color: "#FFFFFF",
+                fontWeight: "bold", cursor: "pointer" }}>
+              Ajouter
+            </button>
+          </div>
         </div>
       )}
     </div>

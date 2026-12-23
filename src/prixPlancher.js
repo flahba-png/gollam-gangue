@@ -16,16 +16,27 @@
    seul prix d'achat laisserait passer des ventes qui perdent le prix du
    camion — et c'est justement là que la perte est invisible.
 
-   ─── ON PRÉVIENT, ON NE BLOQUE PAS LE PATRON ───────────────────────────
+   ─── PERSONNE NE PASSE, PAS MÊME LE PATRON ─────────────────────────────
 
-   Vendre à perte est parfois la bonne décision : écouler un stock mort,
-   un geste pour un gros client, un article abîmé. Bloquer le patron
-   rendrait l'application inutilisable au moment précis où il sait ce
-   qu'il fait. On lui montre la perte exacte et on le laisse décider.
+   Première version : le vendeur était arrêté, le patron seulement
+   prévenu par un bandeau. Il a essayé, et il a tranché le 23 déc. 2026 :
+   « un blocage net, parce qu'on doit vendre pour pouvoir gagner dessus ».
 
-   LE VENDEUR, LUI, EST ARRÊTÉ. Ce n'est pas sa décision à prendre : il
-   ne voit pas les prix d'achat et n'a aucun moyen de juger. Il doit
-   demander.
+   C'est son commerce et c'est la règle qu'il veut. On l'applique
+   entièrement : au coût ou en dessous, l'enregistrement est refusé, quel
+   que soit le rôle.
+
+   L'OBJECTION QUI LUI A ÉTÉ FAITE, ET QU'IL A ÉCARTÉE : pour écouler un
+   stock mort, il n'a plus que le choix de baisser le prix d'achat de
+   l'article — ce qui fausserait sa marge sur tous les calculs, passés et
+   futurs. Elle lui a été dite avant qu'il décide. Si ce contournement
+   apparaît un jour dans le journal des modifications, c'est ici qu'il
+   faut revenir : la bonne réponse serait alors un motif de démarque
+   enregistré, pas un assouplissement de ce garde.
+
+   CE QUI RESTE DIFFÉRENT SELON LE RÔLE : le MESSAGE. Le patron voit le
+   montant exact, le vendeur non — le lui donner reviendrait à lui donner
+   le prix d'achat par simple soustraction.
 
    ─── CE QUE CE GARDE NE PEUT PAS FAIRE ─────────────────────────────────
 
@@ -64,14 +75,18 @@ export const verdictPrix = (prixVente, produit) => {
   return { niveau: NIVEAUX.perte, cout, ecart: pu - cout };  // négatif
 };
 
-/* Le vendeur est-il arrêté ?
+/* Qui est arrêté ? TOUT LE MONDE.
 
-   `peutVendreAPerte` suit la permission `voirPrixAchat` : celui qui voit
-   les prix d'achat est celui qui peut juger. On ne crée pas une
-   permission de plus — le patron a déjà dit que l'accès aux marges est
-   ce qui distingue les deux rôles. */
-export const estBloque = ({ niveau }, peutVendreAPerte) =>
-  !peutVendreAPerte && (niveau === NIVEAUX.perte || niveau === NIVEAUX.nul);
+   Le second argument est volontairement absent : le laisser inviterait à
+   rebrancher une exception « juste pour le patron », qui est exactement
+   ce que la première version faisait et que le patron a refusé.
+
+   Un coût INCONNU n'arrête personne : un article dont le prix d'achat
+   n'a jamais été saisi n'est pas un article gratuit, et bloquer toutes
+   ses ventes rendrait l'application inutilisable sur un catalogue mal
+   renseigné. */
+export const estBloque = ({ niveau }) =>
+  niveau === NIVEAUX.perte || niveau === NIVEAUX.nul;
 
 /* Le message à afficher.
 
@@ -83,13 +98,15 @@ export const messagePrix = (verdict, peutVendreAPerte) => {
   if (niveau === NIVEAUX.ok || niveau === NIVEAUX.inconnu) return null;
 
   if (!peutVendreAPerte) {
+    /* AUCUN CHIFFRE POUR LE VENDEUR : le montant de la perte lui
+       donnerait le prix d'achat par simple soustraction. */
     return niveau === NIVEAUX.perte
-      ? "Prix trop bas. Demande au patron."
-      : "Ce prix ne laisse aucun bénéfice. Demande au patron.";
+      ? "Prix trop bas : impossible de vendre à ce prix."
+      : "Ce prix ne laisse aucun bénéfice : impossible de vendre à ce prix.";
   }
   return niveau === NIVEAUX.perte
-    ? `À perte : ${Math.abs(ecart)} F sous le coût (${cout} F transport compris).`
-    : `Aucun bénéfice : c'est exactement le coût (${cout} F).`;
+    ? `Refusé — à perte : ${Math.abs(ecart)} F sous le coût (${cout} F transport compris).`
+    : `Refusé — aucun bénéfice : c'est exactement le coût (${cout} F).`;
 };
 
 /* Ce qu'on perd sur un panier entier, pour le prévenir AVANT d'enregistrer.
