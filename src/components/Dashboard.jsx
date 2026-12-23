@@ -79,7 +79,6 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
   const indic = useMemo(() => indicateursPeriode(historique, periode), [historique, periode]);
   const stock = useMemo(() => etatStock(produits || []), [produits]);
 
-  const alertesStock = produits.filter(p => (p.stock || 0) <= 2);
   const creancesEnRetard = useMemo(
     () => credits.filter(c => (c.reste_a_payer || 0) > 0 && ageEnJours(c) >= SEUIL_RETARD),
     [credits]
@@ -355,30 +354,33 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         <BarChart data={chartData} label={`${t("ventes_7j")} (FCFA)`} />
       </div>
 
-      {alertesStock.length > 0 && (
-        <div style={{ ...carte(), padding: 16, marginBottom: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-            <Pastille nom="alerte" ton="rouge" diametre={30} taille={16} />
-            <span style={{ color: C.red, fontWeight: 600, fontSize: 13 }}>{t("alertes_stock")} ({alertesStock.length})</span>
-          </div>
-          {/* Un commerçant avec des centaines d'articles en rupture n'a pas
-              besoin de la liste entière sur l'accueil : le compte est au-dessus,
-              la liste complète est dans l'écran Stock. */}
-          {alertesStock.slice(0, 10).map(p => (
-            <div key={p.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13 }}>
-              <span style={{ color: C.text }}>{p.nom}</span>
-              <span style={{ background: C.red + "14", color: C.red, border: "none", borderRadius: 999, padding: "3px 10px", fontSize: 11, fontWeight: 600 }}>
-                {p.stock} unité(s)
-              </span>
-            </div>
-          ))}
-          {alertesStock.length > 10 && (
-            <div style={{ color: C.muted, fontSize: 12, paddingTop: 10, fontStyle: "italic" }}>
-              + {alertesStock.length - 10} autre(s) article(s) en rupture — liste complète dans Stock.
-            </div>
-          )}
-        </div>
-      )}
+      {/* LA LISTE « ALERTES STOCK » A ÉTÉ RETIRÉE — 23 déc. 2026.
+
+          Le patron a demandé si elle était encore nécessaire « parce qu'on
+          a À RACHETER et un tableau par pourcentage ». Elle ne l'était
+          plus, et elle MENTAIT.
+
+          Elle filtrait `(p.stock || 0) <= 2` en dur : l'ancienne règle,
+          celle d'avant reassort.js, jamais remise à jour. Donc elle
+          ignorait le `seuil_alerte` réglé par le commerçant, et elle
+          comptait les articles DORMANTS — précisément ce que reassort.js
+          a été écrit pour exclure après que la pastille eut annoncé 611
+          choses à faire.
+
+          Trois affichages se disputaient la même question, et deux
+          d'entre eux ne s'accordaient pas :
+            - ÉTAT DU STOCK (ci-dessus) dit COMBIEN, en proportion ;
+            - « À racheter » dit QUOI, avec la règle juste
+              (aReassortir = estBas && !estDormant) ;
+            - cette liste montrait 10 noms pris dans l'ordre de la base,
+              ni les plus urgents ni les plus vendus — un échantillon sans
+              signification sur 3 719 articles.
+
+          NE PAS LA REMETTRE. Si l'accueil doit un jour nommer des
+          articles, il doit passer par `aReassortir` de reassort.js, pas
+          par un second filtre écrit à la main : « deux copies finissent
+          toujours par diverger » est le commentaire d'en-tête de ce
+          fichier-là, à propos du même bug déjà corrigé une fois. */}
 
       <div style={{ ...carte(), padding: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>

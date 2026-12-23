@@ -50,13 +50,27 @@ describe("Un gros stock ne doit pas bloquer l'écran", () => {
     expect(document.body.textContent, "et le reste doit rester accessible").toMatch(/de plus/);
   });
 
-  it("n'affiche pas des centaines d'alertes de rupture sur l'accueil", () => {
+  it("NE NOMME AUCUN ARTICLE SUR L'ACCUEIL — et dit quand même l'ampleur", () => {
+    /* Ce garde visait d'abord « pas des CENTAINES d'alertes ». Depuis le
+       23 déc. 2026, l'accueil n'en nomme plus AUCUN : la liste
+       « Alertes stock » a été retirée parce qu'elle doublait « À
+       racheter » avec une règle périmée (voir
+       dashboard.une.seule.regle.test.js).
+
+       L'intention de performance est donc dépassée, pas abandonnée — et
+       elle vaut toujours d'être tenue : si quelqu'un remet une liste un
+       jour, elle ne doit pas poser 800 lignes. */
     render(<Dashboard kpi={{ ca: 1, benefice: 1, dettes: 1, ventes: 1 }} produits={PROD}
       historique={HIST} credits={[]} boutique={B} boutiqueActive={B} onStatut={()=>{}} onRefresh={()=>{}} perms={{}} estPatron />);
-    const alertes = lignesPosees(/ARTICLE \d+/g);
+    const nommes = lignesPosees(/ARTICLE \d+/g);
 
-    expect(alertes, `${alertes} articles en rupture listés d'un coup sur l'accueil`).toBeLessThan(60);
-    expect(document.body.textContent).toMatch(/en rupture/);
+    expect(nommes, `${nommes} articles nommés sur l'accueil : la liste est revenue`).toBe(0);
+
+    /* L'AMPLEUR, ELLE, DOIT RESTER LISIBLE. Retirer la liste ne doit pas
+       avoir rendu l'accueil muet sur le stock : c'est la barre de
+       proportions qui porte l'information maintenant. */
+    expect(document.body.textContent).toMatch(/ÉTAT DU STOCK/);
+    expect(document.body.textContent).toMatch(/en rupture/i);
   });
 
   it("affiche l'historique de 5000 opérations sans tout rendre", () => {

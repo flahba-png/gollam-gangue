@@ -100,7 +100,6 @@ export const TRADUCTIONS = {
   creances:         { fr: "Créances clients", en: "Receivables", bm: "", ff: "" },
   caisse_par_mode:  { fr: "Caisse par mode de paiement", en: "Cash by payment method", bm: "", ff: "" },
   ventes_7j:        { fr: "Ventes — 7 derniers jours", en: "Sales — last 7 days", bm: "", ff: "" },
-  alertes_stock:    { fr: "Alertes stock bas", en: "Low stock alerts", bm: "", ff: "" },
   dernieres_operations: { fr: "Dernières opérations", en: "Recent activity", bm: "", ff: "" },
   aucune_operation: { fr: "Aucune opération enregistrée.", en: "No activity yet.", bm: "", ff: "" },
 
