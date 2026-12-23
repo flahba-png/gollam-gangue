@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { C, fmt , styleCarte} from "../theme";
+import { estSortie } from "../caisse";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { EtatVide } from "./Etats";
@@ -75,6 +76,9 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
             <option value="tous">Tout</option>
             <option value="vente">Ventes</option>
             <option value="depense">Dépenses</option>
+            {/* Nouveau type (23 déc. 2026) : l'argent versé aux
+                fournisseurs sort de la caisse sans être une charge. */}
+            <option value="paiement_fournisseur">Paiements fournisseurs</option>
             <option value="ajout">Ajouts stock</option>
             <option value="transfert">Transferts</option>
             <option value="retour">Retours</option>
@@ -95,6 +99,12 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
         {[
           { label: "VENTES", value: histoFiltre.filter(h => h.type === "vente").reduce((s, h) => s + (h.montant || 0), 0), color: C.green },
           { label: "DÉPENSES", value: histoFiltre.filter(h => h.type === "depense").reduce((s, h) => s + (h.montant || 0), 0), color: C.red },
+          /* COMPTÉ À PART DES DÉPENSES, ET C'EST VOULU. Les additionner
+             laisserait croire que le bénéfice en tient compte, alors
+             qu'un paiement fournisseur n'est pas une charge : le coût de
+             la marchandise est déjà déduit dans la marge. Voir
+             caisse.js. */
+          { label: "FOURNISSEURS", value: histoFiltre.filter(h => h.type === "paiement_fournisseur").reduce((s, h) => s + (h.montant || 0), 0), color: C.red },
           { label: "OPÉRATIONS", value: histoFiltre.length, color: C.text, isCnt: true },
         ].map(({ label, value, color, isCnt }) => (
           <div key={label} style={{ background: C.surface, padding: 10, borderRadius: 8, border: `1px solid ${C.border}`, textAlign: "center" }}>
@@ -124,7 +134,7 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
                   <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
                     {h.heure} · {h.date_iso}
                     {(h.details_facture?.beneficiaire || h.vendeur_nom) && (
-                      <span style={{ color: h.type === "depense" ? C.red : C.muted, fontWeight: h.type === "depense" ? "bold" : "normal" }}>
+                      <span style={{ color: estSortie(h) ? C.red : C.muted, fontWeight: estSortie(h) ? "bold" : "normal" }}>
                         {" · "}<Icone nom="personne" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{h.details_facture?.beneficiaire || h.vendeur_nom}
                         {h.details_facture?.beneficiaire && h.vendeur_nom && <span style={{ color: C.muted, fontWeight: "normal" }}> (saisi par {h.vendeur_nom})</span>}
                       </span>

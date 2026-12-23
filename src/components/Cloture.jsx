@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, todayISO, MODES_PAIEMENT, repartitionPaiement , styleCarte} from "../theme";
+import { sortiesEspeces, ecartCaisse } from "../caisse";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
@@ -142,26 +143,76 @@ export default function Cloture({ historique, boutiqueActive, boutiqueIds = null
   }, [historique, dateF, vendeurFiltre]);
 
   const ventesEspeces = totaux.especes || 0;
+
+  /* CE QUI EST SORTI DU TIROIR — ajouté le 23 déc. 2026.
+
+     L'attendu était `fond + ventesEspeces` et ne retenait que les
+     ventes et les retours : les dépenses en espèces sortaient du tiroir
+     sans jamais réduire ce qu'on attendait dedans. Sur les données
+     réelles du patron, ses 4 dépenses étaient TOUTES en espèces
+     (111 000 F) — dont une de 100 000 F, qui lui a annoncé ce soir-là
+     un manque de 100 000 F dans sa caisse.
+
+     Un écart faux est pire qu'une absence d'écart : il accuse
+     quelqu'un. */
+  const sortiesEsp = useMemo(
+    () => sortiesEspeces(historique, { date: dateF, vendeur: vendeurFiltre }),
+    [historique, dateF, vendeurFiltre]);
+
+  /* ON APPELLE ecartCaisse AU LIEU DE LA RECOPIER — 23 déc. 2026.
+
+     Cet écran recalculait l'attendu dans son coin
+     (`fondF + ventesEspeces`) pendant que caisse.js exportait
+     `ecartCaisse`, couverte par douze tests et appelée NULLE PART.
+     Deux définitions du même chiffre, dont la testée n'était pas celle
+     qui s'affichait : en ajoutant les sorties ici, j'allais en
+     fabriquer une troisième.
+
+     Le projet a déjà payé ce prix avec la règle du réassort. La caisse
+     se calcule à un seul endroit. */
   const fondF = Math.max(0, parseInt(fond) || 0);
-  const attendu = fondF + ventesEspeces;
-  const compteF = Math.max(0, parseInt(compte) || 0);
-  const ecart = compteF - attendu;
+  const calc = ecartCaisse({ fond: fondF, ventesEspeces, sorties: sortiesEsp, compte });
+  const attendu = calc.attendu;
+  const compteF = calc.compte ?? 0;
+  /* `ecart` reste un nombre pour l'affichage : ecartCaisse rend null
+     tant que rien n'est tapé, et `cloturer()` refuse déjà ce cas plus
+     haut. Zéro ici ne s'affiche donc jamais comme un vrai écart. */
+  const ecart = calc.ecart ?? 0;
   const totalGlobal = MODES_PAIEMENT.reduce((s, m) => s + (totaux[m.id] || 0), 0);
 
   const cloturer = async () => {
     if (compte === "") { onStatut("⚠️ Saisis le montant compté en caisse."); return; }
     setEnCours(true);
-    const { error: errCloture } = await supabase.from("clotures").insert({
+
+    const ligne = {
       boutique_id: boutiqueActive.id,
       vendeur_nom: vendeurFiltre === "tous" ? "Tous" : vendeurFiltre,
       date: dateF,
       fond_caisse: fondF,
       ventes_especes: ventesEspeces,
+      sorties_especes: sortiesEsp,
       attendu_especes: attendu,
       compte_especes: compteF,
       ecart,
       totaux_modes: totaux,
-    });
+    };
+
+    let { error: errCloture } = await supabase.from("clotures").insert(ligne);
+
+    /* LA COLONNE `sorties_especes` EST NOUVELLE (migration 67). Tant
+       qu'elle n'est pas appliquée, la base refuse TOUTE la ligne — et le
+       commerçant ne pourrait plus clôturer du tout. On réessaie donc
+       sans elle.
+
+       L'ATTENDU, LUI, RESTE JUSTE : il est calculé avant d'écrire, et
+       `attendu_especes` le porte. Seul le DÉTAIL de la sortie n'est pas
+       conservé, ce qui n'empêche ni la clôture ni l'écart d'être bons.
+       Bloquer la caisse du soir pour une colonne de confort serait un
+       mauvais échange. */
+    if (errCloture && estIndisponible(errCloture)) {
+      const { sorties_especes, ...sansSorties } = ligne;
+      ({ error: errCloture } = await supabase.from("clotures").insert(sansSorties));
+    }
     setEnCours(false);
     if (errCloture) {
       // Sans ce contrôle, la caisse semblait clôturée alors que rien n'était
@@ -301,6 +352,14 @@ export default function Cloture({ historique, boutiqueActive, boutiqueIds = null
             </div>
           ))}
           <Ligne label={t("ventes_especes")}><span style={{ color: C.green, fontWeight: "bold" }}>{fmt(ventesEspeces)}</span></Ligne>
+          {/* ON MONTRE LA SORTIE, on ne la retranche pas en silence :
+              un attendu plus bas sans explication se lit comme une
+              erreur du logiciel. */}
+          {sortiesEsp > 0 && (
+            <Ligne label="Sorties en espèces (dépenses, fournisseurs)">
+              <span style={{ color: C.red, fontWeight: "bold" }}>− {fmt(sortiesEsp)}</span>
+            </Ligne>
+          )}
           <div style={{ borderTop: `1px solid ${C.border}`, margin: "4px 0" }} />
           {/* Clôture aveugle : le vendeur ne voit pas l'attendu ni l'écart */}
           {estPatron ? (
