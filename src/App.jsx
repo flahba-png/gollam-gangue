@@ -590,7 +590,15 @@ export default function App() {
       const toutes = [...(possedees || []), ...membreBoutiques.filter(b => !(possedees || []).some(p => p.id === b.id))];
       setBoutiques(toutes);
       setBoutiqueActive(prev => prev || toutes[0] || null);
-      sauverCache(`meta_${session.user.id}`, { boutiques: toutes, membres: membres || [] });
+      /* L'INSTANTANÉ EST ÉCRIT DEUX FOIS, ET C'EST VOULU.
+
+         Une première fois ici, sans l'abonnement : si la lecture de
+         l'abonnement échoue juste après, les boutiques sont au moins
+         sauvées. Une seconde fois plus bas, une fois l'abonnement
+         connu. Mieux vaut un instantané incomplet que pas
+         d'instantané du tout. */
+      const instantane = { boutiques: toutes, membres: membres || [] };
+      sauverCache(`meta_${session.user.id}`, instantane);
 
       // Propriétaire = possède au moins une boutique → soumis à l'abonnement
       const proprio = (possedees || []).length > 0;
@@ -605,10 +613,30 @@ export default function App() {
           abo = nouv;
         }
         setAbonnement(abo);
+        /* ET ON LE GARDE POUR LE PROCHAIN DÉMARRAGE SANS RÉSEAU. */
+        if (abo) sauverCache(`meta_${session.user.id}`, { ...instantane, abonnement: abo });
       }
      } catch {
       // Démarrage hors-ligne : on restaure les boutiques du dernier instantané
       const c = lireCache(`meta_${session.user.id}`);
+      /* ══════════════════════════════════════════════════════════
+         L'ABONNEMENT AUSSI, PAS SEULEMENT LES BOUTIQUES
+         24 décembre 2026.
+
+         Ce repli restaurait les boutiques et oubliait l'abonnement.
+         Or `abonnement` vaut `null` au démarrage, et
+         `planEffectif(null)` répond « gratuit » : pour le code,
+         « pas d'abonnement » et « pas encore chargé » étaient la
+         MÊME chose.
+
+         Conséquence, vue à l'écran le 24 au soir : un client qui
+         paie, qui ouvre Gollam sans réseau, tombe sur le mur
+         « Voir les offres » à la place de ses propres documents. Et
+         ça ne part pas tant que le réseau ne revient pas.
+
+         À Issia, le réseau tombe. Ses données sont là, en cache —
+         son droit de les lire doit l'être aussi. */
+      if (c?.abonnement) setAbonnement(c.abonnement);
       if (c?.boutiques?.length) {
         setMesMembres(c.membres || []);
         setBoutiques(c.boutiques);
@@ -621,13 +649,45 @@ export default function App() {
     })();
   }, [session, rechargerBoutiques]);
 
-  // Déterminer mon rôle et mon nom sur la boutique active
+  /* ══════════════════════════════════════════════════════════════
+     MON RÔLE ET MON NOM SUR LA BOUTIQUE ACTIVE.
+
+     LE PATRON A UN NOM, LUI AUSSI — corrigé le 24 décembre 2026.
+
+     Jusqu'ici, sur ses propres boutiques, le propriétaire s'appelait
+     « Patron ». Ça ne gênait personne tant que ce nom ne servait qu'à
+     des journaux internes. Depuis que les DOCUMENTS portent le nom du
+     vendeur (migration 68), ce bon part chez un client avec marqué
+     « Patron » dessus — alors que celui de son gérant portera
+     « AMADOU GANGUE ». Deux papiers de la même maison, deux façons de
+     nommer les gens.
+
+     ET SON NOM EXISTE DÉJÀ EN BASE : il est gérant d'autres boutiques
+     du compte, donc `membres` le connaît. On n'invente rien et on ne
+     lui demande rien de plus — on lit ce qu'il a déjà saisi.
+
+     L'ORDRE DE PRÉFÉRENCE, du plus sûr au moins sûr :
+       1. son nom sur CETTE boutique, s'il y est aussi membre ;
+       2. son nom sur n'importe quelle autre boutique du compte ;
+       3. le début de son e-mail ;
+       4. « Patron », qui reste le dernier recours et non le premier.
+     ══════════════════════════════════════════════════════════════ */
   useEffect(() => {
     if (!session || !boutiqueActive) { setMonRole("proprietaire"); setMonNom("Patron"); return; }
-    if (boutiqueActive.proprietaire_id === session.user.id) { setMonRole("proprietaire"); setMonNom("Patron"); return; }
-    const m = mesMembres.find(x => x.boutique_id === boutiqueActive.id);
-    setMonRole(m?.role || "vendeur");
-    setMonNom(m?.nom || session.user.email?.split("@")[0] || "Vendeur");
+
+    const nomSaisi = (x) => (x?.nom || "").trim();
+    const ici = mesMembres.find(x => x.boutique_id === boutiqueActive.id);
+
+    if (boutiqueActive.proprietaire_id === session.user.id) {
+      setMonRole("proprietaire");
+      const ailleurs = mesMembres.find(x => nomSaisi(x));
+      setMonNom(nomSaisi(ici) || nomSaisi(ailleurs)
+        || session.user.email?.split("@")[0] || "Patron");
+      return;
+    }
+
+    setMonRole(ici?.role || "vendeur");
+    setMonNom(nomSaisi(ici) || session.user.email?.split("@")[0] || "Vendeur");
   }, [session, boutiqueActive, mesMembres]);
 
   // Plan hérité du propriétaire de la boutique ouverte.
@@ -1559,9 +1619,38 @@ export default function App() {
   const estPatron = monRole === "proprietaire" || monRole === "gerant";
 
   // Permissions effectives de l'utilisateur sur la boutique active
-  const estOwner = !vueGlobale && boutiqueActive?.proprietaire_id === session.user.id;
+  /* ══════════════════════════════════════════════════════════════
+     LA VUE GLOBALE NE DONNE PLUS LES DROITS DU PROPRIÉTAIRE
+     24 décembre 2026.
+
+     L'ancienne ligne disait `estOwner: estOwner || vueGlobale`. Elle
+     traitait QUICONQUE regarde toutes les boutiques comme le
+     propriétaire — et `permsDe` répond alors « il a tout ».
+
+     Conséquence : un gérant à qui le patron avait DÉCOCHÉ le prix
+     d'achat ou le bénéfice les récupérait tous les deux en cliquant
+     sur « Toutes les boutiques ». Les réglages personnalisés
+     sautaient. Une porte de service, ouverte sans le vouloir.
+
+     Maintenant on pose la vraie question : EST-CE QUE TOUT CE QUE JE
+     REGARDE M'APPARTIENT ? Si oui, je suis chez moi et j'ai tout. Si
+     une seule boutique affichée n'est pas la mienne, ce sont MES
+     permissions d'employé qui s'appliquent.
+
+     `boutiques.length > 0` compte : sur une liste vide, `every`
+     répond vrai, et on donnerait tout à quelqu'un qui n'a rien. */
+  const estOwner = vueGlobale
+    ? boutiques.length > 0 && boutiques.every(b => b.proprietaire_id === session.user.id)
+    : (boutiqueActive?.proprietaire_id === session.user.id);
   const monMembre = mesMembres.find(x => x.boutique_id === boutiqueActive?.id);
-  const perms = permsDe({ estOwner: estOwner || vueGlobale, role: monRole, permissions: monMembre?.permissions });
+  const perms = permsDe({ estOwner, role: monRole, permissions: monMembre?.permissions });
+
+  /* QUI PEUT RASSEMBLER LES BOUTIQUES. Le propriétaire toujours — son
+     accès tient à son rôle, pour qu'une case décochée par mégarde ne
+     puisse pas lui fermer sa propre vue d'ensemble. Les autres, à qui
+     il a donné la clé, et à personne d'autre. Même règle que le
+     journal, juste au-dessus. */
+  const peutVoirToutes = monRole === "proprietaire" || perms.boutiques_toutes_voir;
   // Le plan passe AVANT les permissions : un propriétaire a tous les droits sur
   // sa boutique, mais le plan gratuit ne montre pas les bénéfices. C'est la
   // démangeaison quotidienne qui fait passer au Pro.
@@ -1578,7 +1667,24 @@ export default function App() {
     journal: "journal",
   };
   const ouvert = (fonction) => planAutorise(plan, fonction);
-  const fonctionVerrouillee = VERROU_ONGLET[onglet] && !ouvert(VERROU_ONGLET[onglet])
+  /* ══════════════════════════════════════════════════════════════
+     ON NE VERROUILLE PAS CE QU'ON N'A PAS ENCORE LU
+     24 décembre 2026.
+
+     `abonnement` vaut `null` au démarrage, et `planEffectif(null)`
+     répond « gratuit ». Autrement dit, pendant tout le temps du
+     chargement, un client du plan Pro était traité comme un client
+     gratuit — et voyait le mur « Voir les offres » s'afficher sur ses
+     propres documents avant de disparaître.
+
+     Sur une connexion lente, ça dure plusieurs secondes. Et c'est la
+     PREMIÈRE chose qu'il voit en ouvrant l'application.
+
+     `boutiquesChargees` dit que la lecture est finie, réussie ou non.
+     Tant qu'elle ne l'est pas, on n'affirme rien : on n'ouvre pas non
+     plus, on attend. Un doute sur les droits de quelqu'un ne doit
+     jamais se trancher contre lui par défaut. */
+  const fonctionVerrouillee = boutiquesChargees && VERROU_ONGLET[onglet] && !ouvert(VERROU_ONGLET[onglet])
     ? VERROU_ONGLET[onglet] : null;
   const recepAttente = transferts.filter(t => t.dest_id === boutiqueActive?.id && t.statut === "en_attente").length;
 
@@ -1602,7 +1708,7 @@ export default function App() {
     { id: "bons_commande", title: "Bons de commande" },
     { id: "dettes_fourn", title: "Dettes fournisseurs" },
     { id: "entrees", title: "Entrées de stock" },
-    { id: "sorties", title: "Sorties de stock" },
+    { id: "sorties", title: "Ajustements" },
     { id: "promotions", title: "Promotions" },
     { id: "tranches", title: "Tranches de prix" },
     { id: "taxes", title: "Taxes" },
@@ -1628,7 +1734,7 @@ export default function App() {
     { id: "historique", title: t("historique") },
     perms.stock_modifier && { id: "stock", title: t("stock") },
     perms.stock_modifier && { id: "entrees", title: "Entrées de stock" },
-    perms.stock_modifier && { id: "sorties", title: "Sorties de stock" },
+    perms.stock_modifier && { id: "sorties", title: "Ajustements" },
     perms.credit_accorder && { id: "credits", title: t("credits"), badge: credits.length },
     perms.documents_emettre && { id: "documents", title: t("documents") },
     { id: "chat", title: t("chat"), badge: msgNonLus },
@@ -1940,7 +2046,7 @@ export default function App() {
             window.location.reload();
           }}
           boutiques={boutiques} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale}
-          proprietaireId={session.user.id} estPatron={estPatron}
+          proprietaireId={session.user.id} estPatron={estPatron} peutVoirToutes={peutVoirToutes}
           onSelectBoutique={(b) => { setBoutiqueActive(b); setVueGlobale(false); }}
           onGlobale={() => { setVueGlobale(true); if (onglet === "saisie") setOnglet("dashboard"); }}
           onBoutiqueCreated={(b) => { setBoutiques(prev => [...prev, b]); setBoutiqueActive(b); setVueGlobale(false); }}
@@ -2085,7 +2191,20 @@ export default function App() {
         )}
         {onglet === "credits" && <Credits credits={credits} kpi={kpi} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onStatut={setStatut} boutique={boutique} clientsConnus={clientsConnus} monNom={monNom} />}
         {onglet === "documents" && ouvert("documents") && (
-            <Documents produits={produits} taxes={taxes} boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} tranches={tranches} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} monNom={monNom} onStatut={setStatut} onRefresh={chargerDonnees} prefill={docPrefill} onPrefillDone={() => setDocPrefill(null)} voirPrixAchat={perms.prix_achat_voir} peutEmettre={perms.documents_emettre} />
+            <Documents produits={produits} taxes={taxes} boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} tranches={tranches} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} boutiqueActive={boutiqueActive} boutique={boutique} credits={credits} historique={historique} clientsExtra={clientsManuels} monNom={monNom} onStatut={setStatut} onRefresh={chargerDonnees} prefill={docPrefill}
+              /* LE CHOIX DE BOUTIQUE DEPUIS L'ÉCRAN DOCUMENTS — 24 déc. 2026.
+                 Le patron l'a demandé trois fois. Je le passe à l'écran
+                 plutôt que d'y fabriquer un filtre local : un filtre local
+                 montrerait les documents d'une boutique pendant que la
+                 caisse en afficherait une autre. Ici le menu pilote le
+                 MÊME choix que le sélecteur du haut — un seul lieu de
+                 vérité, et tous les écrans restent d'accord. */
+              boutiquesDuCompte={peutVoirToutes ? boutiques : []}
+              vueGlobale={vueGlobale}
+              onChoisirBoutique={(b) => {
+                if (b === "*") { setVueGlobale(true); if (onglet === "saisie") setOnglet("dashboard"); }
+                else { setBoutiqueActive(b); setVueGlobale(false); }
+              }} onPrefillDone={() => setDocPrefill(null)} voirPrixAchat={perms.prix_achat_voir} peutEmettre={perms.documents_emettre} />
         )}
         {onglet === "chat" && ouvert("messages") && (
           vueGlobale ? (
@@ -2202,7 +2321,7 @@ export default function App() {
             <div style={{ background: C.surface, borderRadius: R.carte, padding: 10, boxShadow: OMBRE.douce, maxHeight: "60vh", ...DEFILEMENT_CONTENU }}>
               <div style={{ fontSize: 11, color: C.muted, fontWeight: 600, padding: "4px 8px 8px" }}>Où travailles-tu ?</div>
 
-              {estPatron && boutiques.length > 1 && (
+              {peutVoirToutes && boutiques.length > 1 && (
                 <button onClick={() => { setVueGlobale(true); if (onglet === "saisie") setOnglet("dashboard"); setChoixLieu(false); }}
                   style={{ width: "100%", minHeight: 52, display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
                     background: vueGlobale ? C.green + "18" : "transparent", border: "none", borderRadius: 12,

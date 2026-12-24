@@ -66,4 +66,46 @@ export function useCouche(nom, actif, fermer) {
     const id = api.ouvrir(nom, () => fermerRef.current && fermerRef.current());
     return () => api.refermer(id);
   }, [api, nom, actif]);
+
+  useBlocageDefilement(actif);
+}
+
+/* ===== LE FOND NE DÉFILE PLUS DERRIÈRE UNE COUCHE =====
+   24 décembre 2026.
+
+   « Je vois qu'on peut défiler à travers l'écran ouvert de l'œil. »
+
+   On ouvrait la fiche d'un document, on poussait du doigt pour lire
+   la liste des articles, et c'était LA PAGE DU DESSOUS qui bougeait.
+   On refermait la fiche sur une liste qui n'était plus là où on
+   l'avait laissée.
+
+   Le défaut n'était pas dans cette fiche : useCouche ne s'occupait
+   que du bouton retour, et AUCUNE des neuf couches ne bloquait le
+   défilement. On le corrige donc ici, une fois, pour toutes.
+
+   LE COMPTEUR EST INDISPENSABLE. Une couche peut s'ouvrir par-dessus
+   une autre — le catalogue d'articles par-dessus la saisie, la
+   confirmation de rupture par-dessus le catalogue. Sans compteur, la
+   première qui se ferme rendrait le défilement alors qu'une autre est
+   encore à l'image.
+
+   ON REMET CE QU'ON A TROUVÉ, pas une valeur en dur : un `overflow`
+   posé ailleurs par le thème ou par le navigateur survit au passage. */
+let couchesOuvertes = 0;
+let defilementAvant = "";
+
+function useBlocageDefilement(actif) {
+  useEffect(() => {
+    if (!actif || typeof document === "undefined") return undefined;
+    if (couchesOuvertes === 0) {
+      defilementAvant = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    couchesOuvertes += 1;
+    return () => {
+      couchesOuvertes -= 1;
+      if (couchesOuvertes === 0) document.body.style.overflow = defilementAvant;
+    };
+  }, [actif]);
 }

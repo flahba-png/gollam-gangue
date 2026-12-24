@@ -82,7 +82,7 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
             <option value="ajout">Ajouts stock</option>
             <option value="transfert">Transferts</option>
             <option value="retour">Retours</option>
-            <option value="sortie">Sortie de stock</option>
+            <option value="sortie">Ajustement</option>
             <option value="inventaire">Inventaire</option>
           </select>
           {(filtreDate || filtreType !== "tous") && (

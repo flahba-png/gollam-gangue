@@ -97,7 +97,7 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
       boutique_id: boutiqueId, heure: heure(), date_iso: todayISO(),
       texte: `📤 Sortie ${qteReelle}x ${produitSel.nom} (${motifLabel})${note.trim() ? ` — ${note.trim()}` : ""}`,
       montant: 0, benefice_etabli: 0, vendeur_nom: monNom,
-      details_facture: { article: produitSel.nom, quantite: qteReelle, motif: motifLabel, note: note.trim() || null, valeur, type: "Sortie de stock" },
+      details_facture: { article: produitSel.nom, quantite: qteReelle, motif: motifLabel, note: note.trim() || null, valeur, type: "Ajustement" },
     };
 
     // Type « sortie » si la base le connaît, sinon repli sur « inventaire »
@@ -142,7 +142,7 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
       {!vueGlobale && <div style={{ background: C.surface, borderRadius: 10, border: `1px solid ${couleur}55`, padding: 14, marginBottom: 12 }}>
         <div style={{ fontWeight: "bold", color: C.text, fontSize: 14, marginBottom: 10 }}>
           <>{estSortie
-              ? <><Icone nom="sorties" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Nouvelle sortie de stock</>
+              ? <><Icone nom="sorties" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Nouvel ajustement de stock</>
               : <><Icone nom="entrees" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Nouvelle entrée de stock</>}</>
         </div>
 

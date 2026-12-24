@@ -224,9 +224,9 @@ describe("le mode de paiement suit la vente", () => {
        statut « partielle » et le pré-remplissage du montant : le test a
        sauté alors que l'intention était intacte. On vérifie donc
        l'intention, pas la ponctuation. */
-    expect(s).toMatch(/d\.statut === "impayee"/);
-    expect(s).toMatch(/setAEncaisser\(d\)/);
-    expect(s).not.toMatch(/onClick=\{\(\) => changerStatut\(d, "payee"\)\}/);
+    expect(s).toMatch(/docVu\.statut === "impayee"/);
+    expect(s).toMatch(/setAEncaisser\(docVu\)/);
+    expect(s).not.toMatch(/changerStatut\(docVu, "payee"\)/);
     expect(s).toMatch(/Comment le client a-t-il payé \?/);
   });
 

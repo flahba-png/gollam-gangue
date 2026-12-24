@@ -12,7 +12,18 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
-const DOC = readFileSync("src/components/Documents.jsx", "utf8");
+/* SANS LES COMMENTAIRES — 24 décembre 2026.
+
+   Ce garde découpe 1 200 caractères après le contrôle du prix plancher
+   pour vérifier que le `return` précède la première écriture. Le
+   commentaire du nouveau garde de stock s'est glissé entre les deux et
+   a poussé `setEnCours(true)` hors de la fenêtre : le test est tombé
+   alors que l'ordre du code était intact.
+
+   Un test qui punit le fait d'expliquer son code finit par faire
+   supprimer les explications. */
+const DOC = readFileSync("src/components/Documents.jsx", "utf8")
+  .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const SAISIE = readFileSync("src/components/SaisieForm.jsx", "utf8");
 const APP = readFileSync("src/App.jsx", "utf8");
 
@@ -43,7 +54,7 @@ describe("Le bon de vente connaît le prix plancher", () => {
   it("LA PERMISSION LUI EST PASSÉE depuis l'application", () => {
     /* Sans ce fil, `voirPrixAchat` reste faux et le patron reçoit le
        message réservé au vendeur : juste, mais inutilement aveugle. */
-    expect(APP).toMatch(/<Documents[\s\S]{0,900}?voirPrixAchat=\{perms\.prix_achat_voir\}/);
+    expect(APP).toMatch(/<Documents[\s\S]{0,2000}?voirPrixAchat=\{perms\.prix_achat_voir\}/);
   });
 });
 

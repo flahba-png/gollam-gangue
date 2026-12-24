@@ -34,8 +34,20 @@ describe("Qui voit le journal", () => {
   });
 
   it("LE GÉRANT GARDE TOUT LE RESTE", () => {
-    /* L'exception ne doit pas se transformer en rabotage du rôle. */
-    TOUTES_PERMS.filter(k => k !== "journal_voir")
+    /* L'exception ne doit pas se transformer en rabotage du rôle.
+
+       DEUX EXCEPTIONS DEPUIS LE 24 DÉCEMBRE 2026, et elles ont la
+       même forme : le journal, et rassembler toutes les boutiques.
+       Les deux sont des décisions du patron, pas des conséquences du
+       rôle de gérant — il les donne case par case.
+
+       On les nomme ici explicitement : si une TROISIÈME apparaît un
+       jour sans qu'on s'en aperçoive, ce test tombe, et c'est ce
+       qu'on veut. Un rôle qui se vide clé par clé sans que personne
+       ne le décide n'est plus un rôle. */
+    const DECIDEES_PAR_LE_PATRON = ["journal_voir", "boutiques_toutes_voir"];
+    DECIDEES_PAR_LE_PATRON.forEach(k => expect(PERMS_GERANT[k], k).toBe(false));
+    TOUTES_PERMS.filter(k => !DECIDEES_PAR_LE_PATRON.includes(k))
       .forEach(k => expect(PERMS_GERANT[k], k).toBe(true));
   });
 

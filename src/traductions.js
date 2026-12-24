@@ -11,7 +11,14 @@ export const TRADUCTIONS = {
   transferts:   { fr: "Transferts",  en: "Transfers",  bm: "", ff: "" },
   historique:   { fr: "Historique",  en: "History",    bm: "", ff: "" },
   stock:        { fr: "Stock",       en: "Stock",      bm: "", ff: "" },
-  reassort:     { fr: "À racheter",    en: "Restock",    bm: "", ff: "" },
+  /* « À COMMANDER », PAS « À RACHETER » — 24 décembre 2026.
+
+     Mot du patron. « Racheter » dit qu'on a déjà eu la marchandise
+     et qu'on la reprend ; « commander » dit le geste qu'on fait
+     vraiment, et c'est celui qui mène au bon de commande. La clé
+     reste `reassort` : renommer une clé de traduction casserait les
+     autres langues sans rien apporter. */
+  reassort:     { fr: "À commander",   en: "Restock",    bm: "", ff: "" },
   credits:      { fr: "Crédits",     en: "Credit",     bm: "", ff: "" },
   clients:      { fr: "Clients",     en: "Customers",  bm: "", ff: "" },
   documents:    { fr: "Documents",   en: "Documents",  bm: "", ff: "" },
@@ -142,7 +149,7 @@ export const TRADUCTIONS = {
 
   // ---- Réassort / fournisseurs ----
   commandes_cours:    { fr: "Commandes en cours", en: "Pending orders", bm: "", ff: "" },
-  reassort_suggere:   { fr: "À racheter bientôt", en: "Suggested restock", bm: "", ff: "" },
+  reassort_suggere:   { fr: "À commander bientôt", en: "Suggested restock", bm: "", ff: "" },
   mes_fournisseurs:   { fr: "Mes fournisseurs", en: "My suppliers", bm: "", ff: "" },
   commander_whatsapp: { fr: "Commander via WhatsApp", en: "Order via WhatsApp", bm: "", ff: "" },
   marquer_recue:      { fr: "Marquer reçue", en: "Mark received", bm: "", ff: "" },

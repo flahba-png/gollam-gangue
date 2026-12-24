@@ -214,7 +214,19 @@ describe("supprimer un bon de livraison rend le stock", () => {
    liste, le stock baisserait à la commande, puis une seconde fois à la
    livraison — deux fois pour une seule marchandise. */
 describe("seule la livraison fait bouger le stock", () => {
-  const src = () => readFileSync("src/components/Documents.jsx", "utf8");
+  /* ON LIT LE CODE SANS SES COMMENTAIRES — 24 décembre 2026.
+
+     Ce garde découpait une fenêtre de caractères à partir de
+     `enregistrer` pour vérifier que le stock sort APRÈS l'écriture. Un
+     commentaire ajouté dans cette fonction a poussé
+     `sortirStockDocument` hors de la fenêtre, et le test est tombé
+     alors que l'ordre du code n'avait pas changé d'une ligne.
+
+     Quatrième fois ce mois-ci qu'un garde se fâche contre un
+     commentaire. Un test qui punit le fait d'expliquer son code finit
+     par faire supprimer les explications. */
+  const src = () => readFileSync("src/components/Documents.jsx", "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
   it("le bon de livraison est le SEUL document qui sort le stock", () => {
     expect(src()).toMatch(/const SORT_LE_STOCK = \["bon_livraison"\];/);
@@ -284,7 +296,19 @@ describe("l'article est retrouvé par son identifiant avant son nom", () => {
 });
 
 describe("la conversion ne peut plus annoncer un succès sans bouger le stock", () => {
-  const src = () => readFileSync("src/components/Documents.jsx", "utf8");
+  /* ON LIT LE CODE SANS SES COMMENTAIRES — 24 décembre 2026.
+
+     Ce garde découpait une fenêtre de caractères à partir de
+     `enregistrer` pour vérifier que le stock sort APRÈS l'écriture. Un
+     commentaire ajouté dans cette fonction a poussé
+     `sortirStockDocument` hors de la fenêtre, et le test est tombé
+     alors que l'ordre du code n'avait pas changé d'une ligne.
+
+     Quatrième fois ce mois-ci qu'un garde se fâche contre un
+     commentaire. Un test qui punit le fait d'expliquer son code finit
+     par faire supprimer les explications. */
+  const src = () => readFileSync("src/components/Documents.jsx", "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
   it("l'insertion rend le document : plus de relecture pour le retrouver", () => {
     /* La relecture pouvait rater — réseau, filtre — et alors aucun stock ne

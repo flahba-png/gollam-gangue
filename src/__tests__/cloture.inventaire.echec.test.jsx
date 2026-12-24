@@ -9,7 +9,7 @@ vi.mock("../supabase", () => ({
     from: (table) => {
       const rate = () => tableQuiEchoue === table;
       const b = {
-        select: () => b, eq: () => b, ilike: () => b, order: () => b, limit: () => b,
+        select: () => b, eq: () => b, in: () => b, ilike: () => b, order: () => b, limit: () => b,
         insert: () => b, update: () => b, delete: () => b,
         maybeSingle: async () => ({ data: null, error: null }),
         then: (r) => Promise.resolve(rate()

@@ -22,7 +22,22 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 const inserts = [];
 vi.mock("../supabase", () => {
   const b = {
-    select: () => b, eq: () => b, order: () => b, limit: () => b,
+    /* `in` MANQUAIT — 24 décembre 2026.
+
+       L'écran lit ses documents avec `.select("*").in("boutique_id",
+       ids)`. Ce faux client s'arrêtait à `select` et `eq` : l'appel
+       partait sur `undefined.in(...)`, la promesse était rejetée, et
+       personne ne l'attrapait.
+
+       Le test passait quand même — il ne regardait pas ce chargement
+       — mais vitest comptait le rejet, et la suite SORTAIT EN ERREUR
+       avec zéro test raté. Seize fois. Un code de sortie rouge en
+       permanence n'apprend plus rien : on arrête de le lire, et le
+       jour où il signale une vraie panne, personne ne le voit.
+
+       Un faux client doit répondre à tout ce que le vrai sait faire,
+       même à ce que le test ne vérifie pas. */
+    select: () => b, eq: () => b, in: () => b, order: () => b, limit: () => b,
     single: () => Promise.resolve({ data: { id: "d1", numero: "FAC-001", lignes: [] }, error: null }),
     insert: (p) => { inserts.push(p); return b; },
     then: (r) => Promise.resolve({ data: [], error: null }).then(r),

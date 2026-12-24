@@ -38,7 +38,14 @@ const lignesDe = (op, produit) => {
   });
 };
 
-/* Une sortie de stock ne porte pas de lignes : elle nomme l'article
+/* Les mots d'hier, dits avec ceux d'aujourd'hui. */
+const motifLisible = (motif) => {
+  const m = (motif || "").trim();
+  if (!m || m === "Sortie de stock") return "Ajustement";
+  return m;
+};
+
+/* Un ajustement de stock ne porte pas de lignes : il nomme l'article
    directement dans details_facture.article. */
 const estSortieDe = (op, produit) =>
   normaliser(op?.details_facture?.article) === normaliser(produit?.nom);
@@ -84,7 +91,13 @@ export const historiqueProduit = (produit, historique = []) => {
     if ((op.type === "sortie" || op.type === "inventaire") && estSortieDe(op, produit)) {
       const q = parseInt(op.details_facture?.quantite) || 0;
       if (q !== 0) evts.push({ id: op.id, quand, qui, genre: "sortie",
-        libelle: op.details_facture?.motif || "Sortie de stock", qte: -Math.abs(q), pu: 0, ref: null });
+        /* « AJUSTEMENT » DEPUIS LE 24 DÉCEMBRE 2026, et on traduit
+           les anciens au passage : les enregistrements d'avant
+           portent « Sortie de stock » en base. On ne réécrit pas
+           l'historique — on le lit dans le mot d'aujourd'hui, pour
+           qu'une même opération ne s'appelle pas de deux façons
+           selon sa date. */
+        libelle: motifLisible(op.details_facture?.motif), qte: -Math.abs(q), pu: 0, ref: null });
     }
   });
 

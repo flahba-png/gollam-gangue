@@ -47,6 +47,22 @@ export const CATEGORIES_PERMS = [
          App.jsx) : une case décochée par mégarde ne doit pas pouvoir
          lui fermer son propre journal. */
       { id: "journal_voir", label: "Voir le journal des actions sensibles" },
+
+      /* RASSEMBLER TOUTES LES BOUTIQUES — 24 décembre 2026.
+
+         Décidé en réponse à « est-ce que tout le monde doit avoir
+         l'accès de vue globale ? ». Réponse du patron : seulement ceux
+         qu'il désigne.
+
+         Jusqu'ici, TOUT GÉRANT l'avait. Pire, l'application le traitait
+         alors comme le propriétaire (`estOwner: estOwner || vueGlobale`
+         dans App.jsx) : un gérant à qui on avait décoché le prix
+         d'achat ou le bénéfice les RÉCUPÉRAIT tous les deux en
+         cliquant sur « Toutes les boutiques ». Une porte de service.
+
+         Comme le journal : décoché par défaut même aux gérants, et le
+         propriétaire ne passe pas par cette clé. */
+      { id: "boutiques_toutes_voir", label: "Rassembler toutes les boutiques" },
     ],
   },
   {
@@ -74,12 +90,14 @@ export const TOUTES_PERMS = CATEGORIES_PERMS.flatMap(c => c.perms.map(p => p.id)
 export const PERMS_GERANT = {
   ...Object.fromEntries(TOUTES_PERMS.map(k => [k, true])),
   journal_voir: false,
+  boutiques_toutes_voir: false,
 };
 
 // Vendeur : encaisse + crédit + clôture (à l'aveugle), mais pas les finances ni le stock
 export const PERMS_VENDEUR = {
   stock_modifier: false,
   prix_achat_voir: false,
+  boutiques_toutes_voir: false,
   credit_accorder: true,
   vente_modifier: false,
   benefice_voir: false,

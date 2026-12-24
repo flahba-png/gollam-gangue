@@ -388,6 +388,55 @@ export const lignesSuivies = (doc, produits = []) =>
     }))
     .filter(x => x.produit && (x.ligne.qte || 0) > 0);
 
+/* ══════════════════════════════════════════════════════════════════
+   CE QUI MANQUE EN STOCK — 24 décembre 2026.
+
+   Le patron : « j'ai choisi un article en rupture et ça a passé. »
+
+   IL AVAIT RAISON, ET LE TROU ÉTAIT ENTIER : un bon de vente ne
+   regarde le stock À AUCUN MOMENT — ni à la création, ni à
+   l'encaissement. Seul le bon de livraison en sort, donc seul lui
+   refusait. Le catalogue affiche bien « rupture » en rouge, mais
+   l'affichage n'est pas un garde.
+
+   C'est la DEUXIÈME fois ce mois-ci qu'un contrôle existait à la
+   vente et manquait aux documents — le prix plancher le 23.
+
+   POURQUOI UNE FONCTION À PART, et pas un test glissé dans l'écran :
+   on veut pouvoir la prouver sur des cas tordus (ligne libre,
+   article renommé, quantité nulle) sans monter tout l'écran.
+
+   ELLE NE DÉCIDE RIEN. Elle dit ce qui manque ; refuser ou avertir
+   est le choix de l'appelant, et il diffère : le bon de livraison
+   refuse net (il sort la marchandise), le bon de vente avertit
+   (le stock en base vient d'un import, et il ment plus souvent
+   que le magasin). */
+export const lignesEnRupture = (lignes = [], produits = []) => {
+  const manquants = [];
+  /* ON CUMULE PAR ARTICLE. Deux lignes du même produit — ça arrive quand
+     on ajoute « transport » entre les deux — doivent se compter
+     ensemble, sinon 3 + 3 passent sur un stock de 4. */
+  const demande = new Map();
+  for (const l of lignes || []) {
+    const qte = Number(l?.qte) || 0;
+    if (qte <= 0) continue;
+    const p = (produits || []).find(x => l.produitId && x.id === l.produitId)
+           || (produits || []).find(x => memeNomArticle(x.nom, l.nom));
+    /* PAS D'ARTICLE, PAS DE RUPTURE. Une ligne libre (« transport »,
+       « main d'œuvre ») ne tient aucun stock : la refuser bloquerait
+       des ventes parfaitement normales. */
+    if (!p) continue;
+    const e = demande.get(p.id) || { produit: p, qte: 0, nom: l.nom || p.nom };
+    e.qte += qte;
+    demande.set(p.id, e);
+  }
+  for (const { produit, qte, nom } of demande.values()) {
+    const dispo = Number(produit.stock) || 0;
+    if (qte > dispo) manquants.push({ nom: nom || produit.nom, demande: qte, dispo });
+  }
+  return manquants;
+};
+
 export const sortirStockDocument = async ({ doc, produits, boutiqueId, monNom = "" }) => {
   const suivies = lignesSuivies(doc, produits);
   if (suivies.length === 0) return { ok: true, rien: true };

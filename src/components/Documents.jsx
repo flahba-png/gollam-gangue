@@ -3,8 +3,10 @@ import ClientSelect from "./ClientSelect";
 import CatalogueArticles from "./CatalogueArticles";
 import Scanner from "./Scanner";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier, tarifsEffectifs } from "../tarifs";
-import { sortirStockDocument, rendreStockDocument, lignesSuivies, encaisserDocument, encaisserVersement } from "../operations";
-import { C, fmt, today , styleCarte, MODES_PAIEMENT} from "../theme";
+import { sortirStockDocument, rendreStockDocument, lignesSuivies, encaisserDocument, encaisserVersement, lignesEnRupture } from "../operations";
+import { C, fmt, today , styleCarte, MODES_PAIEMENT, R, TAILLES, OMBRE} from "../theme";
+import { escImage } from "../securite";
+import { estIndisponible } from "../fallback";
 import { Icone } from "../icones";
 import { BandeCompteurs } from "./Compteurs";
 import { taxeApplicable, calculerDocument } from "../taxes";
@@ -19,13 +21,34 @@ import { verdictPrix, messagePrix, estBloque } from "../prixPlancher";
 
 const PREFIX = { devis: "DEV", facture: "FAC", bon_livraison: "BL" };
 
-export default function Documents({ produits, taxes = [], vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, boutiqueIds = null, nomsBoutiques = {}, tranches = [], credits = [], historique = [], clientsExtra = [], monNom = "", onStatut, onRefresh, prefill, onPrefillDone, voirPrixAchat = false, peutEmettre = true }) {
+export default function Documents({ produits, taxes = [], vignettes = {}, avecVoix, chargerVoix, boutiqueActive, boutique, boutiqueIds = null, nomsBoutiques = {}, tranches = [], credits = [], historique = [], clientsExtra = [], monNom = "", onStatut, onRefresh, prefill, onPrefillDone, voirPrixAchat = false, peutEmettre = true, boutiquesDuCompte = [], vueGlobale = false, onChoisirBoutique }) {
   const TYPES = [
     { id: "devis", label: t("devis"), icone: "devis" },
     { id: "facture", label: t("facture"), icone: "recu" }, // identifiant "facture" conservé en base
     { id: "bon_livraison", label: t("bon_livr"), icone: "livraison" },
   ];
+  /* ══════════════════════════════════════════════════════════════
+     DEUX QUESTIONS, DEUX ÉTATS — 24 décembre 2026.
+
+     « Il faut avoir une colonne de filtrage par un bon de livraison,
+     un bon de devis, un bon de vente. »
+
+     Il me l'a dit trois fois, et je ne l'avais pas entendu. Pire : à
+     ma question, je l'ai poussé vers un filtre par date.
+
+     LA RAISON DU MALENTENDU EST DANS LE CODE. `type` servait à DEUX
+     choses à la fois : ce que je m'apprête à CRÉER, et ce que
+     j'affiche dans la LISTE. Tant que c'est le même état, il ne peut
+     pas exister de vue « tous les documents » — les onglets forcent à
+     en choisir un. Et c'est précisément ce qui lui manquait : voir
+     ses devis, ses bons de vente et ses bons de livraison ENSEMBLE,
+     comme le logiciel qu'il m'a montré.
+
+     `type` reste la question « qu'est-ce que je crée ? ».
+     `filtreType` répond à « qu'est-ce que je regarde ? », et lui peut
+     valoir « tout ». */
   const [type, setType] = useState("facture");
+  const [filtreType, setFiltreType] = useState("");
   const [creation, setCreation] = useState(false);
   const [docs, setDocs] = useState([]);
 
@@ -42,6 +65,9 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
   const [libreNom, setLibreNom] = useState("");
   const [scanOuvert, setScanOuvert] = useState(false);
   const [catalogueOuvert, setCatalogueOuvert] = useState(false);
+  /* CE QU'ON S'APPRÊTE À VENDRE SANS L'AVOIR. `null` = pas de question
+     en cours ; un tableau = l'écran d'avertissement est ouvert. */
+  const [rupturesAConfirmer, setRupturesAConfirmer] = useState(null);
   const [remise, setRemise] = useState("");
   const [validite, setValidite] = useState("");
   const [notes, setNotes] = useState("");
@@ -261,6 +287,7 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
   /* Posée par-dessus l'écran : le retour la referme au lieu de changer
      d'écran pendant qu'on choisit le mode de paiement. Voir couches.js. */
   useCouche("encaissement", !!aEncaisser, () => setAEncaisser(null));
+  useCouche("ruptures", !!rupturesAConfirmer, () => setRupturesAConfirmer(null));
 
   const SORT_LE_STOCK = ["bon_livraison"];
 
@@ -294,7 +321,22 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
     return p && estBloque(verdictPrix(l.pu, p));
   });
 
-  const enregistrer = async () => {
+  /* ══════════════════════════════════════════════════════════════
+     POURQUOI UN OBJET ET UN `=== true` — 24 décembre 2026.
+
+     Première version : `enregistrer(confirmeSansStock = false)`, et le
+     bouton écrit `onClick={enregistrer}`. React passe alors
+     L'ÉVÉNEMENT DU CLIC en premier argument : le drapeau valait un
+     objet, donc toujours vrai, et le garde était sauté à chaque fois.
+     Le bon partait exactement comme avant — j'avais écrit un contrôle
+     que rien n'exécutait.
+
+     Deux verrous plutôt qu'un, parce que ce piège se retend tout seul
+     dès qu'on rebranche un bouton :
+       · un OBJET nommé — un événement n'a pas de champ `sansStock` ;
+       · un `=== true` — rien d'autre qu'un vrai booléen ne passe. */
+  const enregistrer = async (options) => {
+    const confirmeSansStock = options?.sansStock === true;
     /* LE GARDE EST DANS LA FONCTION, pas seulement sur le bouton.
        Masquer un bouton ne protège de rien : la fonction reste
        appelable. Voir permissions.js — `documents_emettre` est VRAI par
@@ -314,6 +356,48 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
             : `⚠️ ${lignesBloquees.length} lignes sont à un prix trop bas. Demande au patron.`));
       return;
     }
+    /* ══════════════════════════════════════════════════════════════
+       VENDRE CE QU'ON N'A PAS — 24 décembre 2026.
+
+       « J'ai choisi un article en rupture et ça a passé. » Vrai : un
+       bon de vente ne regardait le stock à aucun moment.
+
+       POURQUOI AVERTIR ET NON REFUSER, alors qu'on refuse NET une vente
+       sous le prix plancher ? Parce que les deux erreurs n'ont pas la
+       même nature :
+
+       · Une vente à perte est TOUJOURS fausse. Le coût est dans
+         l'application, le calcul est certain, refuser ne bloque jamais
+         une vente légitime.
+
+       · Un stock à zéro est souvent faux DANS LA BASE, pas dans le
+         magasin. Les 3 719 articles viennent d'un import, et un carton
+         reçu le matin et pas encore saisi affiche zéro. Refuser net,
+         c'est renvoyer un client alors que la marchandise est là.
+
+       Et les conséquences ne se valent pas : un bon erroné se corrige,
+       une vente perdue ne revient pas.
+
+       MAIS CE N'EST PAS UN « OK » QU'ON TAPE PAR RÉFLEXE : l'écran
+       nomme chaque article, le demandé et le disponible, et le bouton
+       dit « Créer quand même ». Et ça laisse une trace au journal :
+       une tolérance sans trace est une porte sans serrure.
+
+       LE BON DE LIVRAISON NE PASSE PAS PAR LÀ : il sort la marchandise
+       pour de bon, donc `retirerDuStock` le refuse net, et c'est
+       justement là que le stock ne ment plus. */
+    /* CALCULÉ UNE SEULE FOIS, ICI. La première version le recalculait
+       plus bas pour le journal — après `reset()`, qui vide les lignes.
+       Ça marchait par accident (la fermeture garde l'ancienne valeur),
+       et un accident n'est pas une garantie : il suffit d'extraire ce
+       bloc dans une fonction pour que le journal se mette à écrire des
+       listes vides, sans que rien n'échoue. */
+    const manquants = lignesEnRupture(lignes, produits);
+    if (!confirmeSansStock && manquants.length > 0) {
+      setRupturesAConfirmer(manquants);
+      return;
+    }
+
     setEnCours(true);
     const numero = await prochainNumero(type);
     /* Mieux vaut un document non créé qu'un document au numéro d'un
@@ -335,7 +419,7 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
        Ce n'est pas une panne : il suffit de redemander un numéro. On
        réessaie une fois, puis on renonce en le disant, pour ne pas
        boucler si le refus vient d'autre chose. */
-    const ecrire = (num) => supabase.from("documents").insert({
+    const ecrire = (num, avecVendeur = true) => supabase.from("documents").insert({
       boutique_id: boutiqueActive.id, type, numero: num,
       client: client.trim() || "Client", client_phone: clientPhone.trim(),
       /* ON N'ENREGISTRE QUE CE QUI SE LIT SUR LE PAPIER.
@@ -352,6 +436,13 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
       total_ht: ht, total_ttc: ttc,
       statut: type === "devis" ? "en_attente" : type === "facture" ? "impayee" : "a_livrer",
       date: today(), validite: validite || null, notes: notes.trim() || null,
+      /* QUI A FAIT CE DOCUMENT — 24 décembre 2026.
+
+         On écrit LE NOM, pas l'identifiant : un bon peut être réimprimé
+         des mois plus tard, et si l'employé a quitté la boutique un
+         `user_id` ne dira plus rien à personne. Même choix que les
+         mouvements de stock, qui enregistrent déjà `monNom`. */
+      ...(avecVendeur && monNom ? { vendeur: monNom } : {}),
     }).select().single();
 
     let num = numero;
@@ -362,12 +453,52 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
       if (autre) { num = autre; ({ data, error } = await ecrire(num)); }
     }
 
+    /* SI LA COLONNE N'EXISTE PAS ENCORE, ON ÉCRIT SANS ELLE.
+
+       La migration 68 s'applique à la main dans Supabase. Entre le
+       déploiement du code et ce clic, perdre le NOM du vendeur est
+       regrettable ; perdre LA VENTE serait grave. On réessaie donc
+       une fois sans le champ, et on le dit. */
+    if (error && estIndisponible(error)) {
+      ({ data, error } = await ecrire(num, false));
+      if (!error) onStatut("⚠️ Vente enregistrée, mais le nom du vendeur n'a pas pu être gardé (migration 68 pas encore appliquée).");
+    }
+
     setEnCours(false);
     if (error) {
       onStatut(`❌ ${LIBELLE_DOC[type]} NON enregistré (${error.message}). Rien n'a été écrit — réessaie.`);
       return;
     }
     reset(); setCreation(false);
+
+    /* ══════════════════════════════════════════════════════════════
+       LA TRACE DU DÉPASSEMENT.
+
+       Une tolérance sans trace est une porte sans serrure : si vendre
+       à découvert ne laisse rien derrière, plus personne ne saurait
+       dire qui l'a fait ni combien de fois. Le patron doit pouvoir
+       ouvrir son journal et le voir.
+
+       APRÈS L'ÉCRITURE DU DOCUMENT, et dans un `try` muet : la vente
+       est faite et validée, elle ne doit pas échouer parce qu'une
+       table d'audit est absente ou refusée. On garde la trace quand
+       on peut, on ne perd jamais la vente. */
+    if (confirmeSansStock && data) {
+      try {
+        if (manquants.length > 0) {
+          await supabase.from("journal_audit").insert({
+            boutique_id: boutiqueActive.id,
+            proprietaire_id: boutiqueActive.proprietaire_id || null,
+            user_nom: monNom,
+            action: "vente_sans_stock",
+            details: {
+              document: num, type,
+              lignes: manquants.map(m => ({ nom: m.nom, demande: m.demande, dispo: m.dispo })),
+            },
+          });
+        }
+      } catch { /* journal absent : la vente reste faite */ }
+    }
 
     /* LE STOCK SORT APRÈS que le document existe, jamais avant : si
        l'insertion rate, rien n'a bougé. L'inverse laisserait du stock
@@ -389,7 +520,31 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
   const partagerImage = (d) => () =>
     partagerDocumentImage(d, boutique, texteDocument(d, boutique), onStatut);
 
-  const ouvrir = (d) => imprimerDocument(d, boutique, { partager: partagerImage(d) });
+  /* ══════════════════════════════════════════════════════════════
+     CHAQUE DOCUMENT APPARTIENT À SA BOUTIQUE — 24 décembre 2026.
+
+     « Pourquoi quand on filtre, on n'a pas l'icône de l'œil ?
+     Surtout les boutiques. »
+
+     J'avais caché l'œil en vue globale, et ma raison était réelle :
+     ces actions lisaient toutes `boutiqueActive`, qui vaut alors un
+     objet FABRIQUÉ (« Toutes les boutiques »). Imprimer aurait sorti
+     un en-tête inventé ; convertir aurait créé le papier dans le
+     vide.
+
+     Mais cacher l'œil soignait le symptôme. LE VRAI DÉFAUT est que
+     ces fonctions demandaient « quelle boutique est affichée ? » au
+     lieu de « à quelle boutique ce papier appartient-il ? ». Les deux
+     questions ont la même réponse dans une boutique — c'est pour ça
+     que le défaut ne se voyait pas — et des réponses différentes dès
+     qu'on regarde tout.
+
+     On lit donc le document lui-même. Et ça corrige au passage un
+     défaut qui existait AVANT la vue globale. */
+  const boutiqueDe = (d) =>
+    (boutiquesDuCompte || []).find(b => String(b.id) === String(d?.boutique_id)) || boutique;
+
+  const ouvrir = (d) => imprimerDocument(d, boutiqueDe(d), { partager: partagerImage(d) });
 
   const changerStatut = async (doc, statut, mode) => {
     if (!peutEmettre) { onStatut("⚠️ Tu n'as pas le droit de changer le statut d'un document."); return; }
@@ -408,7 +563,7 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
        le bon est toujours impayé et aucun argent ne doit entrer. L'inverse
        gonflerait la recette pour une vente encore due. */
     if (statut === "payee" && doc.type === "facture") {
-      const r = await encaisserDocument({ doc, produits, boutiqueId: boutiqueActive.id, monNom, modePaiement: mode });
+      const r = await encaisserDocument({ doc, produits, boutiqueId: doc.boutique_id || boutiqueActive.id, monNom, modePaiement: mode });
       if (r.deja) onStatut(`✅ ${doc.numero} payé. Cette vente était déjà enregistrée dans la recette.`);
       else if (!r.ok) onStatut(`⚠️ ${doc.numero} marqué payé, MAIS la vente n'est PAS entrée dans ta recette (${r.err}). Saisis-la à la main sur l'écran Vente, sinon ta journée sera fausse.`);
       else if (!r.rien) {
@@ -489,11 +644,18 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
     const numero = await prochainNumero(nouveauType);
     const statutInit = nouveauType === "facture" ? "impayee" : nouveauType === "bon_livraison" ? "a_livrer" : "en_attente";
     const { data: cree, error: errNouveau } = await supabase.from("documents").insert({
-      boutique_id: boutiqueActive.id, type: nouveauType, numero,
+      /* LA BOUTIQUE DU PAPIER D'ORIGINE, pas celle qu'on regarde :
+         un devis de KLA devient un bon de vente DE KLA. */
+      boutique_id: doc.boutique_id || boutiqueActive.id, type: nouveauType, numero,
       client: doc.client, client_phone: doc.client_phone,
       lignes: doc.lignes, remise: doc.remise, taux_tva: doc.taux_tva,
       total_ht: doc.total_ht, total_ttc: doc.total_ttc,
       statut: statutInit, date: today(), notes: doc.notes,
+      /* LE VENDEUR SUIT LE PAPIER. Convertir un devis en bon de vente
+         ne change pas qui a fait l'affaire : on recopie le nom
+         d'origine, et on ne met le sien que si la source n'en avait
+         pas (documents d'avant la migration 68). */
+      ...(doc.vendeur || monNom ? { vendeur: doc.vendeur || monNom } : {}),
     }).select().single();
     if (errNouveau) {
       onStatut(`❌ La conversion a échoué (${errNouveau.message}). ${doc.numero} est resté tel quel.`);
@@ -581,7 +743,106 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
   const LIBELLE_STATUT = Object.fromEntries(Object.entries(STATUTS).map(([k, v]) => [k, v.t.toUpperCase()]));
   const COULEUR_STATUT = (s) => (STATUTS[s] || { c: C.muted }).c;
 
-  const docsFiltres = docs.filter(d => d.type === type);
+  /* QUELLE CARTE A SES ACTIONS DÉPLIÉES — 24 déc. 2026.
+
+     UNE SEULE À LA FOIS, volontairement. Tout déplier rendrait la grille
+     aussi haute qu'avant, et c'est précisément ce qu'on corrige. */
+  const [actionsDe, setActionsDe] = useState(null);
+
+  /* ON GARDE L'IDENTIFIANT, PAS L'OBJET. Après un encaissement, la
+     liste se recharge et l'objet qu'on aurait mis de côté montrerait
+     encore l'ancien montant — on relit donc le document à chaque
+     rendu. */
+  const docVu = useMemo(() => docs.find(x => x.id === actionsDe) || null, [docs, actionsDe]);
+  useCouche("document", !!docVu, () => setActionsDe(null));
+
+  /* ══════════════════════════════════════════════════════════════
+     LA BARRE DE FILTRES — 24 décembre 2026.
+
+     Le patron, en décrivant le logiciel qu'il remplace : « boutique,
+     clients, état, statut, et le bouton filtrer même. »
+
+     Jusqu'ici cette liste n'avait AUCUN filtre : seulement l'onglet du
+     type. Avec 1 658 documents comme chez eux, c'est inutilisable — et
+     lui en aura autant.
+
+     CE QU'ON FAIT ET CE QU'ON NE FAIT PAS, chaque fois pour une raison :
+
+     · CLIENT et STATUT : ajoutés. Ce sont les deux questions qu'on se
+       pose devant une pile de papiers — « qui me doit ? » et « lesquels
+       ne sont pas payés ? ».
+
+     · BOUTIQUE : PAS ICI. Gollam a déjà le choix du lieu en haut de
+       l'écran, et il change TOUT — stock, caisse, crédits. Un second
+       sélecteur sur cet écran seul créerait le piège qu'ils ont : une
+       liste filtrée sur une boutique pendant que la caisse en montre
+       une autre. Ce serait copier leur défaut, pas leur idée.
+
+     · « ÉTAT » séparé de « STATUT » : PAS NON PLUS. Chez eux un papier
+       porte deux marques (PAYÉE et VALIDÉE). Un document Gollam n'a
+       qu'un statut : pas d'étape de validation. Afficher deux menus
+       dont un ne filtrerait rien serait mentir sur l'application.
+
+     · LE BOUTON « FILTRER » : PAS DE BOUTON. On filtre pendant qu'on
+       choisit. Un bouton ajoute un geste et une attente pour un
+       résultat qu'on peut montrer tout de suite — et sur un téléphone
+       au bord de réseau, « j'ai cliqué, rien ne vient » est la plainte
+       qu'on entend le plus.
+     ══════════════════════════════════════════════════════════════ */
+  const [filtreClient, setFiltreClient] = useState("");
+  const [filtreStatut, setFiltreStatut] = useState("");
+  const [filtrePeriode, setFiltrePeriode] = useState("");
+
+  const duType = useMemo(() => docs.filter(d => filtreType === "" || d.type === filtreType), [docs, filtreType]);
+
+  /* LES CLIENTS QUI ONT VRAIMENT UN PAPIER DE CE TYPE. Lister tout le
+     carnet d'adresses donnerait des choix qui ne ramènent rien. */
+  const clientsDuType = useMemo(() => {
+    const vus = new Set();
+    for (const d of duType) if (d.client) vus.add(d.client);
+    return [...vus].sort((a, b) => a.localeCompare(b, "fr"));
+  }, [duType]);
+
+  /* TOUS LES STATUTS POSSIBLES DE CE TYPE — corrigé le 24 déc. 2026.
+
+     Première version : je ne listais que les statuts PRÉSENTS dans les
+     données. Le patron l'a vu tout de suite — « en attente » manquait,
+     parce qu'aucun de ses bons n'est dans cet état aujourd'hui.
+
+     C'ÉTAIT FAUX, et d'une manière traître. Un menu qui change de
+     contenu selon les données n'apprend jamais ce que le logiciel sait
+     faire : on ne découvre « En attente » que le jour où il y en a
+     un — c'est-à-dire trop tard pour aller le chercher. Un filtre
+     vide qui dit « aucun document » est une RÉPONSE ; un choix absent
+     est un mystère.
+
+     La liste vient donc du type de papier, pas du contenu. */
+  /* QUAND ON REGARDE TOUT, ON PROPOSE TOUT. Sinon le menu des
+     statuts serait vide sur « tous les types », et on croirait qu'il
+     est cassé. L'union garde l'ordre de déclaration et ne répète
+     rien. */
+  const statutsDuType = filtreType === ""
+    ? [...new Set(Object.values(STATUTS_PAR_TYPE).flat())]
+    : (STATUTS_PAR_TYPE[filtreType] || []);
+
+  /* `boutiquesDuType` a été retirée le 24 déc. 2026. Elle servait à un
+     filtre LOCAL par boutique ; ce menu pilote maintenant le choix de
+     boutique de l'application, donc la liste vient du compte, pas des
+     documents affichés. */
+  const filtreActif = filtreClient !== "" || filtreStatut !== "" || filtrePeriode !== "";
+
+  const docsFiltres = useMemo(() => duType.filter(d =>
+    (filtreClient === "" || d.client === filtreClient) &&
+    (filtreStatut === "" || d.statut === filtreStatut) &&
+    (filtrePeriode === "" || dansLaPeriode(d.date, filtrePeriode))
+  ), [duType, filtreClient, filtreStatut, filtrePeriode]);
+
+  /* UN FILTRE QUI SURVIT À UN CHANGEMENT D'ONGLET EST UN PIÈGE : on
+     revient sur « Devis », la liste est vide, et on croit avoir perdu
+     ses documents. On remet donc tout à zéro en changeant de type. */
+  useEffect(() => {
+    setFiltreClient(""); setFiltreStatut(""); setFiltrePeriode("");
+  }, [filtreType]);
 
   /* CE QUI N'EST PAS ENCORE RENTRÉ. Une facture payée ne demande rien ;
      une impayée, si. On ne somme donc que celles-là — un total « toutes
@@ -605,6 +866,250 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
   return (
     <div style={{ padding: "0 12px 12px" }}>
       {scanOuvert && <Scanner onScan={onScan} onClose={() => setScanOuvert(false)} />}
+      {/* ══════════════════════════════════════════════════════════
+          « CES ARTICLES NE SONT PAS EN STOCK » — 24 décembre 2026.
+
+          IL NOMME CHAQUE ARTICLE, le demandé et le disponible. Un
+          « stock insuffisant » global laisserait chercher lequel sur
+          douze lignes, et on finit par cliquer sans regarder.
+
+          DEUX BOUTONS QUI NE SE RESSEMBLENT PAS. « Corriger » est
+          plein et vert, « Créer quand même » est discret : le geste
+          facile est celui qui protège. Et le texte dit ce qu'il fait,
+          jamais « OK » — on tape OK par réflexe, on ne tape pas
+          « Créer quand même » par réflexe. */}
+      {/* ══════════════════════════════════════════════════════════
+          L'ÉCRAN DU DOCUMENT — 24 décembre 2026.
+
+          « Tu dois ouvrir un autre écran avec le petit œil là. »
+
+          J'avais d'abord déplié un panneau SOUS la carte. Mais déplier
+          n'est pas visionner : la carte s'allongeait, poussait ses
+          voisines, et on lisait le contenu d'un document par le trou
+          d'une vignette de 220 px. Le patron voulait une PORTE, et une
+          porte donne sur une pièce.
+
+          Ici, le document occupe l'écran : les articles tiennent sur
+          toute la largeur, les noms ne se coupent plus, et les actions
+          sont en bas, là où le pouce arrive.
+
+          LE FOND NOIR SE FERME AU CLIC, et le bouton retour du
+          téléphone aussi (`useCouche`) — sinon on quitterait Gollam en
+          croyant fermer une fiche.
+          ══════════════════════════════════════════════════════════ */}
+      {docVu && (
+        <>
+          <div onClick={() => setActionsDe(null)}
+            style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.5)" }} />
+          <div role="dialog" aria-modal="true" aria-label={`Document ${docVu.numero}`}
+            style={{
+              position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)",
+              width: "100%", maxWidth: 480, zIndex: 201, padding: "0 10px 10px",
+              boxSizing: "border-box",
+            }}>
+            <div style={{
+              background: C.surface, borderRadius: `${R.carte}px ${R.carte}px 0 0`,
+              boxShadow: OMBRE.douce, maxHeight: "88vh", overflowY: "auto",
+              paddingBottom: "calc(10px + var(--marge-bas))",
+            }}>
+
+              {/* L'EN-TÊTE, collé en haut quand on fait défiler une
+                  longue liste d'articles : on sait toujours quel
+                  papier on regarde. */}
+              <div style={{
+                position: "sticky", top: 0, zIndex: 1, background: C.surface,
+                padding: "12px 14px 10px", borderBottom: `1px solid ${C.border}`,
+              }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ color: C.muted, fontSize: 11, fontWeight: 600 }}>
+                      <Icone nom={ICONE_TYPE(docVu.type)} taille={11} style={{ verticalAlign: -2, marginRight: 4 }} />
+                      {NOM_TYPE(docVu.type, t)} · {docVu.numero}
+                    </div>
+                    <div style={{ color: C.text, fontSize: TAILLES.moyen, fontWeight: 800, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {docVu.client}
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => setActionsDe(null)} aria-label="Fermer"
+                    style={{ ...oeil, width: 34, height: 34 }}>
+                    <Icone nom="fermer" taille={15} />
+                  </button>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                  {badgeStatut(docVu.statut)}
+                  <span style={{ color: C.muted, fontSize: 11 }}>
+                    <Icone nom="date" taille={11} style={{ verticalAlign: -2, marginRight: 3 }} />{docVu.date}
+                  </span>
+                  {docVu.vendeur && (
+                    <span style={{ color: C.muted, fontSize: 11 }}>
+                      <Icone nom="profil" taille={11} style={{ verticalAlign: -2, marginRight: 3 }} />{docVu.vendeur}
+                    </span>
+                  )}
+                  {docVu.client_phone && (
+                    <span style={{ color: C.muted, fontSize: 11 }}>
+                      <Icone nom="appeler" taille={11} style={{ verticalAlign: -2, marginRight: 3 }} />{docVu.client_phone}
+                    </span>
+                  )}
+                  {/* EN VUE GLOBALE, DIRE DE QUELLE BOUTIQUE IL SORT :
+                      cinq boutiques mélangées, un bon de vente seul à
+                      l'écran, et plus rien ne dit d'où il vient. */}
+                  {estGlobal && (
+                    <span style={{ color: C.muted, fontSize: 11 }}>
+                      <Icone nom="boutique" taille={11} style={{ verticalAlign: -2, marginRight: 3 }} />
+                      {nomsBoutiques[String(docVu.boutique_id)] || "Boutique"}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* LES ARTICLES — la raison d'ouvrir. */}
+              <div style={{ padding: "10px 14px 0" }}>
+                {(docVu.lignes || []).length === 0
+                  ? <div style={{ color: C.muted, fontSize: 12 }}>Aucun article dans ce document.</div>
+                  : (docVu.lignes || []).map((l, i) => (
+                      <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${C.border}` }}>
+                        <span style={{ color: C.text, fontSize: 12, fontWeight: 600, minWidth: 0 }}>
+                          {l.nom}
+                          <span style={{ display: "block", color: C.muted, fontSize: 11, fontWeight: 400, marginTop: 1 }}>
+                            {l.qte} × {fmt(l.pu)}
+                          </span>
+                        </span>
+                        <span style={{ color: C.text, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 }}>
+                          {fmt((l.qte || 0) * (l.pu || 0))}
+                        </span>
+                      </div>
+                    ))}
+
+                {(docVu.remise || 0) > 0 && (
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", color: C.orange, fontSize: 12, fontWeight: 600 }}>
+                    <span>Remise</span><span>− {fmt(docVu.remise)}</span>
+                  </div>
+                )}
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 0", borderTop: `2px solid ${C.border}`, marginTop: 2 }}>
+                  <span style={{ color: C.text, fontSize: 13, fontWeight: 800 }}>TOTAL</span>
+                  <span style={{ color: COULEUR_STATUT(docVu.statut), fontSize: TAILLES.gros, fontWeight: 800 }}>{fmt(docVu.total_ttc)}</span>
+                </div>
+                {(docVu.paye || 0) > 0 && (
+                  <>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, paddingBottom: 4 }}>
+                      <span style={{ color: C.muted, fontSize: 12 }}>Déjà encaissé</span>
+                      <span style={{ color: C.green, fontSize: 12, fontWeight: 700 }}>{fmt(docVu.paye)}</span>
+                    </div>
+                    {(docVu.total_ttc || 0) - (docVu.paye || 0) > 0 && (
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, paddingBottom: 4 }}>
+                        <span style={{ color: C.muted, fontSize: 12 }}>Reste à payer</span>
+                        <span style={{ color: C.orange, fontSize: 12, fontWeight: 800 }}>{fmt((docVu.total_ttc || 0) - (docVu.paye || 0))}</span>
+                      </div>
+                    )}
+                  </>
+                )}
+                {docVu.notes && (
+                  <div style={{ color: C.muted, fontSize: 11, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${C.border}`, whiteSpace: "pre-wrap" }}>{docVu.notes}</div>
+                )}
+              </div>
+
+              {/* LES ACTIONS, EN BAS : le pouce y arrive sans se
+                  déplacer, et on les lit APRÈS avoir vu le contenu. */}
+              <div style={{ padding: "12px 14px 0" }}>
+                {docVu.type === "bon_livraison" && docVu.statut === "a_livrer" && (
+                  <button onClick={() => changerStatut(docVu, "livre")} style={{ ...principal(C.green), marginTop: 0, marginBottom: 8 }}>
+                    <Icone nom="valide" taille={14} style={{ verticalAlign: -3, marginRight: 5 }} />{t("livre_statut")}
+                  </button>
+                )}
+                {docVu.type === "facture" && (docVu.statut === "impayee" || docVu.statut === "partielle") && (
+                  <button aria-label={`Encaisser ${docVu.numero}`}
+                    onClick={() => { setVersement(String(Math.max(0, (docVu.total_ht || 0) - (docVu.paye || 0)))); setAEncaisser(docVu); }}
+                    style={{ ...principal(C.green), marginTop: 0, marginBottom: 8 }}>
+                    <Icone nom="valide" taille={14} style={{ verticalAlign: -3, marginRight: 5 }} />{t("payee")}
+                  </button>
+                )}
+                <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                  <button onClick={() => ouvrir(docVu)} style={act(C.text)} aria-label={`Ouvrir le PDF de ${docVu.numero}`}>
+                    <Icone nom="imprimer" taille={14} style={{ verticalAlign: -3, marginRight: 3 }} />PDF
+                  </button>
+                  <button style={act(C.green)} aria-label={`Envoyer ${docVu.numero} par WhatsApp`}
+                    onClick={async () => {
+                      /* L'image d'abord. Là où le téléphone ne sait pas
+                         partager un fichier — ordinateur, vieux navigateur —
+                         on retombe sur le message texte : le commerçant
+                         n'est jamais bloqué. */
+                      const r = await partagerDocumentImage(docVu, boutiqueDe(docVu), texteDocument(docVu, boutiqueDe(docVu)), onStatut);
+                      if (r === PAS_DE_PARTAGE) envoyerDocumentWhatsApp(docVu, boutiqueDe(docVu));
+                    }}>
+                    <Icone nom="whatsapp" taille={14} style={{ verticalAlign: -3, marginRight: 3 }} />WhatsApp
+                  </button>
+                  <button onClick={() => envoyerDocumentSMS(docVu, boutiqueDe(docVu))} style={act(C.text)} aria-label={`Envoyer ${docVu.numero} par SMS`}>
+                    <Icone nom="sms" taille={14} style={{ verticalAlign: -3, marginRight: 3 }} />SMS
+                  </button>
+                  {docVu.type === "devis" && (
+                    <>
+                      <button onClick={() => convertir(docVu, "facture")} style={act(C.text)}>→ {t("facture")}</button>
+                      <button onClick={() => convertir(docVu, "bon_livraison")} style={act(C.text)}>→ {t("bon_livr")}</button>
+                      {docVu.statut === "en_attente" && <button onClick={() => changerStatut(docVu, "refuse")} style={act(C.red)}>Refuser</button>}
+                    </>
+                  )}
+                  {docVu.type === "bon_livraison" && (
+                    <button onClick={() => convertir(docVu, "facture")} style={act(C.text)}>→ {t("facture")}</button>
+                  )}
+                  {docVu.type === "facture" && (
+                    <button onClick={() => convertir(docVu, "bon_livraison")} style={act(C.text)}>→ {t("bon_livr")}</button>
+                  )}
+                  <button aria-label={`Supprimer ${docVu.numero}`} title="Supprimer ce document"
+                    onClick={() => supprimer(docVu)} style={act(C.red)}>
+                    <Icone nom="supprimer" taille={14} style={{ verticalAlign: -3, marginRight: 3 }} />Supprimer
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {rupturesAConfirmer && (
+        <>
+          <div onClick={() => setRupturesAConfirmer(null)}
+            style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.5)" }} />
+          <div role="dialog" aria-modal="true" aria-label="Articles en rupture"
+            style={{ position: "fixed", bottom: "calc(60px + var(--marge-bas))", left: "50%", transform: "translateX(-50%)",
+              width: "100%", maxWidth: 440, zIndex: 201, padding: "0 12px", boxSizing: "border-box" }}>
+            <div style={{ background: C.surface, borderRadius: R.carte, padding: 14, boxShadow: OMBRE.douce, maxHeight: "70vh", overflowY: "auto" }}>
+              <div style={{ color: C.orange, fontWeight: 800, fontSize: TAILLES.texte, marginBottom: 4 }}>
+                <Icone nom="alerte" taille={15} style={{ verticalAlign: -3, marginRight: 6 }} />
+                Pas assez en stock
+              </div>
+              <div style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>
+                Vérifie que la marchandise est bien là. Le stock peut être en retard sur la réalité.
+              </div>
+
+              {rupturesAConfirmer.map(m => (
+                <div key={m.nom} style={{ display: "flex", justifyContent: "space-between", gap: 10,
+                  padding: "7px 0", borderBottom: `1px solid ${C.border}` }}>
+                  <span style={{ color: C.text, fontSize: 12, fontWeight: 700, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {m.nom}
+                  </span>
+                  <span style={{ color: C.muted, fontSize: 12, whiteSpace: "nowrap" }}>
+                    demandé <b style={{ color: C.orange }}>{m.demande}</b> · dispo <b style={{ color: m.dispo <= 0 ? C.red : C.text }}>{m.dispo}</b>
+                  </span>
+                </div>
+              ))}
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
+                <button onClick={() => setRupturesAConfirmer(null)}
+                  style={{ width: "100%", minHeight: 44, background: C.green, color: "#fff", border: "none",
+                    borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
+                  Corriger les quantités
+                </button>
+                <button onClick={() => { setRupturesAConfirmer(null); enregistrer({ sansStock: true }); }}
+                  style={{ width: "100%", minHeight: 44, background: "transparent", color: C.muted,
+                    border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+                  Créer quand même
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
       {catalogueOuvert && (
         <CatalogueArticles
           produits={produits} vignettes={vignettes}
@@ -680,10 +1185,15 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
       )}
       {/* SÉLECTEUR TYPE */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 12 }}>
+        {/* L'ONGLET RÈGLE LES DEUX D'UN COUP : il dit ce qu'on regarde
+            ET ce qu'on créera. C'est le geste de tous les jours, il ne
+            doit pas en demander deux. La colonne de filtrage, elle,
+            peut élargir à « tous les types » — ce qu'un onglet ne sait
+            pas dire. */}
         {TYPES.map(ty => (
-          <button key={ty.id} onClick={() => { setType(ty.id); setCreation(false); }}
+          <button key={ty.id} onClick={() => { setType(ty.id); setFiltreType(ty.id); setCreation(false); }}
             style={{ padding: "9px 4px", borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer",
-              border: `1px solid ${type === ty.id ? C.green : C.border}`, background: type === ty.id ? C.green + "22" : "transparent", color: type === ty.id ? C.green : C.muted }}>
+              border: `1px solid ${filtreType === ty.id ? C.green : C.border}`, background: filtreType === ty.id ? C.green + "22" : "transparent", color: filtreType === ty.id ? C.green : C.muted }}>
             <Icone nom={ty.icone} taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
             {ty.label}
           </button>
@@ -829,7 +1339,7 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
           <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Notes (optionnel)" rows={2} style={{ ...inp, marginTop: 8, resize: "vertical" }} />
 
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <button onClick={enregistrer} disabled={enCours} style={{ flex: 1, padding: 11, background: enCours ? C.muted : C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", cursor: "pointer" }}>
+            <button onClick={() => enregistrer()} disabled={enCours} style={{ flex: 1, padding: 11, background: enCours ? C.muted : C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", cursor: "pointer" }}>
               {enCours ? "..." : <><Icone nom="imprimer" taille={15} style={{ verticalAlign: -3, marginRight: 6 }} />Créer + imprimer</>}
             </button>
             <button onClick={() => { reset(); setCreation(false); }} style={{ padding: "11px 16px", background: C.surface2, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 8, cursor: "pointer" }}>Annuler</button>
@@ -856,74 +1366,632 @@ export default function Documents({ produits, taxes = [], vignettes = {}, avecVo
 
       {/* LISTE */}
       <div style={{ ...styleCarte(), padding: 14 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>{PLURIEL_DOC[type]} ({docsFiltres.length})</div>
-        {docsFiltres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun document{estGlobal ? "." : ". Crée le premier ci-dessus."}</div>}
+        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}>
+          {filtreType === "" ? "TOUS LES DOCUMENTS" : PLURIEL_DOC[filtreType]} ({docsFiltres.length}{filtreActif ? ` sur ${duType.length}` : ""})
+        </div>
+
+{/* ══════════════════════════════════════════════════════
+            LA BOUTIQUE — 24 déc. 2026, corrigé après trois rappels.
+
+            Je l'avais d'abord refusée, puis cachée derrière la vue
+            « toutes les boutiques ». Le patron ne la voyait donc
+            jamais depuis sa boutique, et il avait raison de le
+            redire : un superviseur veut changer de boutique SANS
+            quitter la liste qu'il consulte.
+
+            MA RÉSERVE ÉTAIT BONNE, MA SOLUTION MAUVAISE. Un filtre
+            LOCAL aurait montré les documents d'une boutique pendant
+            que la caisse en affichait une autre — deux écrans qui
+            se contredisent, c'est ainsi qu'on se trompe de caisse.
+
+            Alors ce menu ne filtre pas : IL PILOTE LE MÊME CHOIX
+            QUE LE SÉLECTEUR DU HAUT. Un seul lieu de vérité, tous
+            les écrans d'accord, et le geste est là où il le
+            cherchait.
+
+            RÉSERVÉ AU PATRON ET AUX GÉRANTS : App ne passe la liste
+            qu'à eux. Un vendeur n'a rien à faire dans les documents
+            d'une autre boutique.
+
+            ET IL EST HORS DE LA BARRE DE FILTRES, exprès. Je l'y
+            avais mis ; la barre se cache sous deux documents, donc
+            en basculant sur une boutique vide le menu disparaissait
+            AVEC elle — plus moyen de revenir depuis cet écran. Un
+            moyen de naviguer ne doit jamais dépendre de ce qu'il y
+            a à voir une fois arrivé. */}
+        {boutiquesDuCompte.length > 1 && onChoisirBoutique && (
+          <select
+            value={vueGlobale ? "*" : String(boutiqueActive?.id || "")}
+            onChange={e => {
+              const v = e.target.value;
+              onChoisirBoutique(v === "*" ? "*" : boutiquesDuCompte.find(b => String(b.id) === v));
+            }}
+            aria-label="Choisir la boutique" style={menuFiltre}>
+            <option value="*">Toutes les boutiques</option>
+            {boutiquesDuCompte.map(b => (
+              <option key={b.id} value={String(b.id)}>{b.nom}</option>
+            ))}
+          </select>
+        )}
+
+
+        {/* LA BARRE DE FILTRES, dès DEUX documents.
+
+            Je l'avais cachée sous cinq, en me disant qu'en dessous on
+            voit toute la liste d'un coup. Mauvais calcul : le patron a
+            ouvert l'onglet Devis et la barre avait disparu. Un outil
+            qui apparaît et s'évanouit selon le nombre de lignes ne
+            s'apprend pas — on ne sait jamais s'il existe.
+
+            En dessous de deux, il n'y a rien à filtrer : là, c'est une
+            vraie raison, pas une estimation de ce qui encombre. */}
+        {docs.length >= 2 && (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+            {/* ══════════════════════════════════════════════════════
+                LA COLONNE DU TYPE, DEMANDÉE TROIS FOIS.
+
+                « Il faut avoir une colonne de filtrage par un bon de
+                livraison, un bon de devis, un bon de vente. »
+
+                Elle vient EN PREMIER parce que c'est la question la
+                plus large : de quelle sorte de papier je parle. Les
+                trois autres menus la précisent.
+
+                ELLE SAIT DIRE « TOUS », ce que les onglets ne savent
+                pas faire — et c'est tout l'intérêt : voir ses devis,
+                ses bons de vente et ses bons de livraison ensemble.
+
+                `docs.length` et non `duType.length` : sinon, en se
+                filtrant sur un type qui n'a qu'un document, la barre
+                disparaîtrait et on ne pourrait plus revenir à
+                « tous ». Un filtre qui s'efface lui-même enferme. */}
+            <select value={filtreType}
+              onChange={e => {
+                const v = e.target.value;
+                setFiltreType(v);
+                /* Choisir un type dit AUSSI ce qu'on créera ensuite.
+                   « Tous » ne dit rien là-dessus : on garde le
+                   dernier choix pour le bouton « Nouveau ». */
+                if (v !== "") setType(v);
+              }}
+              aria-label="Filtrer par type de document" style={menuFiltre}>
+              <option value="">Tous les types</option>
+              {TYPES.map(ty => <option key={ty.id} value={ty.id}>{ty.label}</option>)}
+            </select>
+
+            <select value={filtreClient} onChange={e => setFiltreClient(e.target.value)}
+              aria-label="Filtrer par client" style={menuFiltre}>
+              <option value="">Tous les clients</option>
+              {clientsDuType.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+
+            <select value={filtreStatut} onChange={e => setFiltreStatut(e.target.value)}
+              aria-label="Filtrer par statut" style={menuFiltre}>
+              <option value="">Tous les statuts</option>
+              {statutsDuType.map(st => <option key={st} value={st}>{LIBELLE_STATUT[st] || st}</option>)}
+            </select>
+
+            {/* ══════════════════════════════════════════════════════
+                LA PÉRIODE, À LA PLACE DE « L'ÉTAT » — 24 déc. 2026.
+
+                « Je crois que tu as mélangé les filtres des statuts et
+                les états. »
+
+                Il avait raison, et c'était pire qu'un mélange : mes
+                deux menus disaient LA MÊME CHOSE. Sur l'onglet Bon de
+                vente, « statut » proposait IMPAYÉE / PARTIELLE /
+                PAYÉE, et « état » proposait Soldé / Partiellement
+                payé / Rien encaissé. Deux commandes, un seul
+                renseignement.
+
+                Le type du document, lui, vit dans les trois onglets du
+                haut — on l'y laisse : deux façons de choisir la même
+                chose, et on ne sait plus laquelle on a touchée.
+
+                Reste ce qui manquait vraiment avec 1 658 papiers :
+                QUAND. */}
+            <select value={filtrePeriode} onChange={e => setFiltrePeriode(e.target.value)}
+              aria-label="Filtrer par période" style={menuFiltre}>
+              <option value="">Toutes les dates</option>
+              {Object.entries(LIBELLE_PERIODE).map(([k, lib]) => <option key={k} value={k}>{lib}</option>)}
+            </select>
+
+            {/* « RÉINITIALISER » N'APPARAÎT QUE S'IL Y A QUELQUE CHOSE À
+                REMETTRE À ZÉRO. Un bouton toujours visible qui ne fait
+                rien neuf fois sur dix finit par ne plus être lu. */}
+            {filtreActif && (
+              <button onClick={() => { setFiltreClient(""); setFiltreStatut(""); setFiltrePeriode(""); }}
+                style={{ minHeight: 36, padding: "0 12px", background: "transparent",
+                  border: `1px solid ${C.border}`, borderRadius: R.bouton,
+                  color: C.muted, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                <Icone nom="restaurer" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+                Réinitialiser
+              </button>
+            )}
+          </div>
+        )}
+
+        {docsFiltres.length === 0 && (
+          <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>
+            {/* QUAND UN FILTRE CACHE TOUT, ON LE DIT. Sinon le commerçant
+                croit que ses documents ont disparu. */}
+            {filtreActif ? "Aucun document ne correspond à ce filtre." : `Aucun document${estGlobal ? "." : ". Crée le premier ci-dessus."}`}
+          </div>
+        )}
+        {/* ══════════════════════════════════════════════════════════
+            DES CARTES, PAS UNE LISTE — 24 décembre 2026
+
+            Demandé par le patron après avoir regardé le logiciel qu'il
+            veut remplacer : « leur liste de factures en carte avec le
+            logo de l'entreprise tamponné sur chacune, avec les
+            informations — si c'est livré, si c'est en attente. »
+
+            CE QUE ÇA CHANGE VRAIMENT, et ce n'est pas que du style : la
+            première question devant un document n'est jamais « quel
+            numéro ? », c'est « est-ce que c'est payé ? ». Le statut
+            passe donc en tête et colore le bord de la carte. On le
+            trouve d'un coup d'œil sur vingt cartes, ce qu'une liste de
+            lignes grises ne permet pas.
+
+            UNE COLONNE SUR TÉLÉPHONE. `minmax(250px, 1fr)` donne une
+            seule colonne sous 520 px : deux cartes côte à côte sur un
+            écran de 375 px tasseraient le texte sous la limite de
+            lisibilité de 11 px qu'on s'impose partout. L'écran large,
+            lui, en met trois ou quatre.
+            ══════════════════════════════════════════════════════════ */}
+        {/* 220 px, PAS 190 — 24 décembre 2026. « La carte est plus
+            rectangulaire que le tien. » Elle l'est de deux façons à la
+            fois : plus large ici, et moins haute depuis que les quatre
+            boutons sont passés derrière l'œil. */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8 }}>
         {docsFiltres.map(d => (
-          <div key={d.id} style={{ padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <div>
-                <div style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>{d.numero} · {d.client}</div>
-                <div style={{ color: C.muted, fontSize: 11 }}>{d.date} · {fmt(d.total_ttc)}</div>
-                {/* Une liste mélangée sans le nom de la boutique est illisible :
-                    on voit une facture impayée sans savoir où elle est. */}
-                {estGlobal && (
-                  <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
-                    <Icone nom="boutique" taille={11} style={{ verticalAlign: -2, marginRight: 4 }} />
-                    {nomsBoutiques[String(d.boutique_id)] || "Boutique"}
-                  </div>
-                )}
-              </div>
-              {badgeStatut(d.statut)}
+          <div key={d.id} style={{
+            position: "relative", overflow: "hidden",
+            borderRadius: R.carte, padding: 10,
+            /* ══════════════════════════════════════════════════════
+               LA CARTE ENTIÈRE PORTE LE STATUT — 24 décembre 2026.
+
+               Deuxième passe, après que le patron a comparé au logiciel
+               qu'il remplace : « le statut du document, c'est par
+               couleur DE LA CARTE. Si c'est un devis, blanc ; si c'est
+               impayé, rouge. »
+
+               Un liseré sur le côté se repère ; un fond se repère
+               SANS CHERCHER. Sur vingt cartes, on voit le bloc rouge
+               avant d'avoir lu un seul mot.
+
+               UNE TEINTE, PAS UN APLAT. `+ "14"` est une couche à 8 %
+               d'opacité : assez pour que la carte soit rouge, assez peu
+               pour que le texte noir reste net dessus. Un aplat saturé
+               obligerait à écrire en blanc, et le montant deviendrait
+               moins lisible qu'avant — on aurait embelli en abîmant.
+
+               ET LE MOT RESTE ÉCRIT. La couleur ne porte jamais
+               l'information toute seule : « Impayée » est dans le badge.
+               Quelqu'un qui confond le rouge et le vert — c'est un homme
+               sur douze — lit quand même sa carte.
+               ══════════════════════════════════════════════════════ */
+            background: teinteStatut(d.statut),
+            border: `1px solid ${COULEUR_STATUT(d.statut)}55`,
+          }}>
+            {/* ── LE FILIGRANE ──────────────────────────────────────
+                LE LOGO DE SA BOUTIQUE, JAMAIS CELUI DE GOLLAM. Le
+                document appartient à son entreprise ; notre marque n'a
+                rien à faire dessus. Même règle que receipt.js, où un
+                commerçant sans logo voyait la marque de son logiciel
+                s'imprimer à la place de la sienne.
+
+                ET IL NE DOIT JAMAIS GÊNER LA LECTURE : très pâle,
+                derrière le texte, et `pointerEvents: none` pour qu'il
+                n'avale pas les clics sur les boutons. Un tampon qui
+                rend un montant difficile à lire est un défaut, pas une
+                décoration. */}
+            {/* LE TAMPON EST À DROITE, PAS AU MILIEU — 24 déc. 2026, 4ᵉ passe.
+
+                Centré derrière le texte, il fallait le descendre à 10 %
+                pour qu'il ne gêne pas : on le voyait à peine. Le
+                concurrent le pose à DROITE, là où le texte ne va pas,
+                et il peut donc être franc.
+
+                C'est la bonne solution, et elle est plus simple :
+                le problème n'était pas l'opacité, c'était la place. */}
+            <div aria-hidden="true" style={{
+              /* LA TAILLE DU TAMPON — 24 décembre 2026, réglé en direct
+                 dans la page avec le patron : « le logo en arrière-plan
+                 est trop petit ».
+
+                 TROIS CHOSES LE BRIDAIENT, et j'en voyais une seule :
+
+                 1. LA LARGEUR, pas la hauteur. Son logo est CARRÉ
+                    (240×240) : avec `objectFit: contain`, c'est le côté
+                    le plus court qui décide. À 46 % de large, le logo ne
+                    peignait que 136 px sur une carte de 228. Augmenter
+                    la hauteur ne changeait rien — je l'ai essayé.
+
+                 2. LE BOUTON PRINCIPAL. « Payée » occupait toute la
+                    largeur en bas : le tampon y disparaissait derrière.
+                    D'où `height: 78%` à l'époque — il vivait dans la
+                    zone libre du haut.
+
+                    CE N'EST PLUS VRAI DEPUIS LE SOIR MÊME : toutes les
+                    actions sont passées derrière l'œil, la carte n'a
+                    plus de gros bouton, et le tampon peut prendre
+                    TOUTE la hauteur. Je l'ai laissée à 78 % par
+                    inertie, et c'est ce qui le rognait : la boîte
+                    faisait 145 de large pour 116 de haut, donc un logo
+                    carré de 145 perdait sa tête et ses pieds.
+
+                    LE BRIDAGE A CHANGÉ DE CÔTÉ en cours de route. Ma
+                    note disait « c'est la largeur » ; depuis que la
+                    carte a raccourci, c'était la hauteur. Un réglage
+                    juste hier peut être faux aujourd'hui — mesurer
+                    vaut mieux que se souvenir.
+
+                 3. L'OPACITÉ, en dernier seulement. 30 % reste sous le
+                    texte sans le gêner ; c'est le réglage le moins
+                    important des trois, et c'était mon premier réflexe. */
+              position: "absolute", top: 0, right: 0, bottom: 0, width: "70%",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              pointerEvents: "none", opacity: 0.30, overflow: "hidden",
+            }}>
+              {/* EN VUE GLOBALE, LE TAMPON DIT LA BOUTIQUE DE LA LIGNE.
+
+                 Sans ça, `boutique` vaut l'objet fabriqué « Toutes les
+                 boutiques » : chaque carte portait « TOU », partout le
+                 même, sans aucun sens. Un tampon identique sur tout
+                 l'écran n'apprend rien — autant ne rien mettre.
+
+                 Le logo appartient à la boutique active ; en global on
+                 n'a que les noms, donc on tamponne les initiales de LA
+                 boutique du document. Ce que le tampon dit reste vrai. */}
+              {!estGlobal && escImage(boutique?.logo)
+                ? <img src={escImage(boutique.logo)} alt=""
+                    /* `translateX(5%)` le laisse mordre le bord droit :
+                       un tampon posé à la main n'est jamais centré au
+                       millimètre, et ça gagne de la place à gauche, là
+                       où le texte doit rester lisible.
+
+                       RAMENÉ DE 10 % À 5 % : à 10 %, seize pixels du
+                       logo sortaient du cadre et étaient coupés pour
+                       rien. On déborde encore, mais moins bêtement. */
+                    style={{ width: "100%", height: "auto", objectFit: "contain", transform: "translateX(5%)" }} />
+                : <span style={{ fontSize: 64, fontWeight: 900, color: C.text, letterSpacing: 1 }}>
+                    {((estGlobal ? nomsBoutiques[String(d.boutique_id)] : boutique?.nom) || "").trim().slice(0, 3).toUpperCase() || "—"}
+                  </span>}
             </div>
-            {!estGlobal && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <Icone nom="documents" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />
-              <button onClick={() => ouvrir(d)} style={act(C.blue)}> PDF</button>
-              <button onClick={async () => {
-                /* L'image d'abord. Là où le téléphone ne sait pas partager
-                   un fichier — ordinateur, vieux navigateur — on retombe
-                   sur le message texte : le commerçant n'est jamais bloqué. */
-                const r = await partagerDocumentImage(d, boutique, texteDocument(d, boutique), onStatut);
-                if (r === PAS_DE_PARTAGE) envoyerDocumentWhatsApp(d, boutique);
-              <Icone nom="whatsapp" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />
-              }} style={act("#25D366")}> WhatsApp</button>
-              <Icone nom="sms" taille={13} style={{ verticalAlign: -2, marginRight: 4 }} />
-              <button onClick={() => envoyerDocumentSMS(d, boutique)} style={act(C.yellow)}> SMS</button>
-              {/* TRANSFORMATIONS */}
-              {d.type === "devis" && (
-                <>
-                  <button onClick={() => convertir(d, "facture")} style={act(C.green)}>→ {t("facture")}</button>
-                  <button onClick={() => convertir(d, "bon_livraison")} style={act(C.purple)}>→ {t("bon_livr")}</button>
-                  {d.statut === "en_attente" && <button onClick={() => changerStatut(d, "refuse")} style={act(C.red)}>Refuser</button>}
-                </>
+
+            <div style={{ position: "relative" }}>
+            {/* ══════════════════════════════════════════════════════
+                LA CARTE, 4ᵉ PASSE — 24 décembre 2026.
+
+                Le patron m'a demandé de reconnaître que la carte du
+                concurrent est plus propre que la mienne, et de
+                travailler avec. Elle l'est, pour des raisons précises :
+
+                1. SA HIÉRARCHIE EST JUSTE. Chez eux le NOM DU CLIENT
+                   est le plus gros texte ; le numéro est pâle au-dessus.
+                   On cherche un papier par son client, pas par son
+                   numéro. Moi j'avais mis l'étiquette du TYPE en
+                   couleur tout en haut — l'endroit le plus voyant —
+                   pour une information qu'on connaît déjà, puisqu'on
+                   est dans l'onglet de ce type.
+
+                2. ILS ONT UNE SEULE ZONE CALME. Texte à gauche, logo à
+                   droite, actions en bas. J'empilais une étiquette
+                   colorée, un fond teinté, un badge et quatre boutons
+                   de couleurs différentes : quatre choses qui se
+                   disputaient l'attention.
+
+                3. LEUR PASTILLE COLLE AU MONTANT. L'œil attrape le
+                   chiffre et son état d'un seul coup, sans aller-retour.
+
+                CE QU'ON GARDE DE NOTRE CÔTÉ, et pourquoi :
+
+                · LE MOT DU STATUT reste écrit. Un homme sur douze
+                  confond le rouge et le vert ; une pastille seule ne
+                  lui dit rien.
+                · LE TYPE reste sur la carte, mais en gris et en bas,
+                  avec le numéro. Il sert quand on imprime ou qu'on
+                  regarde la vue « toutes les boutiques » — pas assez
+                  pour voler la première ligne.
+                ══════════════════════════════════════════════════════ */}
+
+            {/* LE NUMÉRO, pâle, au-dessus. */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 2 }}>
+              <span style={{ color: C.muted, fontSize: 11, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {d.numero}
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+                <span style={{ color: COULEUR_STATUT(d.statut), fontSize: TAILLES.moyen, fontWeight: 800, whiteSpace: "nowrap" }}>
+                  {fmt(d.total_ttc)}
+                </span>
+                {/* LA PASTILLE COLLÉE AU MONTANT. Décorative : le mot est
+                    écrit plus bas, donc un lecteur d'écran l'ignore. */}
+                <span aria-hidden="true" style={{
+                  width: 16, height: 16, borderRadius: 999, flexShrink: 0,
+                  display: "inline-flex", alignItems: "center", justifyContent: "center",
+                  background: COULEUR_STATUT(d.statut), color: "#fff",
+                }}>
+                  <Icone nom={ICONE_STATUT(d.statut)} taille={10} />
+                </span>
+              </span>
+            </div>
+
+            {/* LE CLIENT, LE PLUS GROS TEXTE DE LA CARTE. */}
+            <div style={{ color: C.text, fontSize: TAILLES.texte + 2, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginBottom: 4 }}>
+              {d.client}
+            </div>
+
+            <div style={{ color: C.muted, fontSize: 11, marginBottom: 3 }}>
+              <Icone nom="date" taille={11} style={{ verticalAlign: -2, marginRight: 5 }} />
+              {d.date}
+              <span style={{ margin: "0 6px", opacity: 0.5 }}>·</span>
+              <Icone nom={ICONE_TYPE(d.type)} taille={11} style={{ verticalAlign: -2, marginRight: 4 }} />
+              {NOM_TYPE(d.type, t)}
+            </div>
+
+            {/* QUI A VENDU. Affiché seulement s'il est renseigné : les
+                documents d'avant la migration 68 n'ont pas ce champ, et
+                une ligne « Vendeur : — » sur un papier remis au client
+                ferait croire à une erreur. */}
+            {d.vendeur && (
+              <div style={{ color: C.muted, fontSize: 11, marginBottom: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <Icone nom="profil" taille={11} style={{ verticalAlign: -2, marginRight: 5 }} />
+                {d.vendeur}
+              </div>
+            )}
+
+            {/* Une liste mélangée sans le nom de la boutique est illisible :
+                on voit une facture impayée sans savoir où aller la régler. */}
+            {estGlobal && (
+              <div style={{ color: C.muted, fontSize: 11, marginBottom: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <Icone nom="boutique" taille={11} style={{ verticalAlign: -2, marginRight: 5 }} />
+                {nomsBoutiques[String(d.boutique_id)] || "Boutique"}
+              </div>
+            )}
+
+            {/* CE QUI RESTE DÛ. Un total payé à moitié affiché seul fait
+                croire que tout est rentré. */}
+            {(d.paye || 0) > 0 && (d.total_ttc || 0) - (d.paye || 0) > 0 && (
+              <div style={{ color: C.orange, fontSize: 11, fontWeight: 700, marginBottom: 3 }}>
+                Reste {fmt((d.total_ttc || 0) - (d.paye || 0))}
+              </div>
+            )}
+
+            {/* LE BADGE ET L'ŒIL SUR LA MÊME RANGÉE : l'œil ne coûte
+                pas un millimètre de hauteur, et il tombe là où le
+                pouce arrive déjà. */}
+            <div style={{ marginTop: 5, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              {badgeStatut(d.statut)}
+              {/* PLUS DE `!estGlobal` ICI : regarder un document est
+                  précisément ce qu'un superviseur vient faire quand il
+                  rassemble ses cinq boutiques. */}
+              {(
+                <button type="button" style={oeil}
+                  aria-haspopup="dialog"
+                  aria-label={`Voir le contenu de ${d.numero}`}
+                  title="Voir les articles, imprimer, envoyer"
+                  onClick={() => setActionsDe(d.id)}>
+                  <Icone nom="oeil" taille={15} />
+                </button>
               )}
-              {d.type === "bon_livraison" && (
-                <>
-                  <button onClick={() => convertir(d, "facture")} style={act(C.green)}>→ {t("facture")}</button>
-                  {d.statut === "a_livrer" && <button onClick={() => changerStatut(d, "livre")} style={act(C.green)}><Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t("livre_statut")}</button>}
-                </>
-              )}
-              {d.type === "facture" && (
-                <>
-                  <button onClick={() => convertir(d, "bon_livraison")} style={act(C.purple)}>→ {t("bon_livr")}</button>
-                  {(d.statut === "impayee" || d.statut === "partielle") && <button
-                    aria-label={`Encaisser ${d.numero}`}
-                    onClick={() => { setVersement(String(Math.max(0, (d.total_ht || 0) - (d.paye || 0)))); setAEncaisser(d); }} style={act(C.green)}><Icone nom="valide" taille={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t("payee")}</button>}
-                </>
-              )}
-              <button aria-label="Supprimer ce document" title="Supprimer ce document" onClick={() => supprimer(d)} style={act(C.red)}><Icone nom="supprimer" taille={16} /></button>
-            </div>}
+            </div>
+
+            {!estGlobal && <>
+              {/* ══════════════════════════════════════════════════════
+                  LA BARRE D'ACTIONS — refaite le 24 décembre 2026.
+
+                  « Les boutons, tu n'as pas une autre façon ? Je vois
+                  que c'est un peu vilain. » Il avait raison, et il y
+                  avait une VRAIE CAUSE, pas seulement du goût :
+
+                  DEUX ICÔNES ÉTAIENT POSÉES HORS DE LEURS BOUTONS. Une
+                  icône WhatsApp se trouvait même À L'INTÉRIEUR du
+                  gestionnaire de clic — du JSX évalué puis jeté — et
+                  une icône SMS flottait entre deux boutons. Ce sont ces
+                  symboles orphelins qu'il voyait traîner. Le défaut
+                  était là avant les cartes ; les cartes l'ont rendu
+                  visible.
+
+                  ET ON ARRÊTE LES PASTILLES COLORÉES. Quatre pavés
+                  rouge, vert, jaune, bleu qui se replient sur trois
+                  rangées font un arc-en-ciel, pas une carte. Une barre
+                  plate, séparée par un filet, l'icône qui porte la
+                  couleur et le mot écrit dessous : c'est plus calme, et
+                  surtout ça tient sur UNE rangée.
+
+                  LE MOT RESTE SOUS CHAQUE ICÔNE. Une barre d'icônes
+                  nues aurait été plus courte encore, et illisible
+                  derrière un comptoir — leçon déjà apprise dans l'écran
+                  Crédits.
+
+                  44 px DE HAUT : c'est un bouton qu'on touche au pouce.
+                  ══════════════════════════════════════════════════════ */}
+
+              {/* ══════════════════════════════════════════════════════
+                  L'ŒIL EST UNE PORTE SUR LE DOCUMENT, PAS UN TIROIR
+                  À BOUTONS — 24 décembre 2026.
+
+                  Première version : l'œil ouvrait cinq boutons et rien
+                  d'autre. On ne savait toujours pas CE QU'IL Y A DANS
+                  LE PAPIER. Le patron a redressé :
+
+                  « Être la porte de visionnage de ce qui se trouve
+                  dans le document. C'est-à-dire les articles qu'on a
+                  sélectionnés, et si c'est à transformer pour faire
+                  bon de livraison […] si ça envoie par WhatsApp […]
+                  c'est pour dire que c'est payé, si ça peut imprimer.
+                  PAS DEVANT ET ARRIÈRE. »
+
+                  Donc : les articles d'abord — c'est la raison
+                  d'ouvrir — puis TOUTES les actions au même endroit,
+                  encaissement compris. La carte fermée ne porte plus
+                  que ce qu'on vient lire : qui, combien, payé ou non.
+
+                  CE QUE ÇA COÛTE, et il faut le dire : encaisser
+                  demande un clic de plus qu'avant. J'avais gardé ce
+                  bouton dehors pour cette raison ; « pas devant et
+                  arrière » a tranché, et la règle du patron vaut mieux
+                  qu'un demi-rangement. */}
+            </>}
+            </div>
           </div>
         ))}
+        </div>
       </div>
     </div>
   );
 }
 
 const inp = { width: "100%", padding: "9px 12px", background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)", fontSize: 13, boxSizing: "border-box", outline: "none" };
+/* L'ACTION PRINCIPALE : pleine largeur, pleine couleur, 44 px. */
+const principal = (c) => ({
+  width: "100%", minHeight: 44, marginTop: 8, background: c, color: "#fff",
+  border: "none", borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: "pointer",
+});
+
+
+/* L'ŒIL : discret, mais 32 px de côté — c'est la plus petite cible
+   qu'un pouce trouve du premier coup. Plus petit serait plus joli et
+   raterait une fois sur trois. */
+const oeil = {
+  width: 32, height: 32, flexShrink: 0, display: "inline-flex",
+  alignItems: "center", justifyContent: "center",
+  background: "transparent", border: `1px solid ${C.border}`,
+  borderRadius: 999, color: C.muted, cursor: "pointer", padding: 0,
+};
+
+/* TROIS COULEURS, PAS CINQ — 24 décembre 2026.
+
+   Le panneau de l'œil était devenu un arc-en-ciel : PDF sombre,
+   WhatsApp vert, SMS bleu, transformation violette, Supprimer rouge.
+   C'est le défaut que j'avais moi-même écrit qu'il fallait éviter,
+   dix lignes plus haut, en refaisant la barre.
+
+   Maintenant : neutre pour ce qui est ordinaire, VERT pour WhatsApp
+   (on le reconnaît à sa couleur avant de lire le mot), ROUGE pour
+   Supprimer seulement. Une couleur qui sert à tout ne prévient de
+   rien. */
 const act = (c) => ({ background: c + "22", color: c, border: `1px solid ${c}44`, padding: "5px 10px", borderRadius: 6, fontSize: 11, fontWeight: "bold", cursor: "pointer" });
 
 /* Les statuts, une fois pour toutes. C.* est lu à l'appel et non au
    chargement du fichier, pour que le changement de thème suive. */
+/* LES STATUTS POSSIBLES DE CHAQUE TYPE DE PAPIER.
+
+   Écrits ici une fois pour toutes, et PAS DÉDUITS DES DONNÉES : un
+   menu qui ne montre que ce qui existe déjà n'apprend jamais ce que le
+   logiciel sait faire. Un devis peut être refusé même si aucun ne l'a
+   encore été.
+
+   Un bon de livraison n'est jamais « impayé », une facture jamais « à
+   livrer » : chaque type n'offre que ses propres états. */
+const STATUTS_PAR_TYPE = {
+  devis: ["en_attente", "accepte", "refuse"],
+  facture: ["impayee", "partielle", "payee"],
+  bon_livraison: ["a_livrer", "livre"],
+};
+
+/* ══════════════════════════════════════════════════════════════
+   DANS QUELLE PÉRIODE TOMBE CE PAPIER — 24 décembre 2026.
+
+   LA DATE EST STOCKÉE EN FRANÇAIS, « jj/mm/aaaa », pas en ISO. On ne
+   peut donc pas la comparer comme du texte : « 01/12/2026 » est plus
+   petit que « 02/01/2026 » caractère par caractère, alors que c'est
+   onze mois plus tard. Il faut la découper.
+
+   ON NE FAIT PAS CONFIANCE AU FORMAT. Les documents d'avant la
+   normalisation des dates peuvent porter de l'ISO, et une saisie
+   abîmée peut porter n'importe quoi. Une date qu'on ne sait pas lire
+   est GARDÉE plutôt que jetée : filtrer sur « ce mois » ne doit pas
+   faire disparaître un bon de vente en silence.
+
+   LE MOIS DERNIER PASSE L'ANNÉE. En janvier, « le mois dernier » est
+   décembre de l'année d'avant — d'où la soustraction sur un objet
+   Date plutôt qu'un `mois - 1`. */
+const dansLaPeriode = (dateFr, periode) => {
+  if (!periode) return true;
+
+  let a, m, j;
+  const fr = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dateFr || "");
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateFr || "");
+  if (fr) { j = +fr[1]; m = +fr[2]; a = +fr[3]; }
+  else if (iso) { a = +iso[1]; m = +iso[2]; j = +iso[3]; }
+  else return true;   // illisible : on la garde
+
+  const maintenant = new Date();
+  if (periode === "annee") return a === maintenant.getFullYear();
+  if (periode === "mois") return a === maintenant.getFullYear() && m === maintenant.getMonth() + 1;
+  if (periode === "mois_dernier") {
+    const d = new Date(maintenant.getFullYear(), maintenant.getMonth() - 1, 1);
+    return a === d.getFullYear() && m === d.getMonth() + 1;
+  }
+  if (periode === "semaine") {
+    const le = new Date(a, m - 1, j);
+    if (Number.isNaN(le.getTime())) return true;
+    const ecart = (maintenant - le) / 86400000;
+    return ecart >= -1 && ecart <= 7;
+  }
+  return true;
+};
+
+const LIBELLE_PERIODE = {
+  semaine: "7 derniers jours",
+  mois: "Ce mois-ci",
+  mois_dernier: "Le mois dernier",
+  annee: "Cette année",
+};
+
+/* UN MENU DE FILTRE. 36 px : on le touche au pouce. */
+const menuFiltre = {
+  minHeight: 36, maxWidth: 170, padding: "0 10px",
+  background: "var(--surface2)", color: "var(--text)",
+  border: "1px solid var(--border)", borderRadius: 10,
+  fontSize: 12, fontWeight: 600, cursor: "pointer",
+};
+
+/* CE QUE DIT CHAQUE TYPE DE PAPIER.
+
+   Les couleurs ne sont pas décoratives, elles rappellent le poids :
+   le devis est gris (il n'engage rien), le bon de vente est vert (il
+   réclame de l'argent), le bon de livraison est violet (la marchandise
+   est sortie). Ce sont déjà les couleurs des boutons « → Bon de vente »
+   et « → Bon livr. » : un geste et son résultat portent la même
+   couleur. */
+/* COULEUR_TYPE a été retirée ici le 24 déc. 2026 : l'étiquette du type
+   était colorée et posée en tête de carte, c'est-à-dire à l'endroit le
+   plus voyant, pour une information qu'on connaît déjà — on est dans
+   l'onglet de ce type. Elle est maintenant en gris, en bas, avec la
+   date. Ce qui mérite la couleur sur une carte, c'est le statut. */
+
+/* LA PASTILLE COLLÉE AU MONTANT. Une coche quand c'est fini (payé,
+   livré, accepté), une croix quand c'est refusé, un sablier quand ça
+   attend encore. Elle ne remplace jamais le mot : elle le double. */
+const ICONE_STATUT = (st) =>
+  st === "payee" || st === "livre" || st === "accepte" ? "valide"
+    : st === "refuse" ? "fermer"
+      : "attente";
+
+const ICONE_TYPE = (type) =>
+  type === "devis" ? "devis" : type === "bon_livraison" ? "livraison" : "recu";
+
+/* « facture » est l'identifiant conservé en base ; à l'écran le papier
+   s'appelle un BON DE VENTE. Gollam n'imprime pas de facture homologuée
+   DGI, et on ne laisse pas l'écran le laisser croire. */
+const NOM_TYPE = (type, t) =>
+  type === "devis" ? t("devis") : type === "bon_livraison" ? t("bon_livr") : t("facture");
+
+/* LA TEINTE DE FOND D'UNE CARTE.
+
+   UN DEVIS EN ATTENTE RESTE BLANC, et c'est l'exemple que le patron a
+   donné lui-même : « si c'est un devis, c'est couleur blanc ». Il a
+   raison au-delà du goût — un devis n'attend rien de personne. Colorer
+   ce qui ne demande aucune action, c'est habituer l'œil à ignorer les
+   couleurs, et le jour où une facture passe en rouge, elle se noie dans
+   un écran déjà bariolé.
+
+   « 14 » en hexadécimal = 8 % d'opacité. */
+const teinteStatut = (s) => (s === "en_attente" ? C.surface2 : (STATUTS[s] || { c: C.muted }).c + "14");
+
 const STATUTS = {
   get en_attente() { return { c: C.yellow, t: "En attente" }; },
   get accepte() { return { c: C.green, t: "Accepté" }; },

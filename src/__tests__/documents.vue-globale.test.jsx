@@ -11,7 +11,7 @@
    comptent juste, le montant somme ce qui n'est PAS encore rentré, chaque
    ligne dit d'où elle vient, et en global on n'écrit rien. */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 
 let lu = null;
 const DOCS = [
@@ -78,8 +78,14 @@ describe("Documents — toutes les boutiques, et les compteurs", () => {
   it("LE CHIFFRE AVANT D'OUVRIR : les compteurs par état", async () => {
     poserGlobal();
     await screen.findByText("TOTAL");
-    expect(await screen.findByText("IMPAYÉE")).toBeTruthy();
-    expect(await screen.findByText("PAYÉE")).toBeTruthy();
+    /* ON EXCLUT LES <option> DES MENUS. Depuis la barre de filtres du
+       24 déc. 2026, « IMPAYÉE » est à la fois un COMPTEUR en haut et un
+       CHOIX dans le menu des statuts. Ce test parle des compteurs : il
+       doit le dire, sinon il tombera encore au prochain menu ajouté. */
+    const compteur = (mot) => screen.getAllByText(mot)
+      .filter(n => n.tagName !== "OPTION");
+    expect(compteur("IMPAYÉE").length).toBe(1);
+    expect(compteur("PAYÉE").length).toBe(1);
   });
 
   it("ON NE SOMME QUE CE QUI N'EST PAS RENTRÉ", async () => {
@@ -91,20 +97,40 @@ describe("Documents — toutes les boutiques, et les compteurs", () => {
 
   it("chaque ligne dit de quelle boutique elle vient", async () => {
     poserGlobal();
-    expect(await screen.findByText("Boutique du marché")).toBeTruthy();
-    await waitFor(() => expect(screen.getAllByText("Boutique de la gare").length).toBe(2));
+    /* Même raison : le nom d'une boutique est maintenant aussi un choix
+       dans le menu « Toutes les boutiques ». Ici on vérifie les CARTES. */
+    const surCarte = (nom) => screen.getAllByText(nom).filter(n => n.tagName !== "OPTION");
+    await waitFor(() => expect(surCarte("Boutique du marché").length).toBe(1));
+    await waitFor(() => expect(surCarte("Boutique de la gare").length).toBe(2));
   });
 
   it("EN GLOBAL ON N'ÉCRIT PAS : ni créer, ni supprimer", async () => {
     poserGlobal();
     await screen.findByText(/FAC-2026-0001/);
     expect(screen.queryByText(/Nouveau/i)).toBeNull();
-    expect(screen.queryByLabelText(/Supprimer ce document/i)).toBeNull();
+    /* On vise le bouton « ··· » : depuis le 24 déc. 2026, supprimer et
+       transformer sont rangés derrière lui pour que les cartes tiennent
+       en hauteur. Pas de « ··· » = aucune action d'écriture. */
+    expect(screen.queryByLabelText(/Autres actions pour/i)).toBeNull();
+    expect(screen.queryByLabelText(/^Supprimer /i)).toBeNull();
   });
 
   it("DANS UNE BOUTIQUE, TOUT REVIENT", async () => {
     poserUne();
     expect(await screen.findByText(/Nouveau/i)).toBeTruthy();
-    await waitFor(() => expect(screen.getAllByLabelText(/Supprimer ce document/i).length).toBeGreaterThan(0));
+
+    /* LE BOUTON EXISTE, MAIS IL EST RANGÉ. Ce test cherchait
+       directement « Supprimer ce document ». Depuis que tout est
+       derrière l'œil, le trouver du premier coup voudrait dire que le
+       rangement ne marche pas — on ouvre, PUIS on vérifie.
+
+       C'est d'ailleurs ce que le rangement protège : un bouton de
+       suppression qu'on frôle est un risque, pas un service. */
+    const plus = await screen.findAllByLabelText(/Voir le contenu de/i);
+    expect(plus.length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText(/^Supprimer /i)).toBeNull();
+
+    fireEvent.click(plus[0]);
+    await waitFor(() => expect(screen.getAllByLabelText(/^Supprimer /i).length).toBe(1));
   });
 });

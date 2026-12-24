@@ -5,7 +5,17 @@ import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 
 // Sélecteur de boutique + vue globale + création + suppression
-export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSelect, onGlobale, proprietaireId, onCreated, onSupprimee, onStatut, estPatron = true }) {
+/* `peutVoirToutes` est SÉPARÉ de `estPatron` — 24 décembre 2026.
+
+   Les deux se confondaient : tout gérant rassemblait les cinq
+   boutiques. Le patron a tranché autrement — « seulement ceux que tu
+   désignes » — alors la clé est à part, décochée par défaut, et
+   `estPatron` continue de régir le reste de ce panneau (créer,
+   renommer, supprimer une boutique).
+
+   PAR DÉFAUT À FAUX, contrairement à `estPatron` : un appelant qui
+   oublie de la passer ferme la porte au lieu de l'ouvrir. */
+export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSelect, onGlobale, proprietaireId, onCreated, onSupprimee, onStatut, estPatron = true, peutVoirToutes = false }) {
   const [ouvert, setOuvert] = useState(false);
   const [creation, setCreation] = useState(false);
   const [aSupprimer, setASupprimer] = useState(null); // boutique en cours de suppression
@@ -89,7 +99,7 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
             minWidth: 220, boxShadow: "0 8px 24px rgba(0,0,0,0.4)", overflow: "hidden",
           }}>
             {/* Vue globale (patron seulement) */}
-            {estPatron && boutiques.length > 1 && (
+            {peutVoirToutes && boutiques.length > 1 && (
               <button onClick={() => { onGlobale(); setOuvert(false); }}
                 style={{ ...itemStyle, color: vueGlobale ? C.green : C.text, fontWeight: vueGlobale ? "bold" : "normal" }}>
                 <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
