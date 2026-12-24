@@ -95,9 +95,16 @@ describe("L'écran de réglage", () => {
     render(<Taxes boutiqueId="b1" boutique={{ id: "b1" }} onStatut={vi.fn()} />);
     fireEvent.click(await screen.findByText(/Créer une taxe/i));
     fireEvent.change(screen.getByLabelText(/Taux en pourcentage/i), { target: { value: "18" } });
-    // 10 000 TTC à 18 % → HT 8 475, taxe 1 525.
-    expect(await screen.findByText(/1[\s ]?525/)).toBeTruthy();
-    expect(screen.getByText(/8[\s ]?475/)).toBeTruthy();
+    /* 10 000 HORS TAXE à 18 % → taxe 1 800, le client paie 11 800.
+       Ce test attendait 1 525 et 8 475 : c'était juste tant que les prix
+       étaient TTC. Le patron a tranché l'inverse le 24 déc. 2026, et
+       l'aperçu de l'écran a suivi tout seul parce qu'il passe par
+       `calculerDocument` au lieu de recalculer la taxe lui-même. */
+    /* REGEX ANCRÉES : sans les ancres, /1 800/ correspond aussi à
+       « 11 800 » et le test trouve deux éléments au lieu d'un. */
+    expect(await screen.findByText(/^1[\s ]?800\s*F/)).toBeTruthy();
+    expect(screen.getByText(/^11[\s ]?800\s*F/)).toBeTruthy();
+    expect(screen.getByText(/^10[\s ]?000\s*F/)).toBeTruthy();
   });
 
   it("sans code, rien n'est enregistré", async () => {

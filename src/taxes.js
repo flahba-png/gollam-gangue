@@ -8,24 +8,86 @@
    Une boutique qui ne crée aucune taxe continue exactement comme avant.
 
    ─────────────────────────────────────────────────────────────────────
-   LA CONVENTION : LES PRIX SONT TTC, LA TAXE SE RETIRE
+   LA CONVENTION : LES PRIX SONT HORS TAXE, LA TAXE S'AJOUTE
 
-   Constaté le 22 déc. 2026 : l'application portait DEUX conventions
-   opposées. La comptabilité, les statistiques et le rapport mensuel
-   retiraient la taxe du prix (HT = TTC ÷ 1,18). L'écran Documents, lui,
-   l'ajoutait par-dessus (TTC = HT + taxe).
+   TRANCHÉ PAR LE PATRON LE 24 DÉCEMBRE 2026 : « le prix doit pas contenir
+   la taxe. »
 
-   Conséquence : un article à 10 000 au comptoir se facturait 11 800 sur un
-   bon. Le même article, deux prix, selon le papier.
+   L'HISTOIRE, PARCE QU'ELLE EXPLIQUE LA FORME DE CE FICHIER. Le 22 déc.
+   2026, l'application portait DEUX conventions opposées. La comptabilité,
+   les statistiques et le rapport mensuel retiraient la taxe du prix
+   (HT = TTC ÷ 1,18). L'écran Documents, lui, l'ajoutait par-dessus
+   (TTC = HT + taxe). Un article à 10 000 au comptoir se facturait 11 800
+   sur un bon : le même article, deux prix, selon le papier.
 
-   On retient la convention majoritaire, et la seule qui corresponde au
-   commerce de détail : le prix affiché sur l'étagère est CE QUE LE CLIENT
-   PAIE. La taxe est dedans, on l'en extrait pour la déclarer.
+   On avait alors unifié sur TTC. Le patron a tranché l'inverse. C'est son
+   commerce et sa déclaration : le prix du catalogue est hors taxe, la
+   taxe vient par-dessus.
 
-   Si un jour il faut l'inverse (prix catalogue HT, taxe ajoutée), c'est
-   TAXE_DANS_LE_PRIX qu'on passe à false — pas vingt endroits à reprendre. */
+   ─────────────────────────────────────────────────────────────────────
+   ET LA PROMESSE DU 22 DÉCEMBRE N'ÉTAIT PAS TENUE
 
-export const TAXE_DANS_LE_PRIX = true;
+   Ce fichier annonçait « pas vingt endroits à reprendre ». En basculant,
+   on en a trouvé CINQ qui recopiaient la règle sans jamais lire le
+   drapeau : compta.js, rapport.js, Stats.jsx et receipt.js (deux fois).
+   Passer le drapeau à false sans les toucher aurait ramené exactement le
+   bug du 22 décembre, à l'envers — les documents ajoutant la taxe pendant
+   que la comptabilité continuait à la retirer.
+
+   Elles appellent toutes `ventilerTVA` maintenant. UNE SEULE RÈGLE. */
+
+export const TAXE_DANS_LE_PRIX = false;
+
+/* ─────────────────────────────────────────────────────────────────────
+   DEUX OPÉRATIONS, PAS UNE. C'est la leçon du 24 décembre 2026.
+
+   En basculant sur « le prix ne contient pas la taxe », j'ai d'abord fait
+   passer la comptabilité, le rapport mensuel, les statistiques et le reçu
+   de vente par une seule fonction qui AJOUTAIT la taxe. Les tests de
+   compta l'ont arrêté net, et ils avaient raison :
+
+        UNE VENTE DE 11 800 ENREGISTRÉE, C'EST 11 800 F ENCAISSÉS.
+        On n'ajoute pas une taxe à de l'argent déjà reçu : elle est
+        dedans, par définition. Le journal serait devenu déséquilibré —
+        11 800 au débit de la caisse contre 13 924 au crédit.
+
+   Il faut donc distinguer, et les deux cohabitent sans se contredire :
+
+     · UN PRIX (catalogue, ligne de document) → `ventilerPrix`, qui suit
+       la convention : hors taxe aujourd'hui, donc la taxe s'ajoute.
+       Un bon de 18 000 sort à 21 240.
+
+     · UN MONTANT ENCAISSÉ (une vente dans l'historique, le total d'un
+       document) → `extraireTVA`, TOUJOURS. C'est de l'argent reçu ; la
+       taxe s'en retire pour être déclarée. Et les 21 240 du bon sont bien
+       ce qui est encaissé, puis déclaré comme 18 000 + 3 240.
+
+   L'ARRONDI SE FAIT SUR UN SEUL DES DEUX MONTANTS, l'autre est la
+   DIFFÉRENCE : ainsi `ht + tva` fait toujours exactement le `ttc`, au
+   franc près. Arrondir les deux séparément laisse un écart d'un franc qui
+   saute aux yeux sur un document imprimé. */
+
+/* CE QUI A ÉTÉ ENCAISSÉ : la taxe est dedans, on l'en retire. */
+export const extraireTVA = (ttc, taux) => {
+  const m = parseInt(ttc) || 0;
+  const t = parseFloat(taux) || 0;
+  if (t <= 0) return { ht: m, tva: 0, ttc: m };
+  const ht = Math.round(m / (1 + t / 100));
+  return { ht, tva: m - ht, ttc: m };
+};
+
+/* UN PRIX HORS TAXE : la taxe vient par-dessus. */
+export const ajouterTVA = (ht, taux) => {
+  const m = parseInt(ht) || 0;
+  const t = parseFloat(taux) || 0;
+  if (t <= 0) return { ht: m, tva: 0, ttc: m };
+  const tva = Math.round(m * t / 100);
+  return { ht: m, tva, ttc: m + tva };
+};
+
+/* UN PRIX, selon la convention en vigueur. */
+export const ventilerPrix = (montant, taux) =>
+  TAXE_DANS_LE_PRIX ? extraireTVA(montant, taux) : ajouterTVA(montant, taux);
 
 export const TYPES = { tva: "TVA", remise: "Remise" };
 
@@ -95,23 +157,10 @@ export const calculerDocument = ({ lignes = [], remise = 0, taxe = null }) => {
     ? Math.round(apresRemise * (parseFloat(taxe.taux) || 0) / 100) : 0;
   const base = apresRemise - rabais;
 
-  let ht, taxeF, ttc;
-  if (taux <= 0) {
-    ht = base; taxeF = 0; ttc = base;
-  } else if (TAXE_DANS_LE_PRIX) {
-    /* Le prix contient déjà la taxe : on l'en extrait. L'arrondi se fait
-       sur le HT, et la taxe est la DIFFÉRENCE — ainsi HT + taxe fait
-       toujours exactement le TTC, au franc près. Arrondir les deux
-       séparément laisse un écart d'un franc qui saute aux yeux sur un
-       document imprimé. */
-    ttc = base;
-    ht = Math.round(base / (1 + taux / 100));
-    taxeF = ttc - ht;
-  } else {
-    ht = base;
-    taxeF = Math.round(base * taux / 100);
-    ttc = ht + taxeF;
-  }
+  /* LE DOCUMENT NE CALCULE PLUS LA TAXE LUI-MÊME. Il appelait son propre
+     `if (TAXE_DANS_LE_PRIX)`, ce qui faisait deux écritures de la même
+     règle dans un fichier qui promettait le contraire. */
+  const { ht, tva: taxeF, ttc } = ventilerPrix(base, taux);
 
   return {
     sousTotal, remise: remiseF, rabais, ht, taxe: taxeF, ttc,

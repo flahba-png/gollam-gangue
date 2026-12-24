@@ -1,6 +1,7 @@
 import { fmt, envoyerWhatsApp } from "./theme";
 import { ventesParProduit } from "./analytics";
 import { esc } from "./securite";
+import { extraireTVA } from "./taxes";
 
 // Rapport mensuel du patron : les chiffres qui comptent, en une page.
 // PDF via impression navigateur + résumé texte envoyable WhatsApp.
@@ -211,10 +212,11 @@ export const chiffresFinanciers = (historique = [], credits = [], dettesFourniss
     else if (h.type === "depense") depenses += m;
   });
 
-  /* TVA : les prix sont TTC chez nous, donc la taxe se RETIRE du prix,
-     elle ne s'y ajoute pas. Taux à zéro = pas de TVA, et on n'écrit alors
-     aucune ligne plutôt qu'une ligne à 0 F qui ferait croire à un oubli. */
-  const tva = tauxTVA > 0 ? ca - Math.round(ca / (1 + tauxTVA / 100)) : 0;
+  /* TVA : la convention vit dans taxes.js, pas ici — ce calcul la
+     recopiait et ignorait le drapeau. Taux à zéro = pas de TVA, et on
+     n'écrit alors aucune ligne plutôt qu'une ligne à 0 F qui ferait
+     croire à un oubli. */
+  const tva = extraireTVA(ca, tauxTVA).tva;
 
   const creances = (credits || []).reduce((s, c) => s + (c.reste_a_payer || 0), 0);
 

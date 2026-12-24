@@ -62,14 +62,22 @@ describe("Le calcul d'un document", () => {
     expect(c.taxe).toBe(0);
   });
 
-  it("LA TAXE EST DANS LE PRIX : elle s'en retire", () => {
-    /* 18 000 TTC à 18 % → HT 15 254, TVA 2 746. L'ajouter donnerait
-       21 240 : le même article coûterait deux prix selon le papier. */
-    expect(TAXE_DANS_LE_PRIX).toBe(true);
+  it("LA TAXE N'EST PAS DANS LE PRIX : elle s'y ajoute", () => {
+    /* DÉCISION DU PATRON, 24 DÉCEMBRE 2026 : « le prix doit pas contenir
+       la taxe. »
+
+       Ce test affirmait l'inverse depuis le 22 décembre, et il avait
+       raison ce jour-là : on venait d'unifier deux conventions opposées
+       sur le TTC. Le patron a tranché autrement. C'est son commerce et sa
+       déclaration.
+
+       18 000 HT à 18 % → le client paie 21 240. Sous l'ancienne
+       convention il payait 18 000, dont 2 746 de taxe. */
+    expect(TAXE_DANS_LE_PRIX).toBe(false);
     const c = calculerDocument({ lignes: LIGNES, taxe: TVA18 });
-    expect(c.ttc).toBe(18000);
-    expect(c.ht).toBe(Math.round(18000 / 1.18));
-    expect(c.taxe).toBe(18000 - Math.round(18000 / 1.18));
+    expect(c.ht).toBe(18000);
+    expect(c.taxe).toBe(3240);
+    expect(c.ttc).toBe(21240);
   });
 
   it("HT + TAXE FAIT EXACTEMENT LE TTC, AU FRANC PRÈS", () => {
@@ -84,9 +92,16 @@ describe("Le calcul d'un document", () => {
   });
 
   it("la remise se retire avant la taxe", () => {
+    /* L'ORDRE COMPTE, et il ne change pas avec la convention : on taxe ce
+       qui est RÉELLEMENT dû, pas le prix d'avant remise. 18 000 − 3 000
+       = 15 000, puis 18 % par-dessus = 17 700. Taxer avant la remise
+       ferait payer au client une taxe sur un montant qu'il ne paie
+       pas. */
     const c = calculerDocument({ lignes: LIGNES, remise: 3000, taxe: TVA18 });
     expect(c.remise).toBe(3000);
-    expect(c.ttc).toBe(15000);
+    expect(c.ht).toBe(15000);
+    expect(c.taxe).toBe(2700);
+    expect(c.ttc).toBe(17700);
   });
 
   it("une remise plus grande que le total est bornée", () => {

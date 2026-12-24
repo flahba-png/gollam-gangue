@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { C, fmt, todayISO , styleCarte} from "../theme";
 import { t } from "../i18n";
+import { extraireTVA } from "../taxes";
 import { Icone } from "../icones";
 import { ventesParProduit, stocksDormants, caMensuel, exporterAnalyseCSV, exporterAnalysePDF, exporterJournalComptable } from "../analytics";
 import { exporterSYSCOHADA } from "../compta";
@@ -40,8 +41,10 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
   const caTTCmois = historique
     .filter(h => (h.type === "vente" || h.type === "retour") && (h.date_iso || "").startsWith(moisISO))
     .reduce((s, h) => s + (h.type === "retour" ? -(h.montant || 0) : (h.montant || 0)), 0);
-  const baseHT = taux > 0 ? Math.round(caTTCmois / (1 + taux / 100)) : caTTCmois;
-  const tvaCollectee = caTTCmois - baseHT;
+  /* La convention vient de taxes.js : cet écran la recopiait sans lire
+     le drapeau, et son « rapport fiscal » aurait contredit les documents
+     du même mois. */
+  const { ht: baseHT, tva: tvaCollectee } = extraireTVA(caTTCmois, taux);
 
   const exporterFiscal = () => {
     const lignes = [

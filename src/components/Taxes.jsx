@@ -11,8 +11,14 @@ import { calculerDocument, estIndisponible, TAXE_DANS_LE_PRIX } from "../taxes";
    taux s'applique par vente.
 
    COMME POUR LES TRANCHES DE PRIX, L'EXEMPLE EST EN FRANCS. « 18 % » ne
-   se visualise pas ; « sur 10 000, la TVA est de 1 525 » si. Et c'est ce
-   chiffre-là qu'on retrouvera sur le papier du client. */
+   se visualise pas ; « sur 10 000, la taxe est de 1 800 et le client paie
+   11 800 » si. Et c'est ce chiffre-là qu'on retrouvera sur le papier du
+   client.
+
+   L'exemple affichait 1 525 et 8 475 jusqu'au 23 déc. 2026, quand les
+   prix étaient TTC. Le patron a tranché le 24 : le prix ne contient pas
+   la taxe. L'aperçu passe par `calculerDocument`, donc il a suivi tout
+   seul — c'est exactement pour ça qu'il ne recalcule rien lui-même. */
 
 const EXEMPLE = 10000;
 
@@ -137,7 +143,7 @@ export default function Taxes({ boutiqueId, boutique, onStatut, onRefresh }) {
         <div style={{ fontSize: 11, color: C.muted, marginTop: 6, lineHeight: 1.45 }}>
           {TAXE_DANS_LE_PRIX
             ? "Tes prix sont TTC : la taxe est retirée du prix pour être déclarée, elle n'est pas ajoutée par-dessus."
-            : "Tes prix sont HT : la taxe est ajoutée au prix."}
+            : "Tes prix sont hors taxe : la taxe s'ajoute par-dessus. Avec une TVA à 18 %, un article à 10 000 est facturé 11 800 au client."}
         </div>
       </div>
 

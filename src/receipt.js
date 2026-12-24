@@ -1,5 +1,6 @@
 import { fmt, today, modePaiement, envoyerWhatsApp, PAYS } from "./theme";
 import { esc, escImage } from "./securite";
+import { extraireTVA } from "./taxes";
 
 // Libellé du paiement : « Espèces » ou, si mixte, « Espèces 1 000 + Wave 1 000 »
 /* Repli du nom de boutique. Surtout PAS « GOLLAM » : le reçu part au client
@@ -49,8 +50,11 @@ export const genererTexteRecu = (log, boutique) => {
   if (info.remise > 0) lignes.push(`🏷️ Remise : -${fmt(info.remise)}`);
   const taux = parseFloat(boutique?.taux_tva) || 0;
   if (taux > 0) {
-    const ht = Math.round((info.total || 0) / (1 + taux / 100));
-    lignes.push(`HT : ${fmt(ht)}`, `TVA ${taux}% : ${fmt((info.total || 0) - ht)}`);
+    /* La convention vit dans taxes.js. Ce reçu la recopiait, et c'est le
+       papier que le client emporte : il ne doit pas annoncer un autre
+       total que le bon de vente du même article. */
+    const { ht, tva } = extraireTVA(info.total, taux);
+    lignes.push(`HT : ${fmt(ht)}`, `TVA ${taux}% : ${fmt(tva)}`);
   }
   lignes.push(
     `💰 ${taux > 0 ? "TTC" : "Net"} : *${fmt(info.total)}*`,
@@ -114,7 +118,7 @@ export const imprimerFacture = (log, boutique) => {
       : `<tr><td>${esc(info.article)}</td><td style="text-align:right">${fmt(info.total)}</td></tr>`}
     </table>
     ${info.remise > 0 ? `<div class="tot" style="font-size:11px;color:#000">Remise : -${fmt(info.remise)}</div>` : ""}
-    ${(() => { const taux = parseFloat(boutique?.taux_tva) || 0; if (taux <= 0) return ""; const ht = Math.round((info.total || 0) / (1 + taux / 100)); return `<div class="tot" style="font-size:10px;font-weight:normal">HT : ${fmt(ht)} &nbsp; TVA ${taux}% : ${fmt((info.total || 0) - ht)}</div>`; })()}
+    ${(() => { const taux = parseFloat(boutique?.taux_tva) || 0; if (taux <= 0) return ""; const { ht, tva } = extraireTVA(info.total, taux); return `<div class="tot" style="font-size:10px;font-weight:normal">HT : ${fmt(ht)} &nbsp; TVA ${taux}% : ${fmt(tva)}</div>`; })()}
     <div class="tot">TOTAL : ${fmt(info.total)}</div>
     <div class="tot" style="color:${info.reste > 0 ? '#000' : '#000'};font-size:11px">
       ${info.reste > 0 ? `RESTE DÛ : ${fmt(info.reste)}` : "✅ SOLDÉ"}</div>

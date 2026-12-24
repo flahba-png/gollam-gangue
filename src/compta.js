@@ -15,6 +15,12 @@
 //   Retour / avoir   : D 701 (HT) + D 4431      / C 4111 (dette réduite) et/ou C 57x (remboursé)
 //   Dépense          : D 628 / C 57x
 
+/* extraireTVA, PAS ventilerPrix — et la distinction est tout le sujet.
+   Ce qui est enregistré ici est de l'ARGENT REÇU : la taxe est dedans par
+   définition, quelle que soit la convention de prix du catalogue.
+   L'inverse déséquilibrerait le journal. Voir taxes.js. */
+import { extraireTVA } from "./taxes";
+
 const COMPTES_CAISSE = {
   especes: { compte: "571", libelle: "Caisse espèces" },
   wave: { compte: "5721", libelle: "Caisse Wave" },
@@ -31,12 +37,13 @@ const LIBELLES = {
 export const libelleCompte = (c) => LIBELLES[c] || caisseLibelle(c) || c;
 const caisseLibelle = (c) => Object.values(COMPTES_CAISSE).find(x => x.compte === c)?.libelle;
 
-// Répartition HT/TVA d'un montant TTC selon le taux de la boutique
-const ventilerTVA = (ttc, taux) => {
-  if (!taux || taux <= 0) return { ht: ttc, tva: 0 };
-  const ht = Math.round(ttc / (1 + taux / 100));
-  return { ht, tva: ttc - ht };
-};
+/* LA RÉPARTITION HT/TVA VIENT DE taxes.js — 24 déc. 2026.
+
+   Cette copie privée retirait la taxe du prix SANS LIRE
+   TAXE_DANS_LE_PRIX. Le jour où le patron a tranché « le prix doit pas
+   contenir la taxe », basculer le drapeau aurait laissé la comptabilité
+   retirer la taxe pendant que les documents l'ajoutaient : exactement le
+   bug du 22 décembre, à l'envers, et dans les chiffres qu'il déclare. */
 
 // Encaissements d'une opération : [{compte, libelle, montant}] (gère le paiement mixte)
 const encaissements = (h, montant) => {
@@ -77,7 +84,7 @@ export const genererJournalSYSCOHADA = (historique, boutique, periode = "") => {
     } else if (h.type === "vente" && df.type === "Vente à Crédit") {
       // CA constaté sur le TOTAL de la vente ; la créance porte le reste
       const total = df.total || montant;
-      const { ht, tva } = ventilerTVA(total, taux);
+      const { ht, tva } = extraireTVA(total, taux);
       L(h, "VE", "4111", total, 0, `Vente à crédit ${df.client || ""}`.trim());
       L(h, "VE", "701", 0, ht);
       if (tva > 0) L(h, "VE", "4431", 0, tva);
@@ -89,7 +96,7 @@ export const genererJournalSYSCOHADA = (historique, boutique, periode = "") => {
 
     } else if (h.type === "vente") {
       // Vente comptant
-      const { ht, tva } = ventilerTVA(montant, taux);
+      const { ht, tva } = extraireTVA(montant, taux);
       for (const e of encaissements(h, montant)) L(h, "VE", e.compte, e.montant, 0);
       L(h, "VE", "701", 0, ht);
       if (tva > 0) L(h, "VE", "4431", 0, tva);
@@ -99,7 +106,7 @@ export const genererJournalSYSCOHADA = (historique, boutique, periode = "") => {
       const detteReduite = df.dette_reduite || 0;
       const totalAvoir = (df.total ?? (montant + detteReduite)) || 0;
       if (totalAvoir <= 0) continue;
-      const { ht, tva } = ventilerTVA(totalAvoir, taux);
+      const { ht, tva } = extraireTVA(totalAvoir, taux);
       L(h, "VE", "701", ht, 0);
       if (tva > 0) L(h, "VE", "4431", tva, 0);
       if (detteReduite > 0) L(h, "VE", "4111", 0, detteReduite, "Avoir sur crédit");
