@@ -229,13 +229,28 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
     setTimeout(() => setScanMsg(null), 3000);
   };
 
-  const submit = (e) => {
+  /* ON NE VIDE LA SAISIE QUE SI ELLE EST PARTIE — 25 décembre 2026.
+
+     `resetTout()` suivait `onSubmit(...)` sans l'attendre. Toute opération
+     refusée — article en rupture, plafond de crédit dépassé, mémoire du
+     téléphone pleine — laissait donc le vendeur devant un formulaire vide
+     et un bandeau rouge, avec tout à retaper.
+
+     `onSubmit` renvoie maintenant { ok }. On l'attend, et la saisie ne
+     disparaît que sur un vrai départ.
+
+     POURQUOI `r?.ok !== false` ET NON `r?.ok` : ce composant est aussi
+     monté dans des écrans et des tests dont le `onSubmit` ne renvoie rien.
+     Avec `r?.ok`, leur panier ne se viderait plus jamais et le vendeur
+     enregistrerait deux fois. Ici, seul un refus annoncé retient la
+     saisie ; le silence vaut départ, comme avant. */
+  const submit = async (e) => {
     e.preventDefault();
 
     if (type === "depense") {
       if (!description.trim() || !prixUnit) return;
-      onSubmit({ dateOp, action: "depense", nom: description.trim(), montantDepense: parseInt(prixUnit) || 0, quantite: 1, prixAchat: 0, prixVente: 0, isCredit: false, client: "", avance: 0, modePaiement, clientPhone: "", beneficiaire: beneficiaire.trim() });
-      resetTout();
+      const rDep = await onSubmit({ dateOp, action: "depense", nom: description.trim(), montantDepense: parseInt(prixUnit) || 0, quantite: 1, prixAchat: 0, prixVente: 0, isCredit: false, client: "", avance: 0, modePaiement, clientPhone: "", beneficiaire: beneficiaire.trim() });
+      if (rDep?.ok !== false) resetTout();
       return;
     }
 
@@ -255,8 +270,8 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
          dessous : un vendeur pouvait couvrir un manquant en déclarant
          une réception. */
       const qteBase = Math.max(1, parseInt(quantite) || 1) * facteur;
-      onSubmit({ dateOp, action: "ajout", nom, quantite: qteBase, prixAchat: parseInt(prixAchat) || 0, prixVente: parseInt(prixUnit) || 0, montantDepense: 0, isCredit: false, client: "", avance: 0, modePaiement: "especes", clientPhone: "", fournisseurId: fournisseurId || null });
-      resetTout();
+      const rAjout = await onSubmit({ dateOp, action: "ajout", nom, quantite: qteBase, prixAchat: parseInt(prixAchat) || 0, prixVente: parseInt(prixUnit) || 0, montantDepense: 0, isCredit: false, client: "", avance: 0, modePaiement: "especes", clientPhone: "", fournisseurId: fournisseurId || null });
+      if (rAjout?.ok !== false) resetTout();
       return;
     }
 
@@ -289,7 +304,7 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
       MODES_PAIEMENT.forEach(m => { const v = parseInt(repart[m.id]) || 0; if (v > 0) paiements[m.id] = v; });
     }
 
-    onSubmit({
+    const rVente = await onSubmit({
       dateOp,
       action: "vente",
       /* L'IDENTIFIANT DE L'ARTICLE EST GARDÉ, PAS SEULEMENT SON NOM.
@@ -311,7 +326,7 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
       modePaiement,
       paiements,
     });
-    resetTout();
+    if (rVente?.ok !== false) resetTout();
   };
 
   const types = estEntrepot

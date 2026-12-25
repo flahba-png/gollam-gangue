@@ -1286,9 +1286,29 @@ export default function App() {
       : "🗑️ Mouvement supprimé (stock réajusté, trace conservée).");
   };
 
-  // Saisie via formulaire : en ligne → écrit ; hors-ligne → met en file d'attente
+  /* Saisie via formulaire : en ligne → écrit ; hors-ligne → met en file d'attente.
+
+     CETTE FONCTION DIT SI L'OPÉRATION EST PARTIE — 25 décembre 2026.
+
+     « Si un article est en rupture, après avoir cliqué sur enregistrer,
+     ça ne diminue pas le stock mais on perd de vue sur l'opération. »
+
+     Le refus était correct, le message aussi. Ce qui était faux, c'est que
+     l'écran de saisie vidait le panier sans attendre la réponse : six
+     articles tapés, un seul à zéro, et tout était à retaper. Le vendeur
+     voyait un bandeau rouge devant un formulaire vide.
+
+     Elle renvoie donc { ok }. `ok` veut dire « l'opération est partie ou
+     elle est en file », pas « tout s'est bien passé » : une opération mise
+     en file EST enregistrée du point de vue du vendeur, et son panier doit
+     se vider. Un refus — rupture, plafond de crédit, mémoire pleine — rend
+     false, et la saisie reste à l'écran, prête à être corrigée.
+
+     CHAQUE SORTIE RÉPOND. Une sortie muette renverrait undefined, que
+     l'écran lirait comme un refus : le panier resterait après une vente
+     réussie, et le vendeur l'enregistrerait une deuxième fois. */
   const enregistrerForm = async (donnees) => {
-    if (!boutiqueActive) { setStatut("⚠️ Sélectionne une boutique d'abord."); return; }
+    if (!boutiqueActive) { setStatut("⚠️ Sélectionne une boutique d'abord."); return { ok: false }; }
 
     // Le numéro est posé AVANT le premier essai : c'est lui qui permettra
     // de rejouer l'opération sans jamais la compter deux fois.
@@ -1304,15 +1324,16 @@ export default function App() {
       if (!enFile) {
         bipErreur();
         setStatut("❌ La mémoire du téléphone est pleine : l'opération N'EST PAS enregistrée. Synchronise dès que tu as du réseau, puis recommence-la.");
-        return;
+        return { ok: false };
       }
       if (donnees.action === "vente") bipVente();
       setStatut(`📡 Hors-ligne — opération mise en file (${n}). Synchronisation auto au retour du réseau.`);
-      return;
+      return { ok: true };
     }
 
     setChargement(true);
     setStatut("⏳ Enregistrement...");
+    let enFileReseau = false;
     const { ok, err, reseau } = await ecrireOperation(donnees, boutiqueActive.id, monNom, opId);
     if (ok) { await chargerDonnees(); if (donnees.action === "vente") bipVente(); setStatut("✅ Enregistré"); }
     else if (reseau || estPanneReseau(err)) {
@@ -1327,13 +1348,17 @@ export default function App() {
         bipErreur();
         setStatut("❌ Réseau trop faible ET mémoire pleine : l'opération N'EST PAS enregistrée. Recommence-la une fois le réseau revenu.");
         setChargement(false);
-        return;
+        return { ok: false };
       }
       if (donnees.action === "vente") bipVente();
       setStatut(`📡 Réseau trop faible — opération mise en file (${n}). Elle partira seule dès que ça passe.`);
+      enFileReseau = true;
     }
     else { bipErreur(); setStatut(`❌ ${err}`); }
     setChargement(false);
+    /* `ok` seul ne suffit pas : on arrive aussi ici après une mise en file
+       pour réseau faible, qui est un succès pour le vendeur. */
+    return { ok: !!ok || enFileReseau };
   };
 
   // Rejoue la file d'attente quand le réseau revient
