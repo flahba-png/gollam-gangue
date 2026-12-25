@@ -48,8 +48,16 @@ const poser = (props = {}) => render(
    Le sélecteur de date en haut de l'écran en affiche un autre. Chercher
    le texte au hasard dans la page attraperait le mauvais. */
 const basculer = (libelle) => {
+  /* ON VISE LA RANGÉE « COMPARER », PAS « AFFICHER » — 25 déc. 2026.
+
+     L'écran porte depuis ce jour deux rangées de périodes : l'une dit ce
+     qu'on montre, l'autre à quoi on compare. Trois libellés sont
+     identiques au mot près. Chercher par le texte visible trouvait la
+     première venue — et ce test réglait la mauvaise. Chaque bouton
+     annonce maintenant son rôle, et c'est sur cette annonce qu'on
+     s'appuie. */
   const bouton = [...document.querySelectorAll("button")]
-    .find(b => b.textContent.trim() === libelle);
+    .find(b => b.getAttribute("aria-label") === `Comparer : ${libelle}`);
   fireEvent.click(bouton);
 };
 
@@ -160,7 +168,11 @@ describe("LE MÊME CHIFFRE NE S'AFFICHE PAS DEUX FOIS", () => {
   it("DEUX TITRES SÉPARENT LES DEUX QUESTIONS", () => {
     poser();
     expect(screen.getByText("AUJOURD'HUI")).toBeTruthy();
-    expect(screen.getByText("SUR LA PÉRIODE")).toBeTruthy();
+    /* « SUR LA PÉRIODE » jusqu'au 25 déc. 2026. Le titre a été précisé le
+       jour où une deuxième rangée de périodes est apparue sur cet écran :
+       deux réglages peuvent coexister s'ils disent chacun ce qu'ils
+       font. */
+    expect(screen.getByText("COMPARÉ À LA PÉRIODE PRÉCÉDENTE")).toBeTruthy();
   });
 
   it("le total des ventes du jour ne double plus le bloc de période", () => {

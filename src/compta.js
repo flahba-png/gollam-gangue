@@ -53,8 +53,12 @@ const encaissements = (h, montant) => {
   return montant > 0 ? [{ ...caisseDe(h.mode_paiement), montant }] : [];
 };
 
-// Vrai si ce mouvement "vente" est en réalité un versement sur crédit existant
-const estVersement = (h) =>
+/* Vrai si ce mouvement "vente" est en réalité un versement sur crédit
+   existant. EXPORTÉ pour resultat.js : un versement n'est pas une vente,
+   et les deux modules doivent le reconnaître de la même façon — sinon le
+   rapport du patron et le journal du comptable compteraient le même
+   argent différemment. */
+export const estVersement = (h) =>
   ["Remboursement Partiel", "Solde de Compte"].includes(h.details_facture?.type) ||
   (h.texte || "").includes("Versement");
 

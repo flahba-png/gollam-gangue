@@ -57,7 +57,7 @@ import { sauverCache, lireCache, ageCache } from "./cache";
 import { compterReassort } from "./reassort";
 import { msgErreur } from "./erreurs";
 import { synchroniserFilets, tailleFilet } from "./fallback";
-import { ecrireOperation, choisirCreditAAnnuler } from "./operations";
+import { ecrireOperation, choisirCreditAAnnuler, corrigerStocksComptes } from "./operations";
 import { Squelette, SqueletteKpi } from "./components/Etats";
 import Verrou from "./components/Verrou";
 import { ContexteCouches, usePileCouches, useCouche } from "./couches";
@@ -1286,6 +1286,26 @@ export default function App() {
       : "🗑️ Mouvement supprimé (stock réajusté, trace conservée).");
   };
 
+  /* ══════════════════════════════════════════════════════════════
+     LE VENDEUR CORRIGE LE STOCK SANS QUITTER SA VENTE — 25 déc. 2026.
+
+     L'écran de saisie ne parle pas à la base : il reçoit `onSubmit`, il
+     reçoit maintenant celle-ci. Lui donner le client Supabase ferait de
+     lui un deuxième endroit où le stock s'écrit, et le jour où la règle
+     change il faudrait la changer à deux endroits.
+
+     ON RECHARGE APRÈS : sans ça, le panier repartirait aussitôt avec les
+     anciens chiffres en mémoire et buterait sur la même rupture. */
+  const corrigerStocksDepuisVente = async (corrections) => {
+    if (!boutiqueActive) return { ok: false, rates: ["Aucune boutique active."] };
+    const r = await corrigerStocksComptes({ corrections, boutiqueId: boutiqueActive.id, monNom });
+    await chargerDonnees();
+    if (!r.ok) setStatut(`⚠️ Stock partiellement corrigé. À vérifier : ${r.rates.join(", ")}`);
+    else if (r.sansTrace.length > 0) setStatut(`⚠️ Stock corrigé pour ${r.sansTrace.join(", ")}, mais l'inscription au journal a raté.`);
+    else if (r.faits > 0) setStatut(`📋 Stock corrigé pour ${r.faits} article(s).`);
+    return r;
+  };
+
   /* Saisie via formulaire : en ligne → écrit ; hors-ligne → met en file d'attente.
 
      CETTE FONCTION DIT SI L'OPÉRATION EST PARTIE — 25 décembre 2026.
@@ -2177,7 +2197,7 @@ export default function App() {
                 <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />Vue globale active.<br />Choisis une boutique précise en haut pour enregistrer une opération.
               </div>
             ) : (
-              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} tranches={tranches} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} voirPrixAchat={perms.prix_achat_voir} />
+              <SaisieForm produits={produits} vignettes={vignettes} avecVoix={avecVoix} chargerVoix={chargerVoix} onSubmit={enregistrerForm} onCorrigerStock={corrigerStocksDepuisVente} chargement={chargement} estEntrepot={estEntrepot} fournisseurs={fournisseurs} clientsConnus={clientsConnus} promos={promosActives} tranches={tranches} beneficiairesConnus={beneficiairesConnus} journal={historique} moi={monNom} voirPrixAchat={perms.prix_achat_voir} />
             )}
           </div>
         )}

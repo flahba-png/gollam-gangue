@@ -1,8 +1,9 @@
 import { useState, useMemo } from "react";
-import { C, fmt, MODES_PAIEMENT, todayISO, ageEnJours, SEUIL_RETARD, repartitionPaiement, R, OMBRE, TAILLES, styleCarte as carte } from "../theme";
+import { C, fmt, MODES_PAIEMENT, todayISO, isoVersFr, ageEnJours, SEUIL_RETARD, repartitionPaiement, R, OMBRE, TAILLES, styleCarte as carte } from "../theme";
 import { t } from "../i18n";
 import { Icone, Pastille } from "../icones";
 import { PERIODES, indicateursPeriode, etatStock } from "../graphiques";
+import { BORNES, bornesDe, dansPeriode } from "../resultat";
 
 /* LA FLÈCHE DE VARIATION.
 
@@ -74,7 +75,21 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
   /* LA PÉRIODE DU TABLEAU DE BORD. Elle commande les indicateurs
      comparés. Par défaut 30 jours : une journée seule varie trop pour
      qu'une flèche y veuille dire quelque chose — un samedi contre un
-     mardi, et le patron croit à un effondrement. */
+     mardi, et le patron croit à un effondrement.
+
+     DEUX RÉGLAGES DE TEMPS COEXISTENT SUR CET ÉCRAN, ET CE N'EST PAS UN
+     OUBLI — 25 décembre 2026. `fenetre`, plus bas, décide ce que
+     montrent la carte du jour et la liste des opérations. `periode`,
+     ici, décide à quoi on COMPARE : ses bornes sont relatives (« les 7
+     derniers jours » contre « les 7 d'avant »), et la comparaison perd
+     son sens sur « ce mois » ou « depuis le début », qui n'ont pas de
+     période précédente de même longueur.
+
+     Les fusionner demanderait de rapprocher deux jeux de bornes qui ne
+     se correspondent pas, et la flèche de comparaison se mettrait à
+     mentir. Le bloc a donc été renommé « COMPARÉ À LA PÉRIODE
+     PRÉCÉDENTE » : deux réglages peuvent vivre ensemble s'ils disent
+     chacun ce qu'ils font. */
   const [periode, setPeriode] = useState("mois");
   const indic = useMemo(() => indicateursPeriode(historique, periode), [historique, periode]);
   const stock = useMemo(() => etatStock(produits || []), [produits]);
@@ -88,10 +103,70 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
   const [dateSel, setDateSel] = useState(todayISO());
   const estAujourdhui = dateSel === todayISO();
 
-  // Mouvements du jour sélectionné uniquement
+  /* ══════════════════════════════════════════════════════════════
+     L'ACCUEIL SUIT UNE PÉRIODE — 25 décembre 2026.
+
+     « Pourquoi je ne vois pas les dernières opérations sur mon écran
+     d'accueil ? » Rien n'était cassé : la liste montrait la journée, et
+     il n'avait rien vendu ce jour-là. Mais le titre dit « Dernières
+     opérations », ce qui promet les plus récentes quelle que soit leur
+     date. Il a fait ce que ferait n'importe qui : il a cru à une panne.
+
+     Sa réponse : « ça doit sortir en fonction des filtres sur la
+     période ». Meilleure que de corriger le titre.
+
+     TOUT SUIT, PAS SEULEMENT LA LISTE. Quatre choses sortent du même
+     filtre sur cet écran : le bénéfice, les dépenses, les encaissements
+     par mode de paiement, et la liste. N'en déplacer qu'une donnerait
+     des totaux du jour au-dessus d'une liste de la semaine — un écran
+     qui se contredit lui-même est pire que celui qu'on répare.
+
+     LES BORNES VIENNENT DE resultat.js, celles de l'écran Rapports. Deux
+     définitions de « ce mois » finiraient par donner deux chiffres
+     différents pour le même mois, sur deux écrans de la même app.
+
+     « AUJOURD'HUI » RESTE LE DÉFAUT, et garde le calendrier : c'est la
+     question de tous les matins, et le patron doit pouvoir remonter à un
+     jour précis comme avant. Les autres périodes se comptent depuis
+     aujourd'hui ; mélanger les deux notions de temps donnerait un écran
+     dont plus personne ne sait ce qu'il montre. */
+  const [fenetre, setFenetre] = useState("jour");
+  const surUnSeulJour = fenetre === "jour";
+
+  const bornes = useMemo(
+    () => (surUnSeulJour ? { debut: dateSel, fin: dateSel } : bornesDe(fenetre)),
+    [surUnSeulJour, dateSel, fenetre]
+  );
+
+  /* Le mot qui suit les chiffres : « du jour », « ce jour-là », ou le nom
+     de la période. Il est écrit à six endroits de cet écran, et six
+     textes figés sur « jour » mentiraient dès le premier autre choix. */
+  const motPeriode = surUnSeulJour
+    ? (estAujourdhui ? "du jour" : "ce jour-là")
+    : (BORNES[fenetre]?.label || "").toLowerCase();
+
+  const titrePeriode = surUnSeulJour
+    ? (estAujourdhui ? "AUJOURD'HUI" : "CE JOUR-LÀ")
+    : (BORNES[fenetre]?.label || "").toUpperCase();
+
+  /* La date de la dernière opération connue, pour l'afficher quand la
+     période choisie ne montre rien. On prend le maximum des dates métier
+     plutôt que la première ligne : l'historique est trié par création, et
+     une vente de samedi saisie lundi arrive en tête sans être la plus
+     récente dans l'esprit du commerçant. */
+  const derniereDate = useMemo(() => {
+    let max = "";
+    for (const h of historique || []) {
+      const d = h?.date_iso || "";
+      if (d && d > max) max = d;
+    }
+    return max ? isoVersFr(max) : "";
+  }, [historique]);
+
+  // Mouvements de la période retenue
   const histoJour = useMemo(
-    () => historique.filter(h => h.date_iso === dateSel),
-    [historique, dateSel]
+    () => historique.filter(h => dansPeriode(h, bornes)),
+    [historique, bornes]
   );
 
   // KPI du jour (CA / dépenses / bénéfice). Les créances restent cumulées (kpi.dettes).
@@ -134,21 +209,56 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
   return (
     <div style={{ padding: "0 12px 12px" }}>
       {/* SÉLECTEUR DE DATE (discret) */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.text, fontWeight: 600 }}>
           <Pastille nom="date" ton="vert" diametre={30} taille={16} />
-          {estAujourdhui ? "Aujourd'hui" : new Date(dateSel + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
+          {surUnSeulJour
+            ? (estAujourdhui ? "Aujourd'hui" : new Date(dateSel + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }))
+            : BORNES[fenetre]?.label}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          {!estAujourdhui && (
-            <button onClick={() => setDateSel(todayISO())}
-              style={{ background: C.vertClair, color: C.green, border: "none", borderRadius: R.bouton, padding: "7px 11px", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
-              Aujourd'hui
-            </button>
-          )}
-          <input type="date" value={dateSel} max={todayISO()} onChange={e => setDateSel(e.target.value || todayISO())}
-            style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: R.bouton, color: C.text, fontSize: 12, padding: "7px 9px" }} />
-        </div>
+        {/* LE CALENDRIER NE SERT QUE SUR UN SEUL JOUR. Le laisser visible
+            sur « ce mois » poserait deux notions de temps côte à côte, et
+            le patron ne saurait plus laquelle il règle. */}
+        {surUnSeulJour && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            {!estAujourdhui && (
+              <button onClick={() => setDateSel(todayISO())}
+                style={{ background: C.vertClair, color: C.green, border: "none", borderRadius: R.bouton, padding: "7px 11px", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
+                Aujourd'hui
+              </button>
+            )}
+            <input type="date" value={dateSel} max={todayISO()} onChange={e => setDateSel(e.target.value || todayISO())}
+              style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: R.bouton, color: C.text, fontSize: 12, padding: "7px 9px" }} />
+          </div>
+        )}
+      </div>
+
+      {/* LES PÉRIODES, EN PASTILLES — le même geste que les filtres du
+          Stock et de l'écran Rapports. Un geste appris une fois doit
+          servir partout.
+
+          « AFFICHER » EST ÉCRIT DEVANT, ET CHAQUE BOUTON LE REDIT POUR LE
+          LECTEUR D'ÉCRAN — 25 déc. 2026. Cet écran porte deux rangées de
+          périodes, et trois de leurs libellés sont identiques au mot
+          près : « Aujourd'hui », « 7 derniers jours », « 30 derniers
+          jours ». Un test écrit le même jour n'a pas su laquelle viser ;
+          le patron non plus ne l'aurait pas su. L'une dit CE QU'ON
+          MONTRE, l'autre À QUOI ON COMPARE, et ça doit se lire sans
+          avoir à le deviner. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, overflowX: "auto", paddingBottom: 6, marginBottom: 12 }}>
+        <span style={{ flexShrink: 0, fontSize: 11, color: C.muted, fontWeight: 700, letterSpacing: 0.3 }}>AFFICHER</span>
+        {Object.entries(BORNES).map(([cle, { label }]) => (
+          <button key={cle} type="button" onClick={() => setFenetre(cle)}
+            aria-pressed={fenetre === cle}
+            aria-label={`Afficher : ${cle === "jour" ? "un seul jour" : label}`}
+            style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, fontSize: 11, fontWeight: "bold",
+              cursor: "pointer", whiteSpace: "nowrap",
+              border: `1px solid ${fenetre === cle ? C.green : C.border}`,
+              background: fenetre === cle ? C.green + "22" : "transparent",
+              color: fenetre === cle ? C.green : C.muted }}>
+            {cle === "jour" ? "Un seul jour" : label}
+          </button>
+        ))}
       </div>
 
       {/* SURVEILLANCE : direct caméra boutique (patron/gérant) */}
@@ -198,13 +308,13 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
           ni l'autre. */}
       <div style={{ fontSize: TAILLES.petit, color: C.muted, fontWeight: 700,
         letterSpacing: 0.5, margin: "4px 2px 7px" }}>
-        {estAujourdhui ? "AUJOURD'HUI" : "CE JOUR-LÀ"}
+        {titrePeriode}
       </div>
 
       {/* CARTE HÉROS : le chiffre pour lequel on ouvre l'app */}
       <div style={{ ...carte(), padding: 20, marginBottom: 10 }}>
         <div style={{ fontSize: TAILLES.texte, color: C.muted }}>
-          {estPatron ? t("benefice_net") : t("chiffre_affaires")} <span style={{ fontSize: TAILLES.petit }}>· {estAujourdhui ? "du jour" : "ce jour-là"}</span>
+          {estPatron ? t("benefice_net") : t("chiffre_affaires")} <span style={{ fontSize: TAILLES.petit }}>· {motPeriode}</span>
         </div>
         <div style={{ fontSize: TAILLES.hero, fontWeight: 700, letterSpacing: -1, lineHeight: 1.15, marginTop: 6,
           color: estPatron ? (kpiJour.benefice >= 0 ? C.positif : C.red) : C.positif }}>
@@ -224,11 +334,13 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         <div style={{ ...carte(), padding: 14, marginBottom: 12 }}>
           <div style={{ fontSize: TAILLES.petit, color: C.muted, fontWeight: 700,
             letterSpacing: 0.5, marginBottom: 10 }}>
-            SUR LA PÉRIODE
+            COMPARÉ À LA PÉRIODE PRÉCÉDENTE
           </div>
           <div style={{ display: "flex", gap: 5, marginBottom: 12, flexWrap: "wrap" }}>
             {Object.entries(PERIODES).map(([cle, p]) => (
               <button key={cle} onClick={() => setPeriode(cle)}
+                aria-pressed={periode === cle}
+                aria-label={`Comparer : ${p.label}`}
                 style={{ flex: "1 1 68px", padding: "7px 5px", fontSize: 11, borderRadius: 8,
                   cursor: "pointer",
                   border: `1px solid ${periode === cle ? C.green : C.border}`,
@@ -298,7 +410,7 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
             Il répétait le bloc « SUR LA PÉRIODE » réglé sur « Aujourd'hui ».
             Il n'est pas perdu : la carte héros le donne au vendeur, et le
             patron l'a dans le bloc de période. */}
-        {estPatron && <StatCard label={t("depenses")} value={kpiJour.depenses} color={C.red} sub={estAujourdhui ? "du jour" : "ce jour-là"} />}
+        {estPatron && <StatCard label={t("depenses")} value={kpiJour.depenses} color={C.red} sub={motPeriode} />}
         <StatCard label={t("creances")} value={kpi.dettes} color={C.red} sub={`cumul · ${credits.length} client(s)`} />
         {estPatron && dettesFournisseurs > 0 && (
           <StatCard label="Dettes fournisseurs" value={dettesFournisseurs} color={C.red} sub="à payer" />
@@ -427,7 +539,21 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
               </div>
             </div>
           ))}
-          {histoJour.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>{t("aucune_operation")}</div>}
+          {/* ON DIT DE QUELLE PÉRIODE ON PARLE, ET OÙ SONT LES VRAIES.
+
+              « Aucune opération enregistrée. » se lit comme « ta boutique
+              est vide » — c'est exactement ce que le patron a compris le
+              25 décembre 2026 devant un écran qui ne montrait que sa
+              journée. Quand il y a des opérations ailleurs, on le dit et
+              on donne la date de la dernière : la question se répond au
+              moment où elle se pose, pas trois écrans plus loin. */}
+          {histoJour.length === 0 && (
+            <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>
+              {historique.length === 0
+                ? t("aucune_operation")
+                : <>Rien {motPeriode}.{derniereDate && <> Ta dernière opération date du {derniereDate}.</>}</>}
+            </div>
+          )}
         </div>
       </div>
     </div>

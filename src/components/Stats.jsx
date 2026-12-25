@@ -7,6 +7,7 @@ import { ventesParProduit, stocksDormants, caMensuel, exporterAnalyseCSV, export
 import { exporterSYSCOHADA } from "../compta";
 import { imprimerRapportMensuel, envoyerRapportWhatsApp } from "../rapport";
 import { imprimerDossierActivite } from "../dossier";
+import { BORNES, resultatPeriode } from "../resultat";
 
 const Row = ({ label, value, color, bold }) => (
   <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}>
@@ -99,6 +100,36 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
 
   const dataPDF = { kpi, palmares, dormants, mois, txMarge, capitalDormantTotal };
 
+  /* ══════════════════════════════════════════════════════════════
+     LA PÉRIODE SE CHOISIT, ET L'ARGENT SE DISTINGUE DU BÉNÉFICE.
+
+     Deux manques signalés le 25 décembre 2026. Le premier est simple :
+     tout était figé sur l'historique chargé, impossible de demander « le
+     mois dernier » ni de comparer. Le second est plus profond.
+
+     « JE GAGNE, ALORS OÙ EST L'ARGENT ? » Le bénéfice et la caisse ne
+     sont pas le même nombre, et rien ne le disait. On peut afficher
+     +800 000 de bénéfice avec une caisse vide — parce que la marchandise
+     est partie à crédit. C'est normal, ce n'est pas une erreur, et c'est
+     précisément ce qu'il faut expliquer plutôt que laisser deviner.
+
+     LES ANCIENS CHIFFRES RESTENT AU-DESSUS, inchangés. Ils portent le
+     même sens qu'hier, et les remplacer par des chiffres de période
+     ferait bouger un tableau que le patron lit depuis des semaines sans
+     qu'il sache pourquoi. */
+  const [periode, setPeriode] = useState("mois");
+  const res = useMemo(() => resultatPeriode(historique, periode), [historique, periode]);
+
+  const lignesGagne = [
+    { l: "Ventes de la période", v: res.ca },
+    { l: "Marge sur la marchandise", v: res.marge },
+    { l: "Dépenses", v: -res.depenses },
+  ];
+  const lignesArgent = [
+    { l: "Encaissé", v: res.encaisse },
+    { l: "Sorti (dépenses)", v: -res.sorti },
+  ];
+
   return (
     <div style={{ padding: "0 12px 12px" }}>
       {/* INDICATEURS CLÉS */}
@@ -114,6 +145,99 @@ export default function Stats({ kpi, historique, produits, credits = [], dettesF
             <div style={{ fontSize: big ? 22 : 18, fontWeight: "bold", color, marginTop: 4 }}>{value}</div>
           </div>
         ))}
+      </div>
+
+      {/* ══════════════════════════════════════════════════════════
+          LE RAPPORT SUR LA PÉRIODE CHOISIE. */}
+      <div style={{ ...styleCarte(), padding: 12, marginBottom: 12 }}>
+        <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 8 }}>
+          <Icone nom="balance" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+          RAPPORT SUR UNE PÉRIODE
+        </div>
+
+        {/* Les périodes en pastilles, comme les filtres du Stock : le
+            même geste doit se retrouver d'un écran à l'autre. */}
+        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6, marginBottom: 10 }}>
+          {Object.entries(BORNES).map(([cle, { label }]) => (
+            <button key={cle} type="button" onClick={() => setPeriode(cle)}
+              aria-pressed={periode === cle}
+              style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, fontSize: 11, fontWeight: "bold",
+                cursor: "pointer", whiteSpace: "nowrap",
+                border: `1px solid ${periode === cle ? C.blue : C.border}`,
+                background: periode === cle ? C.blue + "22" : "transparent",
+                color: periode === cle ? C.blue : C.muted }}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          {/* CE QUE J'AI GAGNÉ */}
+          <div style={{ background: C.surface2, borderRadius: 8, padding: 10 }}>
+            <div style={{ fontSize: 11, fontWeight: "bold", color: C.muted, marginBottom: 6 }}>CE QUE J'AI GAGNÉ</div>
+            {lignesGagne.map(({ l, v }) => (
+              <div key={l} style={{ display: "flex", justifyContent: "space-between", fontSize: 11, padding: "2px 0" }}>
+                <span style={{ color: C.muted }}>{l}</span>
+                <span style={{ color: v < 0 ? C.red : C.text, fontVariantNumeric: "tabular-nums" }}>{fmt(v)}</span>
+              </div>
+            ))}
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, paddingTop: 6,
+              borderTop: `1px solid ${C.border}`, fontSize: 13 }}>
+              <strong>Bénéfice</strong>
+              <strong style={{ color: res.benefice >= 0 ? C.green : C.red }}>{fmt(res.benefice)}</strong>
+            </div>
+          </div>
+
+          {/* OÙ EST L'ARGENT */}
+          <div style={{ background: C.surface2, borderRadius: 8, padding: 10 }}>
+            <div style={{ fontSize: 11, fontWeight: "bold", color: C.muted, marginBottom: 6 }}>OÙ EST L'ARGENT</div>
+            {lignesArgent.map(({ l, v }) => (
+              <div key={l} style={{ display: "flex", justifyContent: "space-between", fontSize: 11, padding: "2px 0" }}>
+                <span style={{ color: C.muted }}>{l}</span>
+                <span style={{ color: v < 0 ? C.red : C.text, fontVariantNumeric: "tabular-nums" }}>{fmt(v)}</span>
+              </div>
+            ))}
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, paddingTop: 6,
+              borderTop: `1px solid ${C.border}`, fontSize: 13 }}>
+              <strong>Resté en caisse</strong>
+              <strong style={{ color: res.net >= 0 ? C.green : C.red }}>{fmt(res.net)}</strong>
+            </div>
+          </div>
+        </div>
+
+        {/* L'EXPLICATION DE L'ÉCART — c'est elle, la réponse à la question.
+
+            Un chiffre sans sa cause laisse le patron face à deux nombres
+            qui se contredisent. On nomme la cause principale, et on ne la
+            nomme que si elle existe vraiment dans la période. */}
+        {res.ecart !== 0 && (
+          <div style={{ marginTop: 10, padding: 10, borderRadius: 8,
+            background: C.orange + "14", border: `1px solid ${C.orange}33` }}>
+            <div style={{ fontSize: 12, color: C.text, fontWeight: 700, marginBottom: 4 }}>
+              Pourquoi {fmt(Math.abs(res.ecart))} d'écart entre les deux ?
+            </div>
+            <div style={{ fontSize: 11, color: C.muted, lineHeight: 1.5 }}>
+              {res.creditAccorde > 0 && (
+                <>Tu as laissé partir <b style={{ color: C.orange }}>{fmt(res.creditAccorde)}</b> de marchandise à crédit : le bénéfice est compté, l'argent est chez le client.<br /></>
+              )}
+              {res.versementsRecus > 0 && (
+                <>Tu as reçu <b style={{ color: C.green }}>{fmt(res.versementsRecus)}</b> de versements sur d'anciennes dettes : l'argent entre, le bénéfice était déjà compté avant.<br /></>
+              )}
+              La marchandise que tu as achetée n'est pas dans ce tableau : elle vide la caisse sans toucher au bénéfice, parce que le stock reste une valeur.
+            </div>
+          </div>
+        )}
+
+        {/* ON DIT CE QU'ON IGNORE. Un rapport qui cache son trou est pire
+            qu'un rapport incomplet. */}
+        {res.sansDate > 0 && (
+          <div style={{ marginTop: 8, fontSize: 11, color: C.muted }}>
+            ⚠️ {res.sansDate} opération(s) sans date ne sont dans aucune période.
+          </div>
+        )}
+        <div style={{ marginTop: 8, fontSize: 11, color: C.muted }}>
+          {res.ventes} vente(s){res.bornes.debut ? ` · du ${res.bornes.debut} au ${res.bornes.fin}` : " · tout l'historique"}
+        </div>
       </div>
 
       {/* BOUTONS EXPORT */}

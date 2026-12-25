@@ -12,7 +12,21 @@ import Stats from "../components/Stats";
 
 vi.mock("../rapport", () => ({ imprimerRapportMensuel: vi.fn(), envoyerRapportWhatsApp: vi.fn() }));
 vi.mock("../dossier", () => ({ imprimerDossierActivite: vi.fn() }));
-vi.mock("../compta", () => ({ exporterSYSCOHADA: vi.fn() }));
+/* UNE IMITATION DOIT RÉPONDRE À TOUT CE QUE LE VRAI MODULE SAIT FAIRE,
+   MÊME À CE QUE CE TEST NE VÉRIFIE PAS.
+
+   Ce faux module ne donnait que `exporterSYSCOHADA`, le seul export que
+   l'écran utilisait alors. Le 25 décembre 2026, resultat.js s'est mis à
+   lire `estVersement` depuis compta — et ces six tests sont tombés d'un
+   coup, sur une erreur qui ne parlait ni du palmarès ni des ventes.
+
+   On importe donc le vrai module et on ne remplace que ce qui doit
+   l'être : l'export de fichier, qu'un test ne doit pas déclencher. Le
+   reste suit tout seul, aujourd'hui et aux prochains ajouts. */
+vi.mock("../compta", async (importOriginal) => ({
+  ...(await importOriginal()),
+  exporterSYSCOHADA: vi.fn(),
+}));
 
 /* Deux articles qui se contredisent exprès :
    - le bidon d'huile part en masse et ne rapporte presque rien ;
