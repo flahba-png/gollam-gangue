@@ -478,6 +478,65 @@ export const sortirStockDocument = async ({ doc, produits, boutiqueId, monNom = 
   return { ok: true, resume };
 };
 
+/* ══════════════════════════════════════════════════════════════
+   METTRE LE STOCK À CE QU'IL Y A VRAIMENT DANS LE MAGASIN.
+
+   Demandé par le patron le 25 décembre 2026, pour le moment où une vente
+   bute sur un stock à zéro : « me proposer de corriger le stock — je tape
+   le vrai chiffre, et la vente part de là ».
+
+   CE N'EST NI UNE ENTRÉE NI UNE SORTIE, c'est un constat. Passer par une
+   réception (`action: "ajout"`) inventerait un achat : les dépenses
+   grossiraient d'une marchandise que personne n'a payée ce jour-là, et le
+   bénéfice du mois serait faux. Passer par une sortie ferait l'inverse.
+
+   On écrit donc la même chose que l'écran Inventaire : le stock prend la
+   valeur comptée, et le journal reçoit une ligne à montant nul. L'argent
+   ne bouge pas, l'écart reste visible.
+
+   CETTE FONCTION EXISTE POUR N'AVOIR QU'UNE SEULE VERSION DU GESTE. Elle
+   est née d'une copie de Inventaire.jsx ; deux copies dérivent au premier
+   changement, et le même ajustement s'inscrirait différemment selon
+   l'écran d'où il est parti.
+
+   LE STOCK D'ABORD, LE JOURNAL ENSUITE, et on le dit si le journal rate :
+   un stock corrigé sans trace est un stock que personne ne pourra
+   expliquer demain. */
+export const corrigerStockCompte = async ({ produit, compte, boutiqueId, monNom = "", motif = "comptage" }) => {
+  const avant = produit?.stock || 0;
+  const vers = Math.max(0, parseInt(compte) || 0);
+  if (!produit?.id || vers === avant) return { ok: true, rien: true };
+
+  const { error: errStock } = await supabase.from("produits").update({ stock: vers }).eq("id", produit.id);
+  if (errStock) return { ok: false, err: `${produit.nom} : le stock n'a pas pu être corrigé (${errStock.message}).` };
+
+  const ecart = vers - avant;
+  const { error: errLog } = await supabase.from("historique").insert({
+    boutique_id: boutiqueId, heure: heure(), date_iso: todayISO(),
+    texte: `📋 Inventaire ${produit.nom} : ${avant} → ${vers} (${ecart > 0 ? "+" : ""}${ecart}, ${motif})`,
+    type: "inventaire", montant: 0, benefice_etabli: 0, vendeur_nom: monNom,
+    details_facture: { article: produit.nom, ecart, motif, type: "Inventaire" },
+  });
+  if (errLog) return { ok: true, sansTrace: true, nom: produit.nom, ecart };
+  return { ok: true, ecart, nom: produit.nom };
+};
+
+/* Corrige plusieurs articles d'un coup. On continue après un échec au lieu
+   de s'arrêter : le patron a tapé plusieurs chiffres, et abandonner les
+   suivants parce qu'un article a raté lui ferait tout recommencer. */
+export const corrigerStocksComptes = async ({ corrections = [], boutiqueId, monNom = "" }) => {
+  const rates = [], sansTrace = [];
+  let faits = 0;
+  for (const c of corrections) {
+    const r = await corrigerStockCompte({ ...c, boutiqueId, monNom });
+    if (!r.ok) { rates.push(r.err); continue; }
+    if (r.rien) continue;
+    faits += 1;
+    if (r.sansTrace) sansTrace.push(r.nom);
+  }
+  return { ok: rates.length === 0, faits, rates, sansTrace };
+};
+
 // Rendre le stock : suppression d'un document qui l'avait sorti.
 export const rendreStockDocument = async ({ doc, produits }) => {
   const suivies = lignesSuivies(doc, produits);

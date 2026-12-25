@@ -7,9 +7,10 @@ import { t } from "../i18n";
 import Scanner from "./Scanner";
 import CatalogueArticles from "./CatalogueArticles";
 import { TARIFS, labelPalier, aDesPaliers, palierAuto, prixDuPalier, tarifsEffectifs } from "../tarifs";
+import { lignesEnRupture } from "../operations";
 
 // Formulaire de saisie : panier multi-articles pour vente/crédit, simple pour stock/dépense
-export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, tranches = [], beneficiairesConnus = [], journal = [], moi = "", voirPrixAchat = false }) {
+export default function SaisieForm({ produits, vignettes = {}, avecVoix, chargerVoix, onSubmit, onCorrigerStock = null, chargement, estEntrepot = false, fournisseurs = [], clientsConnus = [], promos = {}, tranches = [], beneficiairesConnus = [], journal = [], moi = "", voirPrixAchat = false }) {
   const [type, setType] = useState(estEntrepot ? "ajout" : "vente"); // vente | ajout | depense | credit
 
   /* LE GRAND ÉCRAN DE CHOIX D'ARTICLES.
@@ -77,6 +78,12 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
       <Icone nom={scanMsg.ton === "ok" ? "inventaire" : "alerte"} taille={13} />{scanMsg.texte}
     </div>
   ) : null;
+
+  /* L'écran de rupture : la liste des manquants, et ce que le patron tape
+     comme vrai stock. `null` = fermé. */
+  const [ruptures, setRuptures] = useState(null);
+  const [stocksVrais, setStocksVrais] = useState({});
+  const [corrigeEnCours, setCorrigeEnCours] = useState(false);
 
   const estPanier = type === "vente" || type === "credit";
   const produitSel = produits.find(p => String(p.id) === String(produitId));
@@ -244,8 +251,75 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
      Avec `r?.ok`, leur panier ne se viderait plus jamais et le vendeur
      enregistrerait deux fois. Ici, seul un refus annoncé retient la
      saisie ; le silence vaut départ, comme avant. */
-  const submit = async (e) => {
-    e.preventDefault();
+  /* Ce que l'écran de rupture annonce sur son bouton : le patron doit
+     lire ce qu'il accepte avant de le toucher, pas après. */
+  const totalDemande = (ruptures || []).reduce((s2, m) => s2 + m.demande, 0);
+  const totalDisponible = (ruptures || []).reduce((s2, m) => s2 + Math.max(0, m.dispo), 0);
+
+  /* Le bouton de correction ne s'allume que si un chiffre a été tapé, et
+     qu'il change vraiment quelque chose. Un bouton vert qui ne fait rien
+     use la confiance plus vite qu'un bouton gris. */
+  const auMoinsUnVraiStock = (ruptures || []).some(m => {
+    const v = stocksVrais[m.nom];
+    return v !== undefined && v !== "" && (parseInt(v) || 0) !== m.dispo;
+  });
+
+  /* « JE N'AI QUE ÇA » : le panier descend à ce qu'il reste.
+
+     Les articles à zéro SORTENT du panier au lieu d'y rester à 0 : une
+     ligne à zéro passerait le contrôle sans rien vendre, et le ticket
+     porterait le nom d'un article que le client n'a pas eu. */
+  const vendreLeDisponible = () => {
+    const dispoDe = new Map((ruptures || []).map(m => [m.nom, Math.max(0, m.dispo)]));
+    const reste = panier
+      .map(l => dispoDe.has(l.nom) ? recalcLigne({ ...l, qte: Math.min(l.qte, dispoDe.get(l.nom)) }) : l)
+      .filter(l => l.qte > 0);
+    setRuptures(null);
+    if (reste.length === 0) {
+      setPanier([]);
+      msgAlerte("Il ne reste rien de ce panier en stock. Corrige le stock, ou choisis d'autres articles.");
+      return;
+    }
+    setPanier(reste);
+    /* On N'ENVOIE PAS tout de suite : le patron doit voir son panier
+       corrigé et le total qui a changé avant de valider. Une vente dont
+       le montant bouge sans qu'on l'ait vu, c'est une vente qu'on
+       conteste au comptoir. */
+    msgOk(`Panier ramené à ce qui est en stock. Vérifie le total, puis enregistre.`);
+  };
+
+  /* « C'EST FAUX, VOICI CE QUE J'AI » : le stock prend le vrai chiffre,
+     puis la vente part — sans repasser par le contrôle, qui lirait encore
+     les anciens chiffres tant que le rechargement n'est pas revenu. */
+  const corrigerPuisVendre = async () => {
+    if (!onCorrigerStock) return;
+    const corrections = (ruptures || []).map(m => {
+      const v = stocksVrais[m.nom];
+      if (v === undefined || v === "") return null;
+      const produit = produits.find(p2 => memeNom(p2.nom, m.nom));
+      if (!produit) return null;
+      return { produit, compte: Math.max(0, parseInt(v) || 0), motif: "corrigé pendant une vente" };
+    }).filter(Boolean);
+
+    if (corrections.length === 0) return;
+    setCorrigeEnCours(true);
+    const r = await onCorrigerStock(corrections);
+    setCorrigeEnCours(false);
+    setRuptures(null);
+    /* Si la correction a raté, on NE VEND PAS : la vente buterait sur le
+       même stock, et le patron aurait vu deux refus pour un seul geste.
+       Le panier reste, il décide. */
+    if (r && r.ok === false) return;
+    await submit(null, { sansVerifStock: true });
+  };
+
+  /* Deux lignes peuvent porter le même article sous un nom tapé
+     différemment. `lignesEnRupture` rapproche déjà les deux ; ici il faut
+     la même indulgence pour retrouver le produit à corriger. */
+  const memeNom = (a2, b2) => String(a2 || "").trim().toLowerCase() === String(b2 || "").trim().toLowerCase();
+
+  const submit = async (e, { sansVerifStock = false } = {}) => {
+    e?.preventDefault?.();
 
     if (type === "depense") {
       if (!description.trim() || !prixUnit) return;
@@ -293,6 +367,32 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
             ? `« ${lignesBloquees[0].nom} » : prix trop bas. Demande au patron.`
             : `${lignesBloquees.length} articles sont à un prix trop bas. Demande au patron.`));
       return;
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       LA RUPTURE SE DIT AVANT D'ENVOYER — 25 décembre 2026.
+
+       Le serveur refuse déjà une vente qui dépasse le stock, et il doit
+       continuer à le faire : lui seul voit ce qu'une autre caisse a vendu
+       pendant que ce panier se remplissait. Mais son refus arrive sous
+       forme de phrase, trop tard pour proposer quoi que ce soit.
+
+       On regarde donc ici, avec les chiffres que l'écran a déjà, pour
+       pouvoir offrir les deux sorties que le patron a demandées : vendre
+       ce qu'il reste, ou dire ce qu'il y a vraiment. Ce n'est pas le
+       garde-fou — c'est la conversation avant le garde-fou.
+
+       `lignesEnRupture` EST LA MÊME FONCTION QUE POUR LES DOCUMENTS :
+       elle cumule les lignes d'un même article (3 + 3 ne passent pas sur
+       un stock de 4) et ignore les lignes libres comme « transport ». */
+    if (!sansVerifStock) {
+      const manquants = lignesEnRupture(
+        panier.map(l => ({ produitId: l.produitId, nom: l.nom, qte: l.qte })), produits);
+      if (manquants.length > 0) {
+        setStocksVrais({});
+        setRuptures(manquants);
+        return;
+      }
     }
 
     // Paiement mixte : la répartition doit égaler le montant à encaisser
@@ -918,6 +1018,99 @@ export default function SaisieForm({ produits, vignettes = {}, avecVoix, charger
           </div>
         );
       })()}
+
+      {/* ══════════════════════════════════════════════════════════════
+          « PAS ASSEZ EN STOCK » — LES DEUX SORTIES DU PATRON.
+
+          Demandé le 25 décembre 2026, dans ses mots : « me proposer de
+          corriger le stock », et « descendre à zéro et s'arrêter là ».
+          Il a choisi les deux, et elles ne servent pas au même moment :
+
+          · « JE N'AI QUE ÇA » quand le chiffre est juste. La vente se
+            ramène à ce qu'il reste, les articles à zéro sortent du
+            panier, et la vente part. Rien n'est inventé.
+
+          · « C'EST FAUX, VOICI CE QUE J'AI » quand le chiffre ment —
+            le cas courant ici : 747 articles sur 943 sont à zéro dans la
+            base, souvent parce qu'un carton reçu le matin n'est pas
+            encore saisi. Il tape le vrai nombre, le stock se corrige,
+            et la vente repart de là. Son stock se répare pendant qu'il
+            vend, au lieu d'attendre un inventaire qui n'arrive jamais.
+
+          AUCUN BOUTON NE FERME SANS RIEN FAIRE SAUF « RETOUR » : on ne
+          ferme pas un écran qui parle d'argent en devinant l'intention.
+
+          LE PANIER N'EST JAMAIS VIDÉ ICI. C'est tout le sens de la
+          correction de ce matin. */}
+      {ruptures && (
+        <>
+          <div onClick={() => setRuptures(null)}
+            style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.5)" }} />
+          <div role="dialog" aria-modal="true" aria-label="Pas assez en stock"
+            style={{ position: "fixed", bottom: "calc(60px + var(--marge-bas))", left: "50%", transform: "translateX(-50%)",
+              width: "100%", maxWidth: 440, zIndex: 201, padding: "0 12px", boxSizing: "border-box" }}>
+            <div style={{ background: C.surface, borderRadius: R.carte, padding: 14, boxShadow: "0 8px 30px rgba(0,0,0,0.25)", maxHeight: "72vh", overflowY: "auto" }}>
+              <div style={{ color: C.orange, fontWeight: 800, fontSize: 14, marginBottom: 4 }}>
+                <Icone nom="alerte" taille={15} style={{ verticalAlign: -3, marginRight: 6 }} />
+                Pas assez en stock
+              </div>
+              <div style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>
+                Regarde dans le magasin. Si la marchandise est là, c'est le stock qui est en retard — corrige-le ici.
+              </div>
+
+              {ruptures.map(m => (
+                <div key={m.nom} style={{ padding: "8px 0", borderBottom: `1px solid ${C.border}` }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                    <span style={{ color: C.text, fontSize: 12, fontWeight: 700, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {m.nom}
+                    </span>
+                    <span style={{ color: C.muted, fontSize: 12, whiteSpace: "nowrap" }}>
+                      demandé <b style={{ color: C.orange }}>{m.demande}</b> · dispo <b style={{ color: m.dispo <= 0 ? C.red : C.text }}>{m.dispo}</b>
+                    </span>
+                  </div>
+                  {onCorrigerStock && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                      <label style={{ fontSize: 11, color: C.muted, fontWeight: 600 }} htmlFor={`vrai-${m.nom}`}>
+                        J'ai vraiment
+                      </label>
+                      <input id={`vrai-${m.nom}`} type="number" min="0" inputMode="numeric"
+                        aria-label={`Vrai stock de ${m.nom}`}
+                        value={stocksVrais[m.nom] ?? ""}
+                        placeholder={String(m.dispo)}
+                        onFocus={e => e.target.select()}
+                        onChange={e => setStocksVrais(v => ({ ...v, [m.nom]: e.target.value }))}
+                        style={{ width: 74, padding: "6px 8px", background: C.surface2, border: `1px solid ${C.border}`,
+                          borderRadius: 8, color: C.text, fontSize: 13, textAlign: "center" }} />
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
+                {onCorrigerStock && (
+                  <button type="button" disabled={corrigeEnCours || !auMoinsUnVraiStock}
+                    onClick={corrigerPuisVendre}
+                    style={{ width: "100%", minHeight: 44, background: auMoinsUnVraiStock ? C.green : C.surface2,
+                      color: auMoinsUnVraiStock ? "#fff" : C.muted, border: "none", borderRadius: 10,
+                      fontSize: 14, fontWeight: 700, cursor: auMoinsUnVraiStock ? "pointer" : "default" }}>
+                    {corrigeEnCours ? "Correction en cours..." : "C'est faux, voici ce que j'ai"}
+                  </button>
+                )}
+                <button type="button" disabled={corrigeEnCours} onClick={vendreLeDisponible}
+                  style={{ width: "100%", minHeight: 44, background: "transparent", color: C.text,
+                    border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+                  Je n'ai que ça — vendre {totalDisponible} au lieu de {totalDemande}
+                </button>
+                <button type="button" disabled={corrigeEnCours} onClick={() => setRuptures(null)}
+                  style={{ width: "100%", minHeight: 40, background: "transparent", color: C.muted,
+                    border: "none", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                  Retour — je corrige moi-même
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </form>
   );
 }
