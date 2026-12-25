@@ -111,6 +111,9 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   const [tri, setTri] = useState("stock");
   const [categorie, setCategorie] = useState("toutes");
   const [marque, setMarque] = useState("toutes");
+  /* Quel état de stock la liste montre : "tous", "dispo", "alerte" ou
+     "rupture". Voir ETAT_DE au-dessus de produitsFiltres. */
+  const [etat, setEtat] = useState("tous");
   const [creation, setCreation] = useState(false);
   // Les photos ne sont pas chargées avec le catalogue (trop lourdes) : on va
   // les chercher ici, une seule fois à l'ouverture de l'onglet Stock.
@@ -242,7 +245,10 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   const PAR_PAGE = 60;
   const [limite, setLimite] = useState(PAR_PAGE);
 
-  useEffect(() => { setLimite(PAR_PAGE); }, [recherche, categorie, marque, tri]);
+  /* `etat` est dans la liste : sans lui, passer de 2 724 articles aux 187
+     en rupture garderait la pagination là où elle était, et le bouton
+     « afficher de plus » compterait des articles que le filtre a retirés. */
+  useEffect(() => { setLimite(PAR_PAGE); }, [recherche, categorie, marque, tri, etat]);
 
   /* LA MARGE DE STOCK.
 
@@ -290,9 +296,36 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
     () => produits.find(p2 => String(p2.id) === String(ficheId)) || null,
     [produits, ficheId]);
 
+  /* ══════════════════════════════════════════════════════════════
+     LES COMPTEURS SONT DES BOUTONS — 25 décembre 2026.
+
+     Demandé par le patron : « je veux que ça soit des boutons de filtre.
+     Quand on touche le stock disponible, on voit les produits qui sont
+     disponibles. Quand on touche le stock en péril, on voit les produits
+     qui sont finis. »
+
+     LA DÉFINITION N'EST PAS RÉÉCRITE ICI. Elle vient de etatStock()
+     (src/graphiques.js), qui sert déjà la bande de compteurs, la barre de
+     proportions et le tableau de bord. Une deuxième définition du mot
+     « disponible » donnerait deux chiffres pour la même chose : la tuile
+     dirait 1 240 et la liste en montrerait 1 253, et plus personne ne
+     saurait lequel croire.
+
+     Les trois familles s'excluent et couvrent tout : un article est fini,
+     bas, ou au-dessus du seuil. Leur somme fait le total — c'est ce qui
+     rend les boutons honnêtes, on peut les toucher l'un après l'autre et
+     avoir vu tout le catalogue sans rien compter deux fois. */
+  const ETAT_DE = (p) => {
+    const q = p.stock || 0;
+    if (q <= 0) return "rupture";
+    if (q <= (p.seuil_alerte ?? 2)) return "alerte";
+    return "dispo";
+  };
+
   const produitsFiltres = useMemo(() => {
     const q = recherche.toLowerCase();
     const liste = produits.filter(p => {
+      if (etat !== "tous" && ETAT_DE(p) !== etat) return false;
       const okCat = categorie === "toutes"
         || (categorie === "_sans" ? !p.categorie : p.categorie === categorie);
       if (!okCat) return false;
@@ -322,7 +355,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       },
     }[tri] || (() => 0);
     return [...liste].sort(cmp);
-  }, [produits, recherche, categorie, marque, tri]);
+  }, [produits, recherche, categorie, marque, tri, etat]);
 
   const startEdit = (p) => {
     setEditId(p.id);
@@ -585,15 +618,42 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
         </div>
       )}
 
+      {/* TOUCHER UN CHIFFRE MONTRE CES ARTICLES-LÀ.
+
+          « ARTICLES » remet tout : c'est la sortie, et elle doit être là
+          où le doigt est déjà. Retoucher la tuile active relâche aussi le
+          filtre — sinon un commerçant qui a touché « RUPTURE » par
+          curiosité cherche comment revenir en arrière.
+
+          LE FILTRE D'ÉTAT NE TOUCHE PAS AUX AUTRES. Marque, catégorie et
+          recherche restent posés : « rupture » + « SONLINK » donne ce qui
+          est fini chez cette marque, et c'est le croisement qui sert au
+          moment de commander. */}
       <BandeCompteurs
         tuiles={[
-          { libelle: "ARTICLES", valeur: produits.length, couleur: C.text },
-          { libelle: "RUPTURE", valeur: etatStock.rupture, couleur: etatStock.rupture > 0 ? C.red : C.green },
-          { libelle: "À RECOMMANDER", valeur: etatStock.alerte, couleur: etatStock.alerte > 0 ? C.orange : C.green },
+          { libelle: "ARTICLES", valeur: produits.length, couleur: C.text,
+            onClick: () => setEtat("tous"), actif: etat === "tous" },
+          { libelle: "DISPONIBLES", valeur: parts.dispo, couleur: parts.dispo > 0 ? C.positif : C.muted,
+            onClick: () => setEtat(etat === "dispo" ? "tous" : "dispo"), actif: etat === "dispo" },
+          /* LE MOT VIENT DES TRADUCTIONS, PAS D'ICI.
+
+             Cette tuile disait « À RECOMMANDER » alors que le patron
+             avait demandé « À commander » le 24 déc. 2026 : le
+             renommage avait été fait dans traductions.js, et cette
+             tuile écrivait son texte en dur — elle est passée à côté.
+             En lisant la traduction, elle ne peut plus diverger. */
+          { libelle: t("reassort").toUpperCase(), valeur: etatStock.alerte, couleur: etatStock.alerte > 0 ? C.orange : C.green,
+            onClick: () => setEtat(etat === "alerte" ? "tous" : "alerte"), actif: etat === "alerte" },
+          { libelle: "RUPTURE", valeur: etatStock.rupture, couleur: etatStock.rupture > 0 ? C.red : C.green,
+            onClick: () => setEtat(etat === "rupture" ? "tous" : "rupture"), actif: etat === "rupture" },
         ]}
         montant={fmt(margeStock.vente)}
         libelleMontant="Valeur de vente du stock"
-        couleurMontant={C.text} />
+        couleurMontant={C.text}
+        /* Quatre tuiles aux noms longs : à 72 px elles tiennent sur une
+           ligne en coupant les mots en deux. À 120 elles passent à deux
+           par ligne sur un téléphone, et chaque nom reste entier. */
+        largeurMin={120} />
 
       {/* LA PROPORTION, PAS SEULEMENT LES NOMBRES — 22 déc. 2026.
 
@@ -668,12 +728,20 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
               libelleAction={peutModifier ? "Importer depuis Excel / CSV" : null}
             />
           ) : (
+            /* CE BOUTON DOIT TOUT RELÂCHER, LE FILTRE D'ÉTAT COMPRIS.
+
+               Sans setEtat ici, le commerçant touche « RUPTURE » sur un
+               stock sain, lit « aucun article ne correspond », touche
+               « effacer les filtres »… et la liste reste vide. Il
+               conclurait que son catalogue a disparu. */
             <EtatVide
               compact
               icone="recherche"
               titre="Aucun article ne correspond"
-              detail="Essaie un autre nom, ou enlève les filtres de marque et de catégorie."
-              action={() => { setRecherche(""); setMarque("toutes"); setCategorie("toutes"); }}
+              detail={etat === "tous"
+                ? "Essaie un autre nom, ou enlève les filtres de marque et de catégorie."
+                : `Aucun article dans cet état avec les filtres posés. Touche « ARTICLES » pour tout revoir.`}
+              action={() => { setRecherche(""); setMarque("toutes"); setCategorie("toutes"); setEtat("tous"); }}
               libelleAction="Effacer la recherche et les filtres"
             />
           )

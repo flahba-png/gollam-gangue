@@ -95,7 +95,11 @@ describe("Les compteurs du stock", () => {
     poser({ voirPrixAchat: true });
     await screen.findByText("RUPTURE");
     const rupture = screen.getByText("RUPTURE").parentElement;
-    const alerte = screen.getByText("À RECOMMANDER").parentElement;
+    /* « À COMMANDER » depuis le 25 décembre 2026 : la tuile disait
+       « À RECOMMANDER » alors que le patron avait fait renommer
+       « À racheter » en « À commander » la veille, et elle écrivait son
+       texte en dur. Elle lit maintenant la traduction. */
+    const alerte = screen.getByText("À COMMANDER").parentElement;
     // « Épuisé » est en rupture ; « Presque fini » (1 ≤ 2) est à recommander.
     expect(rupture.textContent).toMatch(/^1/);
     expect(alerte.textContent).toMatch(/^1/);
