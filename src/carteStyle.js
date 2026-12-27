@@ -55,10 +55,35 @@ import { namedFlavor, layers } from "@protomaps/basemaps";
 
    La variable d'environnement reste prioritaire : c'est elle qui
    permet de travailler sur un serveur de tuiles local. */
+/* ─── DEUX FICHIERS, PAS QUATRE — 27 décembre 2026 ───
+
+   On avait découpé toute l'Afrique (327 Mio) et un niveau de détail
+   Côte d'Ivoire / Mali (317 Mio). Deux obstacles au moment de les
+   poser chez Cloudflare :
+
+   1. wrangler REFUSE tout fichier de plus de 300 Mio
+      (MAX_UPLOAD_SIZE_BYTES = 314572800, lu dans son code). Les deux
+      gros dépassent de peu — mais ils dépassent.
+   2. 700 Mio à envoyer depuis une connexion ivoirienne, c'est des
+      heures, et ça se paie.
+
+   Or cette carte montre OÙ SONT LES UTILISATEURS de Gollam, et ils
+   sont tous en Côte d'Ivoire et au Mali. `ouest-afrique-z10` couvre
+   exactement cela, pèse 74 Mio, et passe sans discussion. Décision du
+   patron : monde + Ouest-Afrique seulement.
+
+   `detail` est laissé VIDE, et c'est volontaire : `styleGollam` saute
+   les fichiers absents, et le dernier niveau présent est étendu
+   jusqu'au zoom 24. En approchant au-delà du zoom 10, la carte
+   s'épaissit au lieu de s'arrêter — une carte diminuée, pas une carte
+   cassée.
+
+   Le jour où un client s'installe hors d'Afrique de l'Ouest, on
+   remettra un fichier plus large ici. */
 const PAR_DEFAUT = {
   monde: "/tuiles/monde-z6.pmtiles",
-  afrique: "/tuiles/afrique-z10.pmtiles",
-  detail: "/tuiles/ci-mali-z13.pmtiles",
+  afrique: "/tuiles/ouest-afrique-z10.pmtiles",
+  detail: "",
 };
 
 export const URL_MONDE = import.meta.env.VITE_TUILES_MONDE || PAR_DEFAUT.monde;
