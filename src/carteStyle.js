@@ -40,9 +40,30 @@ import { namedFlavor, layers } from "@protomaps/basemaps";
    très bien : elle s'arrête simplement avant les rues. C'est une
    carte diminuée, pas une carte cassée — et c'est exactement son état
    tant que les gros fichiers ne sont pas posés chez Cloudflare. */
-export const URL_MONDE = import.meta.env.VITE_TUILES_MONDE || "";
-export const URL_AFRIQUE = import.meta.env.VITE_TUILES_AFRIQUE || "";
-export const URL_DETAIL = import.meta.env.VITE_TUILES_DETAIL || "";
+/* ─── OÙ SONT LES FICHIERS, EN PRODUCTION ───
+
+   À la même adresse que l'application, servis par son propre Worker
+   depuis le stockage R2 de Cloudflare. Voir `worker/index.js`.
+
+   Écrit ICI et pas dans un `.env` : les fichiers `.env` ne sont pas
+   versionnés (ils portent les clés Supabase). Une adresse de fond de
+   carte n'est pas un secret — c'est une adresse publique du site. Dans
+   un `.env`, elle manquerait au moment de la construction et la carte
+   dirait « pas encore configurée » en production, alors qu'elle marche
+   parfaitement sur la machine du développeur. Le genre de panne qui ne
+   se voit qu'une fois en ligne.
+
+   La variable d'environnement reste prioritaire : c'est elle qui
+   permet de travailler sur un serveur de tuiles local. */
+const PAR_DEFAUT = {
+  monde: "/tuiles/monde-z6.pmtiles",
+  afrique: "/tuiles/afrique-z10.pmtiles",
+  detail: "/tuiles/ci-mali-z13.pmtiles",
+};
+
+export const URL_MONDE = import.meta.env.VITE_TUILES_MONDE || PAR_DEFAUT.monde;
+export const URL_AFRIQUE = import.meta.env.VITE_TUILES_AFRIQUE || PAR_DEFAUT.afrique;
+export const URL_DETAIL = import.meta.env.VITE_TUILES_DETAIL || PAR_DEFAUT.detail;
 /* Gardé pour ne rien casser pendant la bascule : l'ancien réglage à
    une seule adresse vaut le fichier « monde ». */
 export const URL_TUILES = URL_MONDE || import.meta.env.VITE_TUILES_URL || "";

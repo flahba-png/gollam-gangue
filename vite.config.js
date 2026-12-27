@@ -85,7 +85,18 @@ export default defineConfig({
            Elle se charge donc au moment où on l'ouvre — et comme elle
            a de toute façon besoin du réseau pour ses tuiles, la
            garder hors ligne n'aurait servi à rien. */
-        globIgnores: ['**/carte-*.js', '**/maplibre-gl-*.css', '**/CarteTuiles-*.js'],
+        // Le morceau `carte` (MapLibre + Protomaps, ~1,1 Mo) et SA FEUILLE
+        // DE STYLE restent hors du téléchargement hors-ligne : l'écran qui
+        // s'en sert est réservé à l'administrateur, et les 21 commerçants
+        // n'ont pas à le télécharger à l'installation pour s'en servir à
+        // la caisse.
+        //
+        // `carte-*.css` n'était PAS dans cette liste au premier essai :
+        // Vite nomme la feuille d'après le morceau, pas d'après le paquet
+        // d'origine. Vérifié dans `dist/sw.js` le 27 décembre 2026 —
+        // 63 Ko passaient encore.
+        globIgnores: ['**/carte-*.js', '**/carte-*.css',
+                      '**/maplibre-gl-*.css', '**/CarteTuiles-*.js'],
         navigateFallback: '/index.html',
         // Mises à jour propres : la nouvelle version prend la main immédiatement
         // et l'ancien cache (fichiers obsolètes) est supprimé → plus d'écran noir.

@@ -1,17 +1,50 @@
 {
   // Configuration de l'hébergement Cloudflare.
   //
-  // Gollam est une application entièrement statique : le build Vite produit le
-  // dossier `dist`, et Cloudflare se contente de le servir. Il n'y a aucun code
-  // serveur, donc pas de champ `main`.
+  // Gollam était un site entièrement statique : le build Vite produit le
+  // dossier `dist`, et Cloudflare se contentait de le servir.
   //
-  // not_found_handling = "single-page-application" : pour toute adresse qui ne
-  // correspond à aucun fichier, Cloudflare renvoie index.html avec un code 200.
-  // Sans cela, ouvrir ou rafraîchir une page autre que l'accueil donne une 404.
+  // Depuis le 27 décembre 2026, il sert AUSSI les fonds de carte, stockés
+  // chez R2. D'où `main` : il y a maintenant un peu de code serveur, et il
+  // ne fait que ça — tout le reste de l'application passe au travers sans
+  // être touché.
   "name": "gollam-gangue",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-05",
+
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+
+    // not_found_handling = "single-page-application" : pour toute adresse qui
+    // ne correspond à aucun fichier, Cloudflare renvoie index.html avec un code
+    // 200. Sans cela, ouvrir ou rafraîchir une page autre que l'accueil donne
+    // une 404.
+    "not_found_handling": "single-page-application",
+
+    // Le Worker a besoin de pouvoir servir l'application lui-même, pour tout
+    // ce qui n'est pas une tuile.
+    "binding": "ASSETS",
+
+    // ─── LE PIÈGE QU'IL FALLAIT ÉVITER ───
+    //
+    // Par défaut, Cloudflare cherche D'ABORD un fichier et n'appelle le code
+    // qu'en cas d'échec. Combiné à "single-page-application" ci-dessus, une
+    // demande de tuile n'aurait jamais atteint le code : elle aurait reçu
+    // index.html, c'est-à-dire du HTML à la place d'un fichier de carte. Et
+    // comme la réponse aurait un code 200, rien n'aurait signalé l'erreur —
+    // juste une carte blanche.
+    //
+    // Cette ligne force le passage par le code POUR CES ADRESSES SEULEMENT.
+    // Le reste de l'application garde exactement le comportement d'avant.
+    "run_worker_first": ["/tuiles/*"]
+  },
+
+  // Le seau de stockage des fonds de carte. `binding` est le nom sous lequel
+  // le code le voit ; `bucket_name` est son vrai nom chez Cloudflare.
+  "r2_buckets": [
+    {
+      "binding": "TUILES",
+      "bucket_name": "gollam-tuiles"
+    }
+  ]
 }

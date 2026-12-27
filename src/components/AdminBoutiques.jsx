@@ -35,30 +35,48 @@
 
    Ce qui est montré n'a pas bougé d'un chiffre. C'est la peau qui
    change. */
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useCallback, lazy, Suspense } from "react";
 import { C, styleCarte as carte, DEGRADE, R, TAILLES, ESP, OMBRE,
-         appeler, envoyerWhatsApp } from "../theme";
+         themeActuel, appeler, envoyerWhatsApp } from "../theme";
 import { BandeCompteurs } from "./Compteurs";
 import { ETATS, CATEGORIES, preparerBoutiques, resumeParc, grouperParVille,
-         projeter, placerEtiquettes, filtrerRecherche, contoursVisibles,
-         compterParPays, CADRE_AFRIQUE, cadreZoom, vueBoutiques, rayonVille,
-         deplacerCentre, bornerZoom, PAS_ZOOM, ZOOM_MIN, ZOOM_MAX,
-         ZOOM_NOMS, ZOOM_VILLE, ZOOM_VIDE } from "../adminCarte";
+         filtrerRecherche, CADRE_AFRIQUE } from "../adminCarte";
+
+/* ─── LA CARTE ARRIVE À PART, ET SEULEMENT SI ON L'OUVRE ───
+
+   MapLibre et son fond de carte pèsent près d'un mégaoctet. Cet écran
+   n'est visible que par l'administrateur ; les 21 commerçants n'ont
+   aucune raison de le télécharger pour s'en servir à la caisse.
+
+   `lazy` garantit que ce poids part dans un fichier séparé, demandé
+   au moment où l'on déplie la carte et pas avant. C'est la moitié du
+   garde-fou ; l'autre moitié est dans `vite.config.js`, qui tient ce
+   morceau hors du téléchargement hors-ligne. */
+const CarteTuiles = lazy(() => import("./CarteTuiles"));
+
+/* Un rectangle de la bonne hauteur pendant que le fichier arrive.
+   Sans lui, la page saute au moment où la carte apparaît. */
+const HAUTEUR_CARTE = 340;
+
+/* LE ZOOM N'EST PLUS LE MÊME NOMBRE.
+
+   L'ancienne carte avait son échelle à elle : 1 pour le continent,
+   400 au plus serré, et c'était un facteur d'agrandissement. MapLibre
+   compte autrement — de 0 à 22, et chaque cran DOUBLE la taille.
+   Reprendre l'ancienne valeur (60) donnerait un zoom impossible, que
+   MapLibre ramènerait silencieusement à sa butée.
+
+   11 cadre une ville entière avec ses quartiers. Plus serré
+   mentirait : on ne connaît la boutique qu'à la ville près tant que
+   sa position n'a pas été marquée. */
+const ZOOM_VILLE = 11;
 
 const COULEUR_ETAT = {
   actif: C.positif, ralenti: C.yellow, decroche: C.red, jamais: C.muted,
 };
 
-/* LA MER ET LA TERRE. Sans ces deux teintes, les pays flottaient sur
-   le même gris que le fond et la côte ne se lisait pas — or la côte
-   est le repère le plus fort d'une carte d'Afrique de l'Ouest.
-
-   Elles ne sont plus en dur : `surface2` est le conteneur neutre de
-   l'application et `surface` son blanc de carte. La carte suit donc le
-   thème sombre comme le reste, au lieu de rester un rectangle bleu
-   pâle allumé au milieu d'un écran noir. */
-const MER = C.surface2;
-const TERRE = C.surface;
+/* Les teintes de la mer et de la terre ne sont plus ici : c'est le
+   fond de carte OpenStreetMap qui les porte, dans `carteStyle.js`. */
 
 /* LE MESSAGE N'EST PAS LE MÊME SELON QUI LE REÇOIT.
 
@@ -130,198 +148,83 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
   /* La carte se replie : sur un téléphone, elle poussait la liste hors
      de l'écran. Elle s'ouvre quand on la demande. */
   const [carteOuverte, setCarteOuverte] = useState(false);
-  /* UN SEUL RÉGLAGE : le zoom, et le point qu'on regarde.
+  /* CE QU'ON REGARDE, EN UN SEUL MOT.
 
-     Avant, deux vues figées — « mes boutiques » et « toute l'Afrique » —
-     et rien entre les deux. Ce n'était pas un zoom, c'était un
-     interrupteur. Les deux boutons sont restés, mais ce ne sont plus
-     que deux valeurs de ce même réglage.
+     Avant, il fallait tenir un zoom et un centre à la main, plus tout
+     le code qui les déplaçait au doigt. MapLibre fait tout ça
+     lui-même : pincer, tirer, zoomer. Il ne reste donc à décider que
+     le cadrage de DÉPART, et il n'y en a que trois.
 
-     `null` veut dire « je n'ai rien touché » : la carte se cadre alors
-     toute seule sur les boutiques. Dès qu'on zoome ou qu'on tire, ces
-     deux états prennent la main. Sans ce `null`, il faudrait choisir un
-     zoom de départ avant même de savoir où sont les boutiques. */
-  const [zoomLibre, setZoomLibre] = useState(null);
-  const [centreLibre, setCentreLibre] = useState(null);
+     Dès qu'on touche la carte, MapLibre prend la main et ce réglage
+     ne bouge plus — on ne se bat pas avec le doigt de l'utilisateur. */
+  const [vue, setVue] = useState("boutiques");
+  const [centreVille, setCentreVille] = useState(null);
 
   const boutiques = useMemo(() => preparerBoutiques(lignes), [lignes]);
   const resume = useMemo(() => resumeParc(boutiques), [boutiques]);
   const villes = useMemo(() => grouperParVille(boutiques), [boutiques]);
+  /* Une ville hors répertoire n'a pas de coordonnées : elle reste
+     dans la liste, mais elle ne peut pas se poser sur une carte. */
+  const situees = useMemo(() => villes.filter((v) => v.coord), [villes]);
 
-  const LARGEUR = 330;
-  const MARGE = 24;
-  const parPays = useMemo(() => compterParPays(boutiques), [boutiques]);
+  const cadreAfrique = useMemo(() => [
+    [CADRE_AFRIQUE.lonMin, CADRE_AFRIQUE.latMin],
+    [CADRE_AFRIQUE.lonMax, CADRE_AFRIQUE.latMax],
+  ], []);
 
-  /* Le cadrage par défaut : le zoom le plus serré qui contienne
-     toutes les boutiques situées. Calculé, pas écrit à la main — il
-     suit les clients, où qu'ils soient. */
-  const vueDefaut = useMemo(() => vueBoutiques(villes, CADRE_AFRIQUE), [villes]);
-  const zoom = zoomLibre ?? vueDefaut.k;
-  const centre = centreLibre ?? vueDefaut.centre;
+  /* LE CADRE LE PLUS SERRÉ QUI CONTIENNE TOUTES LES BOUTIQUES.
+     Calculé, jamais écrit à la main : il suit les clients où qu'ils
+     soient. Le demi-degré de marge sert au cas limite d'UNE SEULE
+     ville — sans lui le cadre serait un point sans largeur, que
+     MapLibre ne sait pas cadrer. */
+  const cadreBoutiques = useMemo(() => {
+    if (situees.length === 0) return cadreAfrique;
+    const lons = situees.map((v) => v.coord[1]);
+    const lats = situees.map((v) => v.coord[0]);
+    const m = 0.5;
+    return [[Math.min(...lons) - m, Math.min(...lats) - m],
+            [Math.max(...lons) + m, Math.max(...lats) + m]];
+  }, [situees, cadreAfrique]);
 
-  const carteProjetee = useMemo(() => {
-    /* LE FOND EST TOUJOURS L'AFRIQUE ENTIÈRE, et c'est la fenêtre
-       qu'on déplace dedans. Avant, chaque vue recalculait sa propre
-       projection : zoomer changeait de carte au lieu d'approcher la
-       même. On ne pouvait rien conserver d'un niveau à l'autre, ni le
-       centre, ni la taille des points.
+  const cadre = vue === "afrique" ? cadreAfrique
+    : vue === "boutiques" ? cadreBoutiques : null;
 
-       LA HAUTEUR N'EST PAS DÉCIDÉE ICI. Elle sort du rapport
-       géographique du cadre — et comme le zoom divise la longitude et
-       la latitude du MÊME facteur, ce rapport ne bouge pas : la carte
-       garde la même hauteur à l'écran du premier au dernier niveau.
-       Une carte qui change de hauteur à chaque pression fait sauter
-       toute la page sous le doigt. */
-    const cadre = cadreZoom(CADRE_AFRIQUE, centre, zoom);
-    const brut = projeter(villes, { largeur: LARGEUR, marge: MARGE,
-      cadreForce: cadre, hauteurMax: 400 });
-
-    /* LE RAYON SUIT LE ZOOM. La demande du patron, mot pour mot :
-       « quand on zoome, les points doivent être zoomés aussi ». De
-       loin, un point redevient un grain ; sinon il ne désigne plus un
-       lieu, il recouvre un pays. */
-    const avecRayon = brut.points.map((v) => ({
-      ...v,
-      rayon: rayonVille(v.nombre, zoom),
-      /* Et pas de nom de ville tant qu'on est loin : vingt noms sur
-         l'Afrique entière font une tache. Ils reviennent dès qu'on
-         approche. */
-      etiquette: zoom >= ZOOM_NOMS
-        ? `${v.nom}${v.nombre > 1 ? ` (${v.nombre})` : ""}` : "",
-    }));
-    return {
-      ...brut,
-      points: placerEtiquettes(avecRayon),
-      /* Les frontières passent par la MÊME projection que les villes.
-         Deux calculs séparés décaleraient les points du pays qui les
-         contient, et Abidjan finirait dans la mer. */
-      contours: contoursVisibles(brut.cadre, brut.versEcran, parPays),
-    };
-  }, [villes, zoom, centre, parPays]);
-
-  /* ─── LE GLISSER ───
-     Deux boutons suffisent à zoomer, pas à se déplacer : une fois
-     serré sur Abidjan, aller voir Bamako demanderait de dézoomer puis
-     de rezoomer. On tire la carte au doigt, comme partout ailleurs. */
-  /* On suit CHAQUE doigt posé, pas un seul. Un doigt tire la carte,
-     deux doigts la pincent — le geste que tout le monde fait sans y
-     penser sur une carte, et qui ne faisait rien du tout dans la
-     version précédente : il n'y avait que les boutons. */
-  const pointeurs = useRef(new Map());
-  const pince = useRef(null);
-  const aBouge = useRef(false);
-  /* La ville sur laquelle le doigt s'est posé.
-
-     POURQUOI ON NE PEUT PAS SE CONTENTER D'UN `onClick` SUR LE POINT :
-     la carte capture le pointeur (`setPointerCapture`) pour que le
-     glissement continue même quand le doigt sort du cadre. Or une
-     capture REDIRIGE tous les événements suivants vers l'élément qui
-     capture — le clic compris. Le `onClick` posé sur la ville ne
-     partait donc jamais : toucher un point ne faisait rien du tout.
-     Constaté à l'écran le 27 décembre 2026, après l'avoir écrit.
-
-     On retient donc où le doigt s'est posé, et on décide au
-     relâchement : pas de glissement = c'était un geste de toucher. */
-  const villePressee = useRef(null);
-
-  const prendre = (e) => {
-    aBouge.current = false;
-    pointeurs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointeurs.current.size === 2) {
-      const [a, b] = [...pointeurs.current.values()];
-      pince.current = { ecart: Math.hypot(a.x - b.x, a.y - b.y), depart: zoom };
-    }
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-  };
-
-  const tirer = (e) => {
-    const avant = pointeurs.current.get(e.pointerId);
-    if (!avant) return;
-    pointeurs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    /* DEUX DOIGTS : on pince. Le zoom suit le rapport des écarts —
-       éloigner les doigts de moitié agrandit de moitié. On repart
-       toujours de l'écart du DÉBUT du geste, jamais du précédent :
-       cumuler les petits rapports fait dériver le zoom pendant qu'on
-       tient les doigts posés. */
-    if (pointeurs.current.size >= 2) {
-      const [a, b] = [...pointeurs.current.values()];
-      const ecart = Math.hypot(a.x - b.x, a.y - b.y);
-      const p = pince.current;
-      if (p && p.ecart > 0 && ecart > 0) {
-        aBouge.current = true;
-        setCentreLibre(centre);
-        setZoomLibre(bornerZoom(p.depart * (ecart / p.ecart)));
-      }
-      return;
-    }
-
-    /* UN SEUL DOIGT : on déplace. */
-    const r = e.currentTarget.getBoundingClientRect();
-    if (!r.width) return;
-    /* L'écran et le dessin n'ont pas la même échelle : le viewBox fait
-       330 de large, la carte à l'écran fait la largeur du téléphone.
-       Sans cette conversion, le doigt et la carte avancent à des
-       vitesses différentes — et ça se sent tout de suite. */
-    const u = LARGEUR / r.width;
-    const dx = (e.clientX - avant.x) * u;
-    const dy = (e.clientY - avant.y) * u;
-    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
-    aBouge.current = true;
-    setCentreLibre(deplacerCentre(carteProjetee.cadre, dx, dy,
-      { largeur: LARGEUR, marge: MARGE, hauteur: carteProjetee.hauteur }));
-  };
-
-  const lacher = (e) => {
-    pointeurs.current.delete(e?.pointerId);
-    if (pointeurs.current.size < 2) pince.current = null;
-    if (pointeurs.current.size > 0) return;
-    const pressee = villePressee.current;
-    villePressee.current = null;
-    /* UN GLISSEMENT N'EST PAS UN TOUCHER. Sans ce garde-fou, tirer la
-       carte en partant d'une ville y descendrait au relâchement : on
-       voulait se déplacer, on se retrouve serré sur un village. */
-    if (pressee && !aBouge.current) allerSurLaVille(pressee.v, pressee.choisie);
-  };
-
-  /* Le pincement d'un pavé tactile d'ordinateur n'envoie pas deux
-     doigts : il envoie une molette avec la touche Contrôle enfoncée.
-     C'est la convention de tous les navigateurs. Sans `ctrlKey`, on
-     confisquerait le défilement de la page à qui passe simplement la
-     molette au-dessus de la carte. */
-  const molette = (e) => {
-    if (!e.ctrlKey) return;
-    setCentreLibre(centre);
-    setZoomLibre(bornerZoom(zoom * (e.deltaY < 0 ? PAS_ZOOM : 1 / PAS_ZOOM)));
-  };
+  /* Les pastilles posées sur la carte : une par ville, le nombre de
+     boutiques écrit dedans, verte si au moins une est active. La même
+     lecture que dans la liste en dessous. */
+  const points = useMemo(() => situees.map((v) => ({
+    cle: v.cle,
+    ville: v.boutiques[0].ville,
+    texte: String(v.nombre),
+    lat: v.coord[0], lon: v.coord[1],
+    couleur: v.actifs > 0 ? C.positif : C.muted,
+    /* La pastille grossit un peu avec le nombre, sans jamais devenir
+       un bouton géant : au-delà de trois villes serrées, de grosses
+       pastilles se recouvrent et on ne lit plus rien. */
+    taille: Math.min(46, 30 + Math.round(Math.sqrt(v.nombre) * 4)),
+  })), [situees]);
 
   /* DESCENDRE SUR LA VILLE D'UN CLIENT. La demande du patron, mot
-     pour mot. Toucher un point fait deux choses d'un coup : la liste
-     ne garde que cette ville, et la carte y descend. Toucher à
+     pour mot. Toucher une pastille fait deux choses d'un coup : la
+     liste ne garde que cette ville, et la carte y descend. Toucher à
      nouveau remonte au cadrage de départ — sinon on se retrouve serré
-     sur un village sans savoir comment revenir. */
-  const allerSurLaVille = (v, choisie) => {
-    if (choisie) { setVilleVue(null); setZoomLibre(null); setCentreLibre(null); return; }
-    setVilleVue(v.boutiques[0].ville);
-    setFiltre("tous");
-    if (v.coord) {
-      setCentreLibre({ lat: v.coord[0], lon: v.coord[1] });
-      setZoomLibre(ZOOM_VILLE);
-    }
-  };
+     sur un village sans savoir comment revenir.
 
-  /* Le zoom garde le centre courant : on approche de ce qu'on
-     regarde, pas du milieu de l'Afrique. */
-  const zoomer = (facteur) => {
-    setCentreLibre(centre);
-    setZoomLibre(bornerZoom(zoom * facteur));
-  };
-  const cadrerBoutiques = () => { setZoomLibre(null); setCentreLibre(null); };
-  const voirLAfrique = () => { setZoomLibre(ZOOM_MIN); setCentreLibre(null); };
-  /* « Serré sur mes boutiques » n'est pas un zoom en particulier :
-     c'est l'absence de réglage manuel. */
-  const surBoutiques = zoomLibre === null && centreLibre === null;
-  const surAfrique = Math.abs(zoom - ZOOM_MIN) < 0.01;
+     `useCallback` n'est pas une coquetterie : cette fonction est
+     posée sur chaque pastille. Refabriquée à chaque rendu, elle
+     ferait détruire et reconstruire tous les marqueurs en boucle. */
+  const allerSurLaVille = useCallback((p) => {
+    setVilleVue((actuelle) => {
+      if (actuelle === p.ville) { setVue("boutiques"); setCentreVille(null); return null; }
+      setFiltre("tous");
+      setVue("ville");
+      setCentreVille({ lat: p.lat, lon: p.lon });
+      return p.ville;
+    });
+  }, []);
+
+  const cadrerBoutiques = () => { setVue("boutiques"); setCentreVille(null); };
+  const voirLAfrique = () => { setVue("afrique"); setCentreVille(null); };
 
   const liste = useMemo(() => {
     let r = boutiques;
@@ -412,7 +315,12 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
       ]} />
 
       {/* ─── LA CARTE, REPLIÉE PAR DÉFAUT ─── */}
-      {carteProjetee.points.length > 0 && (
+      {/* ─── LA CARTE, REPLIÉE PAR DÉFAUT ───
+
+          Elle reste repliée : sur un téléphone, ouverte, elle poussait
+          la liste hors de l'écran. Et tant qu'elle est repliée, le
+          fichier de MapLibre n'est même pas demandé. */}
+      {points.length > 0 && (
         <div style={{ ...carte(), padding: ESP.md }}>
           {/* Une ligne qu'on touche, pas un bouton à bordure qui
               ressemblait à un champ de saisie vide. */}
@@ -430,13 +338,14 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
           </button>
 
           {carteOuverte && (<>
-            {/* LES DEUX CADRAGES COURANTS, en interrupteur à glissière :
+            {/* LES DEUX CADRAGES DE DÉPART, en interrupteur à glissière :
                 on voit d'un coup lequel est actif. Ce ne sont plus deux
-                vues séparées — juste deux réglages du même zoom. */}
+                vues séparées — juste deux points de départ du même
+                mouvement, puisque la carte se déplace librement. */}
             <div style={{ display: "flex", gap: 2, marginTop: ESP.md, padding: 3,
               background: C.surface2, borderRadius: R.pastille }}>
-              {[["Mes boutiques", cadrerBoutiques, surBoutiques],
-                ["Toute l'Afrique", voirLAfrique, surAfrique]].map(([nom, aller, actif]) => (
+              {[["Mes boutiques", cadrerBoutiques, vue === "boutiques"],
+                ["Toute l'Afrique", voirLAfrique, vue === "afrique"]].map(([nom, aller, actif]) => (
                 <button key={nom} type="button" onClick={aller} aria-pressed={actif}
                   style={{ ...BOUTON_BASE, flex: 1, minHeight: 36, padding: "7px 10px",
                     borderRadius: R.pastille, border: "none",
@@ -449,170 +358,68 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
               ))}
             </div>
 
-            <svg viewBox={`0 0 ${LARGEUR} ${carteProjetee.hauteur}`} width="100%"
-              role="img" aria-label={`Carte de ${resume.situees} boutique(s) dans ${resume.villes} ville(s)`}
-              onPointerDown={prendre} onPointerMove={tirer}
-              onPointerUp={lacher} onPointerCancel={lacher}
-              onWheel={molette}
-              style={{ background: MER, borderRadius: R.petit,
-                display: "block", marginTop: ESP.md,
-                /* Sans cette ligne, tirer la carte fait défiler la page
-                   sous elle au lieu de la déplacer. */
-                touchAction: "none", cursor: "grab" }}>
-              {/* LES PAYS D'ABORD, pour qu'ils passent SOUS les points.
-                  Dessinés après, ils les recouvriraient. */}
-              {/* LES PAYS OÙ IL Y A DES CLIENTS SONT TEINTÉS, les autres
-                  restent neutres : ils servent de repère, pas de sujet.
-                  La teinte monte avec le nombre de boutiques, plafonnée
-                  à six — au-delà, l'œil ne distingue plus les nuances
-                  et un dégradé infini ne dirait rien de plus. */}
-              {carteProjetee.contours.map((c) => {
-                const part = Math.min(c.boutiques, 6) / 6;
-                return (
-                  <path key={c.code} d={c.d}
-                    fill={c.boutiques > 0 ? C.positif : TERRE}
-                    fillOpacity={c.boutiques > 0 ? 0.12 + part * 0.3 : 1}
-                    stroke={c.boutiques > 0 ? C.positif : C.muted}
-                    strokeWidth={c.boutiques > 0 ? 1.1 : 0.7}
-                    strokeOpacity={c.boutiques > 0 ? 0.8 : 0.35}
-                    strokeLinejoin="round">
-                    <title>{c.nom}{c.boutiques > 0 ? ` — ${c.boutiques} boutique(s)` : ""}</title>
-                  </path>
-                );
-              })}
+            {/* LA VRAIE CARTE.
 
-              {/* Le nom du pays, seulement là où il y a des clients et
-                  seulement tant qu'on est loin — exactement là où
-                  les noms de VILLES, eux, s'effacent. Les deux ne se
-                  croisent jamais, et la carte n'est jamais muette :
-                  de loin elle nomme les pays, de près les villes.
+                Tout ce qui suivait ici — la projection, les frontières
+                dessinées une par une, le placement des étiquettes, le
+                suivi des doigts, les boutons de zoom — a disparu.
+                MapLibre pince, tire et zoome lui-même, et le fond vient
+                d'OpenStreetMap : des rues et des quartiers, là où il
+                n'y avait que des contours de pays.
 
-                  VU À L'ÉCRAN le 27 décembre 2026 : en vue serrée,
-                  « CÔTE D'IVOIRE » s'écrivait au centre du pays, pile
-                  là où se pressent Man, Bouaké et Yamoussoukro. Les
-                  points le coupaient en morceaux — « TE D IVOIRE ». Et
-                  le nom n'apprenait rien : quand on a serré sur ses
-                  propres boutiques, on sait dans quel pays on est. Il
-                  ne sert que de loin, sur le continent.
-
-                  Et seulement s'il y a la place : un nom plus large que
-                  son pays déborde sur les voisins et salit tout.
-
-                  11 PIXELS, PAS 9. La règle de lisibilité de
-                  l'application interdit tout texte en dessous, et elle
-                  a raison — un commerçant de cinquante ans ne lit pas
-                  du 9 px sur un téléphone en plein soleil. Écrit plus
-                  grand, le nom tient dans moins de pays : c'est le prix,
-                  et il est juste. Un nom qu'on ne peut pas lire ne
-                  valait rien de toute façon. */}
-              {carteProjetee.contours
-                .filter((c) => zoom < ZOOM_NOMS && c.boutiques > 0 && c.largeurEcran > c.nom.length * 6.2)
-                .map((c) => (
-                  <text key={`n${c.code}`} x={c.cx} y={c.cy} textAnchor="middle"
-                    style={{ fontSize: TAILLES.petit, fill: C.muted, letterSpacing: 0.4,
-                      textTransform: "uppercase", pointerEvents: "none",
-                      paintOrder: "stroke", stroke: TERRE, strokeWidth: 3,
-                      strokeLinejoin: "round" }}>
-                    {c.nom}
-                  </text>
-                ))}
-              {carteProjetee.points.map((v) => {
-                const r = v.rayon;
-                const vif = v.actifs > 0;
-                const choisie = villeVue && v.boutiques.some((b) => b.ville === villeVue);
-                return (
-                  <g key={v.cle} style={{ cursor: "pointer" }}
-                    onPointerDown={() => { villePressee.current = { v, choisie }; }}>
-                    {/* Un halo sous le point : sans lui, un disque vert
-                        posé sur un pays vert teinté se confondait avec
-                        son propre pays. */}
-                    <circle cx={v.x} cy={v.y} r={r + 3}
-                      fill={C.surface} fillOpacity={0.75} />
-                    <circle cx={v.x} cy={v.y} r={r}
-                      fill={vif ? C.positif : C.muted} fillOpacity={choisie ? 0.95 : 0.7}
-                      stroke={choisie ? C.text : (vif ? C.positif : C.muted)}
-                      strokeWidth={choisie ? 2 : 1} />
-                    {/* L'étiquette passe sous son point quand la place
-                        au-dessus est prise par une ville voisine. */}
-                    {v.etiquette && (
-                      <text x={v.labelX} y={v.labelY} textAnchor={v.labelAncre}
-                        style={{ fontSize: TAILLES.petit, fill: C.text, fontWeight: choisie ? 700 : 600,
-                          paintOrder: "stroke", stroke: C.surface, strokeWidth: 3.5,
-                          strokeLinejoin: "round" }}>
-                        {v.etiquette}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-
-            {/* ─── LES COMMANDES ───
-                Posées sous la carte et non dessus : par-dessus, elles
-                couvriraient un pays, et le pouce qui zoome masquerait
-                justement ce qu'on cherche à voir.
-
-                Le niveau est écrit en toutes lettres (« ×4 ») plutôt
-                que suggéré par une barre : on sait où l'on en est et
-                combien il reste avant la butée. */}
-            <div style={{ display: "flex", alignItems: "center", gap: ESP.sm,
-              marginTop: ESP.sm }}>
-              <button type="button" onClick={() => zoomer(1 / PAS_ZOOM)}
-                disabled={zoom <= ZOOM_MIN + 0.01} aria-label="Reculer"
-                style={{ ...boutonDiscret(), minWidth: 48, fontSize: TAILLES.moyen,
-                  fontWeight: 700, opacity: zoom <= ZOOM_MIN + 0.01 ? 0.35 : 1 }}>
-                −
-              </button>
-              <button type="button" onClick={() => zoomer(PAS_ZOOM)}
-                disabled={zoom >= ZOOM_MAX - 0.01} aria-label="Approcher"
-                style={{ ...boutonDiscret(), minWidth: 48, fontSize: TAILLES.moyen,
-                  fontWeight: 700, opacity: zoom >= ZOOM_MAX - 0.01 ? 0.35 : 1 }}>
-                +
-              </button>
-              <div style={{ flex: 1, fontSize: TAILLES.petit, color: C.muted,
-                textAlign: "right" }}>
-                ×{zoom < 10 ? Math.round(zoom * 10) / 10 : Math.round(zoom)}
-                {" · pince pour zoomer, tire pour te déplacer"}
-              </div>
+                Le rectangle d'attente a EXACTEMENT la hauteur de la
+                carte : sans lui, la page sauterait au moment où le
+                fichier arrive. */}
+            <div style={{ marginTop: ESP.md }}>
+              <Suspense fallback={
+                <div style={{ height: HAUTEUR_CARTE, borderRadius: R.petit,
+                  background: C.surface2, display: "flex", alignItems: "center",
+                  justifyContent: "center", fontSize: TAILLES.texte, color: C.muted }}>
+                  Chargement de la carte…
+                </div>
+              }>
+                <CarteTuiles points={points} cadre={cadre} centre={centreVille}
+                  zoom={ZOOM_VILLE} hauteur={HAUTEUR_CARTE}
+                  onChoisir={allerSurLaVille}
+                  sombre={themeActuel() === "sombre"} />
+              </Suspense>
             </div>
 
             {/* UNE LÉGENDE, parce qu'une couleur qu'il faut deviner ne
-                dit rien. Trois repères et une phrase, pas six lignes de
-                texte comme dans la première version. */}
+                dit rien. Deux repères et une phrase.
+
+                Le troisième repère d'avant — « pays où tu es » — est
+                parti avec les pays teintés : le fond de carte montre
+                maintenant les vrais pays, et les colorier par-dessus
+                ne ferait que salir une carte déjà lisible. */}
             <div style={{ display: "flex", gap: ESP.md, flexWrap: "wrap", marginTop: ESP.sm,
               fontSize: TAILLES.petit, color: C.muted, alignItems: "center" }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <span style={{ width: 9, height: 9, borderRadius: R.pastille, background: C.positif }} />
+                <span style={{ width: 11, height: 11, borderRadius: R.pastille,
+                  border: `2px solid ${C.positif}`, background: C.surface }} />
                 ville active
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <span style={{ width: 9, height: 9, borderRadius: R.pastille, background: C.muted }} />
+                <span style={{ width: 11, height: 11, borderRadius: R.pastille,
+                  border: `2px solid ${C.muted}`, background: C.surface }} />
                 ville sans activité
-              </span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <span style={{ width: 12, height: 9, borderRadius: 2, background: C.positif,
-                  opacity: 0.35, border: `1px solid ${C.positif}` }} />
-                pays où tu es
               </span>
             </div>
             <div style={{ fontSize: TAILLES.petit, color: C.muted, marginTop: ESP.xs,
               lineHeight: 1.45 }}>
-              {zoom >= ZOOM_VIDE ? (
-                /* CE QUE LA CARTE NE PEUT PAS MONTRER, ON LE DIT.
-                   À ce zoom l'écran est une étendue unie avec un
-                   point : sans cette phrase, il a l'air cassé. Et
-                   surtout, laisser croire qu'on approche de la
-                   boutique serait un mensonge — le répertoire ne
-                   connaît qu'un point par ville, posé sur son centre,
-                   et le fond de carte n'a que des frontières de
-                   pays. */
-                <>Au-delà d'ici, il n'y a plus rien à voir : pas de rues, pas de quartiers,
-                  et pas l'emplacement de la boutique. Le point est posé sur le centre de
-                  la ville, c'est tout ce que l'application sait.</>
-              ) : (
-                <>Touche un point pour descendre sur cette ville et n'y voir que ses boutiques ;
-                  touche-le encore pour revenir. Le point grossit avec le nombre de boutiques.</>
-              )}
+              {/* CE QUE LA CARTE NE SAIT PAS, ON LE DIT.
+
+                  La carte descend maintenant jusqu'aux rues, et c'est
+                  précisément ce qui rend cette phrase nécessaire :
+                  voir la rue d'une ville ne veut PAS dire qu'on voit la
+                  boutique. Tant que sa position n'a pas été marquée,
+                  la pastille est posée sur le centre de la ville. Sans
+                  cette phrase, une carte très précise ferait croire à
+                  une précision qu'elle n'a pas. */}
+              Touche une pastille pour descendre sur cette ville et n'y voir que ses
+              boutiques ; touche-la encore pour revenir. La pastille est posée sur le
+              centre de la ville, pas sur la boutique — tant que sa position n'a pas
+              été marquée.
               {resume.nonSituees > 0 && ` ${resume.nonSituees} boutique(s) ont une ville hors répertoire : elles restent dans la liste.`}
             </div>
           </>)}
