@@ -21,7 +21,7 @@ const exporterCSV = (historique) => {
   URL.revokeObjectURL(url);
 };
 
-export default function Historique({ historique, boutiqueId, onRefresh, onImprimer, onWhatsApp, onRetour, voirBenefice = true, peutRetourner = true, peutModifier = false, onSupprimer, joursCharges = 0, toutCharge = false, onToutCharger, onStatut }) {
+export default function Historique({ historique, boutiqueId, onRefresh, onImprimer, onWhatsApp, onRetour, voirBenefice = true, peutRetourner = true, peutModifier = false, onSupprimer, onModifier, joursCharges = 0, toutCharge = false, onToutCharger, onStatut }) {
   const [filtreDate, setFiltreDate] = useState("");
   const [filtreType, setFiltreType] = useState("tous");
   const [showReset, setShowReset] = useState(false);
@@ -193,6 +193,16 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
                         <button onClick={() => retourId === h.id ? setRetourId(null) : ouvrirRetour(h)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}>↩️</button>
                       )}
                     </>
+                  )}
+                  {/* CORRIGER PLUTÔT QUE SUPPRIMER.
+
+                      Le bouton de correction passe AVANT celui de suppression,
+                      et il est vert quand l'autre est rouge : pour une vente
+                      mal saisie, corriger est presque toujours le bon geste.
+                      Supprimer efface la trace ; corriger la garde. */}
+                  {peutModifier && onModifier && h.type === "vente" && (h.details_facture?.lignes || []).length > 0 && (
+                    <button onClick={() => onModifier(h)} title="Corriger cette vente"
+                      style={{ background: C.green + "18", color: C.green, border: `1px solid ${C.green}33`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="modifier" taille={16} /></button>
                   )}
                   {peutModifier && onSupprimer && (
                     <button onClick={() => setSupprId(supprId === h.id ? null : h.id)}

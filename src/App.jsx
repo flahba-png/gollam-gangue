@@ -6,7 +6,7 @@ import { lireTout } from "./pagination";
 import { echapperLike } from "./like";
 import { sessionDeSecours } from "./session";
 import { preparerInsertions, resumeRestauration, TABLES_RESTAURATION, norm } from "./restauration";
-import { C, fmt, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE, styleCarte } from "./theme";
+import { C, fmt, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE, styleCarte, isoVersFr } from "./theme";
 import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
 import { permsDe } from "./permissions";
@@ -23,6 +23,7 @@ import Paywall from "./components/Paywall";
 import SousCle from "./components/SousCle";
 import Onboarding, { onboardingVu } from "./components/Onboarding";
 import PremiereBoutique from "./components/PremiereBoutique";
+const ModifierVente = lazy(() => import("./components/ModifierVente"));
 // Lazy : onglets secondaires (chargés à la demande → bundle initial plus léger)
 const Historique = lazy(() => import("./components/Historique"));
 const Stats = lazy(() => import("./components/Stats"));
@@ -57,7 +58,7 @@ import { sauverCache, lireCache, ageCache } from "./cache";
 import { compterReassort } from "./reassort";
 import { msgErreur } from "./erreurs";
 import { synchroniserFilets, tailleFilet } from "./fallback";
-import { ecrireOperation, choisirCreditAAnnuler, corrigerStocksComptes } from "./operations";
+import { ecrireOperation, choisirCreditAAnnuler, corrigerStocksComptes, retirerDuStock, rendreAuStock } from "./operations";
 import { Squelette, SqueletteKpi } from "./components/Etats";
 import Verrou from "./components/Verrou";
 import { ContexteCouches, usePileCouches, useCouche } from "./couches";
@@ -120,6 +121,8 @@ export default function App() {
   const [monRole, setMonRole] = useState("proprietaire"); // proprietaire | gerant | vendeur
   const [monNom, setMonNom] = useState("Patron");
   const [estProprio, setEstProprio] = useState(false);   // possède au moins 1 boutique
+  const [venteAModifier, setVenteAModifier] = useState(null); // vente ouverte en correction
+  const [jourCloture, setJourCloture] = useState(false);      // sa journée est-elle déjà clôturée ?
   const [boutiquesChargees, setBoutiquesChargees] = useState(false); // évite l'écran vide au démarrage
   /* LECTURE DES BOUTIQUES IMPOSSIBLE — ET ON NE FAIT PLUS SEMBLANT.
      « Je n'ai pas pu lire tes boutiques » et « tu n'as aucune boutique »
@@ -1180,6 +1183,168 @@ export default function App() {
         user_nom: monNom,
       });
     } catch { /* table absente : on n'empêche pas l'action métier */ }
+  };
+
+  /* On n'interroge la table des clôtures qu'à l'ouverture du panneau,
+     et pour UNE seule date : charger toutes les clôtures au démarrage
+     coûterait une requête de plus à chaque lancement, pour un écran
+     qu'on ouvre deux fois par mois. L'échec n'est pas bloquant — on
+     se tait plutôt que d'empêcher une correction. */
+  const ouvrirCorrection = async (h) => {
+    setVenteAModifier(h);
+    setJourCloture(false);
+    if (!boutiqueActive || !h?.date_iso) return;
+    try {
+      const { data } = await supabase.from("clotures").select("id")
+        .eq("boutique_id", boutiqueActive.id).eq("date", h.date_iso).limit(1);
+      setJourCloture(!!(data && data.length));
+    } catch { /* table illisible : on ne bloque pas la correction */ }
+  };
+
+  /* ══════════════════════════════════════════════════════════════
+     MODIFIER UNE VENTE DÉJÀ ENREGISTRÉE — 27 décembre 2026.
+
+     Demandé par le patron : « On doit avoir un bouton de
+     modification des ventes. » Jusqu'ici, corriger une vente
+     n'offrait que la SUPPRIMER ou en RETOURNER des articles. Pour
+     ajouter une pièce oubliée : rien. C'est ce vide qui a poussé un
+     vendeur à détourner le retour — et à effacer sans le vouloir la
+     dette d'un client.
+
+     L'ORDRE DES ÉTAPES EST CHOISI, pas subi :
+
+       1. le STOCK d'abord, parce que c'est la seule étape qu'on
+          sait défaire proprement. Si un article manque, on rend ce
+          qui a déjà bougé et personne ne saura qu'on a essayé ;
+       2. l'HISTORIQUE ensuite, qui est la trace de la vente ;
+       3. la DETTE en dernier, et son échec se crie : c'est de
+          l'argent qu'on ne réclamera jamais si on se tait.
+
+     Le calcul lui-même vit dans src/modifVente.js, hors de React et
+     de Supabase, pour pouvoir être vérifié par des tests.
+     ══════════════════════════════════════════════════════════════ */
+  const modifierVente = async (venteLog, maj) => {
+    if (!boutiqueActive) return;
+    const uid = boutiqueActive.id;
+    const avant = venteLog.details_facture || {};
+    const etaitCredit = (avant.type || "").includes("Crédit");
+
+    // 1. Résoudre chaque écart vers un vrai article du stock.
+    const resolus = [];
+    for (const e of (maj.ecarts || [])) {
+      let id = e.produitId;
+      if (!id) {
+        const { data: pr } = await supabase.from("produits").select("id")
+          .eq("boutique_id", uid).ilike("nom", echapperLike(e.nom)).maybeSingle();
+        id = pr?.id || null;
+      }
+      if (!id) { setStatut(`❌ « ${e.nom} » est introuvable dans le stock. RIEN n'a été modifié.`); return; }
+      resolus.push({ id, nom: e.nom, sortir: e.sortir });
+    }
+
+    /* 2. Le stock, tout ou rien. Une modification à moitié appliquée
+       laisserait un stock faux sans que personne le sache. */
+    const faits = [];
+    for (const r of resolus) {
+      const res = r.sortir > 0 ? await retirerDuStock(r.id, r.sortir) : await rendreAuStock(r.id, -r.sortir);
+      if (!res.ok) {
+        for (const f of faits) {
+          if (f.sortir > 0) await rendreAuStock(f.id, f.sortir);
+          else await retirerDuStock(f.id, -f.sortir);
+        }
+        setStatut(`❌ ${r.nom} : ${res.err}. RIEN n'a été modifié.`);
+        return;
+      }
+      faits.push(r);
+    }
+
+    // 3. La trace d'audit AVANT d'écrire : on garde l'ancienne valeur entière.
+    await loggerModif({ table: "historique", cibleId: venteLog.id, action: "modification", ancien: venteLog });
+
+    // 4. La ligne d'historique.
+    const details = {
+      ...avant,
+      client: maj.client || "Client Comptoir",
+      clientPhone: maj.clientPhone,
+      article: maj.resume,
+      lignes: maj.lignes,
+      remise: maj.remise,
+      total: maj.total,
+      reste: maj.credit ? maj.reste : 0,
+      type: maj.credit ? "Vente à Crédit" : "Vente Comptant",
+      modifiee_le: todayISO(),
+      modifiee_par: monNom,
+    };
+    const { error: errHisto } = await supabase.from("historique").update({
+      texte: maj.credit
+        ? `📉 [CRÉDIT] ${maj.resume} → ${maj.client || "Client"}`
+        : (maj.lignes.length > 1 ? `🔴 Vente ${maj.lignes.length} articles (${maj.resume})` : `🔴 Vendu ${maj.resume}`),
+      montant: maj.credit ? maj.avance : maj.total,
+      benefice_etabli: maj.gain,
+      mode_paiement: maj.mode_paiement,
+      date_iso: maj.date_iso,
+      details_facture: details,
+    }).eq("id", venteLog.id);
+
+    if (errHisto) {
+      /* Le stock a déjà bougé. On ne tente pas de le remettre : une
+         deuxième série d'écritures sur un réseau qui vient de lâcher
+         ferait plus de dégâts que la vérité. */
+      await chargerDonnees();
+      setStatut(`❌ La vente n'a PAS pu être modifiée (${errHisto.message}), MAIS le stock a déjà bougé. `
+        + `Vérifie le stock de : ${resolus.map(r => r.nom).join(", ")}.`);
+      return;
+    }
+
+    /* 5. La dette. Trois chemins, selon ce que la vente était et ce
+       qu'elle devient. On retient l'identifiant de la fiche dans la
+       vente : les prochaines modifications viseront juste, au lieu de
+       retrouver la fiche par le nom du client et le montant. */
+    let detteMsg = "";
+    let creditId = avant.credit_id || null;
+
+    if (!creditId && etaitCredit) {
+      const { data: cands } = await supabase.from("credits").select("id, avance, reste_a_payer, created_at")
+        .eq("boutique_id", uid).ilike("client", echapperLike(avant.client || ""))
+        .eq("article", avant.article || "");
+      creditId = choisirCreditAAnnuler(cands)?.id || null;
+    }
+
+    if (maj.credit) {
+      if (creditId) {
+        const { error } = await supabase.from("credits").update({
+          client: maj.client, client_phone: maj.clientPhone, article: maj.resume,
+          total: maj.total, avance: maj.avance, reste_a_payer: maj.reste,
+          mode_paiement: maj.mode_paiement,
+        }).eq("id", creditId);
+        if (error) detteMsg = `la dette de ${maj.client} n'a pas suivi (${error.message})`;
+      } else {
+        const { data: nouv, error } = await supabase.from("credits").insert({
+          boutique_id: uid, client: maj.client, client_phone: maj.clientPhone, article: maj.resume,
+          total: maj.total, avance: maj.avance, reste_a_payer: maj.reste,
+          date: isoVersFr(maj.date_iso), mode_paiement: maj.mode_paiement,
+        }).select("id").single();
+        if (error) detteMsg = `la dette de ${maj.client} n'a pas été créée (${error.message})`;
+        else creditId = nouv?.id || null;
+      }
+    } else if (creditId) {
+      /* La vente passe à comptant : la dette est éteinte. On ne la
+         supprime pas — depuis aujourd'hui une fiche soldée reste au
+         dossier du client. On la met simplement à zéro. */
+      const { error } = await supabase.from("credits")
+        .update({ reste_a_payer: 0, avance: maj.total, total: maj.total }).eq("id", creditId);
+      if (error) detteMsg = `l'ancienne dette de ${avant.client} n'a pas été soldée (${error.message})`;
+    }
+
+    // On range l'identifiant de la fiche dans la vente, pour la prochaine fois.
+    if (creditId && creditId !== avant.credit_id) {
+      await supabase.from("historique").update({ details_facture: { ...details, credit_id: creditId } }).eq("id", venteLog.id);
+    }
+
+    await chargerDonnees();
+    setStatut(detteMsg
+      ? `⚠️ Vente modifiée, MAIS ${detteMsg}. Vérifie sa fiche dans Crédits avant de le relancer.`
+      : `✏️ Vente modifiée : ${(maj.resumeChangements || []).join(" · ")}`);
   };
 
   // Suppression d'un mouvement d'historique avec réintégration du stock + audit
@@ -2333,7 +2498,7 @@ export default function App() {
             <Transferts produits={produits} boutiques={boutiques} active={boutiqueActive} proprietaireId={session.user.id} transferts={transferts} vueGlobale={vueGlobale} onRefresh={chargerDonnees} onStatut={setStatut} />
         )}
         {onglet === "historique" && <Historique historique={historique} produits={produits} boutiqueId={boutiqueActive?.id} onRefresh={chargerDonnees} onImprimer={h => imprimerFacture(h, boutique)} onWhatsApp={h => envoyerRecuWhatsApp(h, boutique)} onRetour={effectuerRetour} voirBenefice={peutVoirBenefice}
-          joursCharges={JOURS_HISTORIQUE} toutCharge={toutHistorique} onToutCharger={() => setToutHistorique(true)} peutRetourner={perms.vente_modifier || estPatron} peutModifier={perms.vente_modifier || estPatron} onSupprimer={supprimerMouvement} onStatut={setStatut} />}
+          joursCharges={JOURS_HISTORIQUE} toutCharge={toutHistorique} onToutCharger={() => setToutHistorique(true)} peutRetourner={perms.vente_modifier || estPatron} peutModifier={perms.vente_modifier || estPatron} onSupprimer={supprimerMouvement} onModifier={ouvrirCorrection} onStatut={setStatut} />}
         {onglet === "stock" && <Stock produits={produits} boutiqueId={boutiqueActive?.id} boutique={boutiqueActive} onRefresh={chargerDonnees} fournisseurs={fournisseurs} tranches={tranches} onTransfer={!vueGlobale && boutiques.length > 1 ? () => setOnglet("transferts") : null} voirPrixAchat={perms.prix_achat_voir} peutModifier={perms.stock_modifier || estPatron} onAudit={loggerModif} onStatut={setStatut} historique={historique} />}
                 {onglet === "fournisseurs" && ouvert("fournisseurs") && estPatron && (
             <Fournisseurs produits={produits} boutiqueActive={boutiqueActive} onRefresh={chargerDonnees} onStatut={setStatut} boutique={boutique}  boutiqueIds={vueGlobale ? boutiques.map(b => b.id) : null} nomsBoutiques={nomsBoutiques} />
@@ -2480,6 +2645,20 @@ export default function App() {
         </>}
        </Suspense>
       </div>
+
+      {/* CORRECTION D'UNE VENTE — par-dessus tout le reste, parce qu'on ne
+          corrige pas une vente en gardant un œil sur autre chose. */}
+      {venteAModifier && (
+        <Suspense fallback={null}>
+          <ModifierVente
+            vente={venteAModifier}
+            produits={produits}
+            jourCloture={jourCloture}
+            onAnnuler={() => setVenteAModifier(null)}
+            onEnregistrer={async (maj) => { await modifierVente(venteAModifier, maj); setVenteAModifier(null); }}
+          />
+        </Suspense>
+      )}
 
       {/* MENU "PLUS" (onglets secondaires) */}
       {/* CHOIX DU LIEU — ouvert en touchant le nom dans l'entête. Volontairement
