@@ -11,6 +11,29 @@ export default defineConfig({
   // caractère par caractère. Sur une machine chargée, 5 s (le défaut) suffisent
   // à faire échouer un test qui marche — un faux signal au pire moment.
   test: { environment: 'jsdom', pool: 'threads', setupFiles: ['./src/test-setup.js'], testTimeout: 15000 },
+
+  /* MAPLIBRE NE DOIT PAS PASSER PAR LE PRÉ-ASSEMBLAGE DE VITE.
+     Il décode les tuiles dans un ouvrier séparé (web worker), et le
+     pré-assemblage réécrit les adresses de modules — l'ouvrier ne se
+     retrouve plus. Symptôme à l'écran : « Worker failed to load », une
+     carte blanche, les marqueurs posés dessus, et aucune autre erreur.
+     On cherche longtemps du côté des tuiles alors que les tuiles
+     arrivaient très bien. */
+  optimizeDeps: { exclude: ['maplibre-gl'] },
+
+  build: {
+    rollupOptions: {
+      output: {
+        /* TOUT CE QUI SERT LA CARTE DANS UN SEUL MORCEAU NOMMÉ.
+           Pas par goût du rangement : ce nom est ce qui permet, plus
+           bas, de le TENIR HORS du précache hors-ligne. Sans nom
+           stable, il faudrait deviner une empreinte qui change à
+           chaque build. */
+        manualChunks: (id) =>
+          /node_modules[\\/](maplibre-gl|pmtiles|@protomaps)/.test(id) ? 'carte' : undefined,
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -52,6 +75,17 @@ export default defineConfig({
       workbox: {
         // Met en cache la coquille de l'app pour un démarrage hors-ligne
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        /* LA CARTE RESTE HORS DU PRÉCACHE, ET C'EST IMPORTANT.
+           Le précache est téléchargé par TOUT LE MONDE à
+           l'installation de l'application. MapLibre pèse lourd et ne
+           sert qu'à un seul écran, réservé à l'administrateur : le
+           faire avaler aux 21 commerçants serait leur faire payer en
+           données une carte qu'ils ne verront jamais.
+
+           Elle se charge donc au moment où on l'ouvre — et comme elle
+           a de toute façon besoin du réseau pour ses tuiles, la
+           garder hors ligne n'aurait servi à rien. */
+        globIgnores: ['**/carte-*.js', '**/maplibre-gl-*.css', '**/CarteTuiles-*.js'],
         navigateFallback: '/index.html',
         // Mises à jour propres : la nouvelle version prend la main immédiatement
         // et l'ancien cache (fichiers obsolètes) est supprimé → plus d'écran noir.
