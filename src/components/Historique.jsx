@@ -34,12 +34,39 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
   // paquets — sinon six mois d'historique rendraient l'écran lourd.
   const [limite, setLimite] = useState(50);
 
+  /* ══════════════════════════════════════════════════════════════
+     ON NE PROPOSE RIEN À RETOURNER — 27 décembre 2026.
+
+     Ce panneau ouvrait avec CHAQUE ligne déjà remplie à la quantité
+     vendue. Le vendeur qui veut rendre une seule pièce corrige la
+     case de cet article — et laisse les autres, qui contiennent déjà
+     le total. En validant, TOUTE la vente revient.
+
+     C'est arrivé sur une vente à crédit : le client rapporte une
+     pièce, la dette tombe pile à zéro, et la fiche disparaît du
+     carnet. Personne n'avait rien payé.
+
+     Un retour est une exception. Le bon réglage par défaut est donc
+     ZÉRO : le vendeur tape ce qui revient réellement. Rendre toute
+     la vente reste possible — avec le bouton « Tout retourner »,
+     qui est alors un geste voulu et non un oubli. */
   const ouvrirRetour = (h) => {
     setRetourId(h.id);
     const lignes = h.details_facture?.lignes || [];
     const init = {};
-    lignes.forEach((l, i) => { init[i] = l.qte; });
+    lignes.forEach((l, i) => { init[i] = 0; });
     setRetourQtes(init);
+  };
+
+  // Ce que le vendeur a réellement demandé de rendre, en pièces et en argent.
+  const resumeRetour = (h) => {
+    const lignes = h.details_facture?.lignes || [];
+    let pieces = 0, montant = 0;
+    lignes.forEach((l, i) => {
+      const q = Math.min(parseInt(retourQtes[i]) || 0, l.qte);
+      pieces += q; montant += (l.pu || 0) * q;
+    });
+    return { pieces, montant, tout: pieces > 0 && lignes.every((l, i) => (Math.min(parseInt(retourQtes[i]) || 0, l.qte)) === l.qte) };
   };
 
   const validerRetour = (h) => {
@@ -193,19 +220,47 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
               {/* PANNEAU DE RETOUR */}
               {retourId === h.id && peutRetour && peutRetourner && (
                 <div style={{ background: C.surface2, borderRadius: 8, border: `1px solid ${C.red}44`, padding: 10, marginBottom: 8 }}>
-                  <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold", marginBottom: 6 }}>↩️ QUANTITÉS À RETOURNER</div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 2 }}>
+                    <div style={{ fontSize: 11, color: C.muted, fontWeight: "bold" }}>↩️ QUANTITÉS À RETOURNER</div>
+                    <button onClick={() => setRetourQtes(Object.fromEntries((h.details_facture.lignes || []).map((l, i) => [i, l.qte])))}
+                      style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 6, color: C.text,
+                        fontSize: 11, padding: "3px 8px", cursor: "pointer" }}>
+                      Tout retourner
+                    </button>
+                  </div>
+                  <div style={{ fontSize: 11, color: C.muted, marginBottom: 6, lineHeight: 1.4 }}>
+                    Tape seulement ce que le client rapporte. Les cases sont à zéro :
+                    rien ne revient tant que tu n'écris rien.
+                  </div>
                   {h.details_facture.lignes.map((l, i) => (
                     <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0" }}>
                       <span style={{ color: C.text, fontSize: 12 }}>{l.nom} <span style={{ color: C.muted, fontSize: 11 }}>(vendu {l.qte})</span></span>
-                      <input type="number" min="0" max={l.qte} value={retourQtes[i] ?? l.qte}
+                      <input type="number" min="0" max={l.qte} value={retourQtes[i] ?? 0}
                         onChange={e => setRetourQtes(prev => ({ ...prev, [i]: e.target.value }))}
                         style={{ width: 50, padding: "4px 6px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontSize: 12, textAlign: "center" }} />
                     </div>
                   ))}
-                  <button onClick={() => validerRetour(h)}
-                    style={{ width: "100%", marginTop: 8, padding: "8px 0", background: C.red, color: "#fff", border: "none", borderRadius: 6, fontWeight: "bold", fontSize: 12, cursor: "pointer" }}>
-                    Valider le retour (rembourse + réintègre le stock)
-                  </button>
+                  {(() => {
+                    const r = resumeRetour(h);
+                    return (
+                      <>
+                        {/* Ce qui va se passer, écrit avant d'appuyer. Un retour total
+                            sur une vente à crédit efface la dette : il se dit. */}
+                        <div style={{ fontSize: 11, color: r.pieces > 0 ? C.text : C.muted, margin: "8px 0 6px", lineHeight: 1.4 }}>
+                          {r.pieces === 0
+                            ? "Rien de sélectionné pour l'instant."
+                            : <>Tu rends <strong>{r.pieces} pièce{r.pieces > 1 ? "s" : ""}</strong> pour <strong>{fmt(r.montant)}</strong>
+                                {r.tout && <span style={{ color: C.red }}> — c'est la vente entière.</span>}</>}
+                        </div>
+                        <button onClick={() => validerRetour(h)} disabled={r.pieces === 0}
+                          style={{ width: "100%", padding: "8px 0", background: r.pieces === 0 ? C.surface : C.red,
+                            color: r.pieces === 0 ? C.muted : "#fff", border: r.pieces === 0 ? `1px solid ${C.border}` : "none",
+                            borderRadius: 6, fontWeight: "bold", fontSize: 12, cursor: r.pieces === 0 ? "not-allowed" : "pointer" }}>
+                          Valider le retour (rembourse + réintègre le stock)
+                        </button>
+                      </>
+                    );
+                  })()}
                 </div>
               )}
             </div>

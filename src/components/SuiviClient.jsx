@@ -566,9 +566,29 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
           return;
         }
 
-        const { error: errCredit } = nouveau === 0
-          ? await supabase.from("credits").delete().eq("id", f.id)
-          : await supabase.from("credits").update({ avance: (f.avance || 0) + aPayer, reste_a_payer: nouveau }).eq("id", f.id);
+        /* ══════════════════════════════════════════════════════════
+           UNE DETTE SOLDÉE NE S'EFFACE PAS — 27 décembre 2026.
+
+           Ici, la fiche était SUPPRIMÉE dès que le reste tombait à
+           zéro. Le client sortait du carnet de crédits ET du suivi
+           des clients, comme s'il n'avait jamais rien dû.
+
+           Vu sur le terrain : une vente à crédit, un retour qui
+           ramène la dette pile à zéro — et le nom du client s'efface
+           tout seul. « On dirait quelqu'un qui a soldé. » Sauf que
+           personne n'avait payé, et qu'il ne restait aucune trace
+           pour le prouver.
+
+           Pour un commerçant, l'historique des dettes EST le dossier
+           de son client : qui a payé, qui a traîné, qui mérite
+           crédit la prochaine fois. On ne le jette pas.
+
+           La fiche reste donc, avec `reste_a_payer` à zéro. Les
+           écrans de crédit n'affichent que les dettes ouvertes, donc
+           rien ne change à l'écran — mais la mémoire, elle, reste. */
+        const { error: errCredit } = await supabase.from("credits")
+          .update({ avance: (f.avance || 0) + aPayer, reste_a_payer: nouveau })
+          .eq("id", f.id);
         if (errCredit) {
           // L'argent est compté mais la dette n'a pas bougé : sans ce message,
           // le patron relancerait par WhatsApp un client qui a déjà payé.

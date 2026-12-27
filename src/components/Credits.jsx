@@ -21,7 +21,19 @@ const pourcentRembourse = (c) => {
   return Math.max(0, Math.min(100, Math.round(((c.avance || 0) / total) * 100)));
 };
 
-export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut, boutique, clientsConnus = [], monNom = "Patron" }) {
+export default function Credits({ credits: toutesLesFiches, kpi, boutiqueId, onRefresh, onStatut, boutique, clientsConnus = [], monNom = "Patron" }) {
+  /* CE CARNET NE MONTRE QUE CE QU'ON DOIT ENCORE.
+
+     Depuis le 27 décembre 2026, une dette remboursée n'est plus effacée de
+     la base : sa fiche reste, avec un reste à zéro (voir le commentaire du
+     versement plus bas). C'est la mémoire du client, et elle sert au Suivi
+     Client. Mais le carnet de crédits, lui, répond à une seule question —
+     « qui me doit encore de l'argent ? » — et une liste de dettes soldées
+     n'y a rien à faire. On les écarte ici, et nulle part ailleurs. */
+  const credits = useMemo(
+    () => (toutesLesFiches || []).filter(c => (c.reste_a_payer || 0) > 0),
+    [toutesLesFiches]
+  );
   // VISAGES DES DÉBITEURS
   //
   // C'est l'écran où l'argent fuit : trente à cinquante personnes qui doivent,
@@ -259,9 +271,29 @@ export default function Credits({ credits, kpi, boutiqueId, onRefresh, onStatut,
         return;
       }
 
-      const { error: errCredit } = nouveau === 0
-        ? await supabase.from("credits").delete().eq("id", creditId)
-        : await supabase.from("credits").update({ avance: fiche.avance + montant, reste_a_payer: nouveau }).eq("id", creditId);
+      /* ══════════════════════════════════════════════════════════
+         UNE DETTE SOLDÉE NE S'EFFACE PAS — 27 décembre 2026.
+
+         Ici, la fiche était SUPPRIMÉE dès que le reste tombait à
+         zéro. Le client sortait du carnet de crédits ET du suivi
+         des clients, comme s'il n'avait jamais rien dû.
+
+         Vu sur le terrain : une vente à crédit, un retour qui
+         ramène la dette pile à zéro — et le nom du client s'efface
+         tout seul. « On dirait quelqu'un qui a soldé. » Sauf que
+         personne n'avait payé, et qu'il ne restait aucune trace
+         pour le prouver.
+
+         Pour un commerçant, l'historique des dettes EST le dossier
+         de son client : qui a payé, qui a traîné, qui mérite
+         crédit la prochaine fois. On ne le jette pas.
+
+         La fiche reste donc, avec `reste_a_payer` à zéro. Les
+         écrans de crédit n'affichent que les dettes ouvertes, donc
+         rien ne change à l'écran — mais la mémoire, elle, reste. */
+      const { error: errCredit } = await supabase.from("credits")
+        .update({ avance: fiche.avance + montant, reste_a_payer: nouveau })
+        .eq("id", creditId);
 
       if (errCredit) {
         // Cas le plus dangereux de l'écran : le client a payé, l'argent est
