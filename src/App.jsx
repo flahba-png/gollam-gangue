@@ -6,7 +6,7 @@ import { lireTout } from "./pagination";
 import { echapperLike } from "./like";
 import { sessionDeSecours } from "./session";
 import { preparerInsertions, resumeRestauration, TABLES_RESTAURATION, norm } from "./restauration";
-import { C, fmt, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE } from "./theme";
+import { C, fmt, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE, styleCarte } from "./theme";
 import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
 import { permsDe } from "./permissions";
@@ -121,6 +121,10 @@ export default function App() {
   const [monNom, setMonNom] = useState("Patron");
   const [estProprio, setEstProprio] = useState(false);   // possède au moins 1 boutique
   const [boutiquesChargees, setBoutiquesChargees] = useState(false); // évite l'écran vide au démarrage
+  /* LECTURE DES BOUTIQUES IMPOSSIBLE — ET ON NE FAIT PLUS SEMBLANT.
+     « Je n'ai pas pu lire tes boutiques » et « tu n'as aucune boutique »
+     sont deux choses différentes. Voir le commentaire du repli plus bas. */
+  const [boutiquesIllisibles, setBoutiquesIllisibles] = useState(false);
   const [rechargerBoutiques, setRechargerBoutiques] = useState(0);   // relance la recherche de boutiques
   const [abonnement, setAbonnement] = useState(null);
   // Plan de la boutique ouverte quand elle appartient à QUELQU'UN D'AUTRE.
@@ -588,6 +592,7 @@ export default function App() {
       }
 
       const toutes = [...(possedees || []), ...membreBoutiques.filter(b => !(possedees || []).some(p => p.id === b.id))];
+      setBoutiquesIllisibles(false);
       setBoutiques(toutes);
       setBoutiqueActive(prev => prev || toutes[0] || null);
       /* L'INSTANTANÉ EST ÉCRIT DEUX FOIS, ET C'EST VOULU.
@@ -642,6 +647,30 @@ export default function App() {
         setBoutiques(c.boutiques);
         setBoutiqueActive(prev => prev || c.boutiques[0] || null);
         setEstProprio(c.boutiques.some(b => b.proprietaire_id === session.user.id));
+        setBoutiquesIllisibles(false);
+      } else {
+        /* ══════════════════════════════════════════════════════════
+           LA BOUTIQUE EN DOUBLE — 27 décembre 2026.
+
+           Ici, deux choses viennent de rater en même temps : la
+           lecture en ligne, ET le repli sur la copie locale (un
+           téléphone neuf n'en a aucune).
+
+           `boutiquesChargees` passait quand même à `true` dans le
+           `finally` juste en dessous. L'app lisait alors une liste
+           vide et en concluait « ce compte n'a aucune boutique » —
+           alors que la vérité était « je n'ai pas réussi à lire ».
+           Elle affichait « Crée ta boutique » à un commerçant qui en
+           a déjà une. Il retapait le nom de sa boutique, et le compte
+           se retrouvait avec deux boutiques du même nom : ses ventes
+           d'un côté, son stock de l'autre.
+
+           C'est arrivé pour de vrai à SUTURA GROUP, sur un iPhone
+           neuf, avec le réseau de Duékoué.
+
+           Désormais on retient l'échec, et l'écran qui s'affiche
+           propose de RÉESSAYER, pas de créer. */
+        setBoutiquesIllisibles(true);
       }
      } finally {
       setBoutiquesChargees(true);
@@ -1629,6 +1658,37 @@ export default function App() {
         try { localStorage.setItem("gollam_offre_vue", cle); } catch { /* navigation privée */ }
       }}
       onDeconnexion={deconnecter} />;
+  }
+
+  /* La lecture a échoué et rien n'est en cache : on ne propose SURTOUT pas
+     de créer une boutique — on propose de réessayer. */
+  if (boutiquesChargees && boutiquesIllisibles && boutiques.length === 0) {
+    return (
+      <div style={{ background: C.bg, color: C.text, minHeight: "100dvh", display: "flex", alignItems: "center",
+        justifyContent: "center", padding: 24, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
+        <div style={{ ...styleCarte(), padding: 24, maxWidth: 400, width: "100%", textAlign: "center" }}>
+          <div style={{ color: C.red, marginBottom: 10 }}><Icone nom="alerte" taille={40} /></div>
+          <div style={{ fontSize: 18, fontWeight: "bold", marginBottom: 8 }}>Impossible de lire tes boutiques</div>
+          <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, marginBottom: 18 }}>
+            Le réseau n'a pas répondu. Tes boutiques et tes données sont intactes —
+            elles sont enregistrées en ligne, pas dans ce téléphone.
+            <br /><br />
+            <strong>Ne crée pas de nouvelle boutique :</strong> tu te retrouverais avec deux fois la même.
+            Rapproche-toi du réseau et réessaie.
+          </div>
+          <button onClick={() => { setBoutiquesChargees(false); setRechargerBoutiques(n => n + 1); }}
+            style={{ width: "100%", minHeight: 48, background: C.green, color: "#fff", border: "none",
+              borderRadius: R.bouton, fontSize: 15, fontWeight: "bold", cursor: "pointer" }}>
+            Réessayer
+          </button>
+          <button onClick={deconnecter}
+            style={{ width: "100%", minHeight: 44, marginTop: 10, background: "transparent", color: C.muted,
+              border: `1px solid ${C.border}`, borderRadius: R.bouton, fontSize: 13, cursor: "pointer" }}>
+            Se déconnecter
+          </button>
+        </div>
+      </div>
+    );
   }
 
   // Aucune boutique : compte neuf, données supprimées, ou employé pas encore rattaché

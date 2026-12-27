@@ -98,12 +98,32 @@ html, body, #root {
      conteneur — l'entête de l'app ne collait plus en haut, elle partait avec
      la page. `clip` ne crée aucun conteneur : le défilement reste au document
      et l'entête recolle. Vérifié dans le navigateur, règle par règle. */
-  overflow-x: clip;
 }
+
+/* ON NE DÉCOUPE QUE SUR `html`, ET C'EST TOUTE LA CORRECTION DU 27 DÉC. 2026.
+
+   La barre du bas (« Accueil · Saisie · Stock · Crédit · Plus ») est en
+   `position: fixed; bottom: 0`. Elle devrait donc être collée au bas de
+   l'ÉCRAN, quoi qu'on fasse défiler. Sur le téléphone, en faisant défiler
+   la liste des articles, elle remontait jusqu'au milieu de l'écran.
+
+   La raison : `overflow-x: clip` ne crée pas de conteneur de défilement —
+   c'est pour ça qu'on l'avait choisi, et c'est vrai — mais il crée une
+   RÉGION DE DÉCOUPE. Et un élément `position: fixed` est découpé par la
+   région de découpe de ses ancêtres, alors qu'il échappe à leur
+   défilement. Posé sur `#root`, qui contient toute l'app, le clip
+   attrapait donc la barre du bas et la rattachait à la hauteur de la
+   page au lieu de celle de l'écran.
+
+   Sur `html` seul, le débordement est remonté à la fenêtre elle-même :
+   la page ne se tire toujours pas de côté (le défaut de la vidéo du
+   7 déc. 2026 reste corrigé), l'entête colle toujours en haut, et plus
+   aucun ancêtre ne découpe la barre du bas. */
+html { overflow-x: clip; }
 /* Navigateurs trop anciens pour `clip` : on retombe sur `hidden`, qui vaut
    mieux qu'une page qui déborde de l'écran. */
 @supports not (overflow: clip) {
-  html, body, #root { overflow-x: hidden; }
+  html { overflow-x: hidden; }
 }
 
 /* ===== Marges de sécurité haut et bas (barres système) =====
