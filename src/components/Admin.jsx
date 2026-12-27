@@ -5,12 +5,19 @@ import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { prixMensuel, PLAFOND_MENSUEL, LIMITES, PAYANTS, DUREE_ESSAI_JOURS } from "../plans";
 import CodesActivation from "./CodesActivation";
+import AdminBoutiques from "./AdminBoutiques";
 
 // Panneau admin de la plateforme : activer / prolonger les abonnements
 export default function Admin({ onStatut }) {
   const [abos, setAbos] = useState([]);
-  // Deux écrans dans l'Admin : les clients, et la fabrique de codes.
+  // Trois écrans dans l'Admin : les clients (qui paie quoi), le parc
+  // (qui se sert de l'application, et où), et la fabrique de codes.
   const [vue, setVue] = useState("clients");
+  // LE PARC. `abonnements` ne dit pas qui utilise Gollam : un commerçant
+  // inscrit sans abonnement n'y figure pas du tout. La migration 69 rend
+  // des compteurs par boutique — jamais un montant, jamais un client.
+  const [parc, setParc] = useState([]);
+  const [parcErreur, setParcErreur] = useState("");
   const [recherche, setRecherche] = useState("");
   const [filtre, setFiltre] = useState("toutes"); // toutes | actives | expirees
   // Le plan choisi pour chaque fiche, avant de cliquer "+N mois".
@@ -64,7 +71,29 @@ export default function Admin({ onStatut }) {
     setActiviteErreur("");
   }, []);
 
-  useEffect(() => { charger(); chargerActivite(); }, [charger, chargerActivite]);
+  const chargerParc = useCallback(async () => {
+    const { data, error } = await supabase.rpc("gollam_admin_boutiques");
+    if (error) {
+      // Même règle que pour l'activité : on dit POURQUOI c'est vide.
+      // « Aucun utilisateur » serait faux quand c'est la migration qui
+      // manque, et ferait croire à un parc mort.
+      setParcErreur(error.code === "PGRST202"
+        ? "La fonction gollam_admin_boutiques n'existe pas encore : lance la migration 69 dans Supabase."
+        : `${error.message}${error.code ? ` (${error.code})` : ""}`);
+      setParc([]);
+      return;
+    }
+    if (!data || data.length === 0) {
+      setParcErreur("La fonction répond mais ne renvoie aucune ligne — "
+        + "le compte connecté n'est probablement pas déclaré admin (migration 63).");
+      setParc([]);
+      return;
+    }
+    setParc(data);
+    setParcErreur("");
+  }, []);
+
+  useEffect(() => { charger(); chargerActivite(); chargerParc(); }, [charger, chargerActivite, chargerParc]);
 
   // "actif" n'existe plus depuis la migration 45 : les plans valides sont
   // essai | gratuit | pro | entreprise | expire. Écrire "actif" ferait
@@ -466,9 +495,9 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
   return (
     <div style={{ padding: "0 12px 12px" }}>
       <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-        {[["clients", "Clients"], ["codes", "Codes d'activation"]].map(([id, nom]) => (
+        {[["clients", "Clients"], ["parc", "Utilisateurs"], ["codes", "Codes d'activation"]].map(([id, nom]) => (
           <button key={id} onClick={() => setVue(id)}
-            style={{ flex: 1, minHeight: 42, borderRadius: R.petit, fontSize: 13, cursor: "pointer",
+            style={{ flex: 1, minHeight: 42, borderRadius: R.petit, fontSize: 12, cursor: "pointer",
               background: vue === id ? C.green : "transparent",
               color: vue === id ? "#fff" : C.text,
               border: `1px solid ${vue === id ? C.green : C.border}`,
@@ -477,6 +506,10 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
           </button>
         ))}
       </div>
+
+      {vue === "parc" && (
+        <AdminBoutiques lignes={parc} erreur={parcErreur} onRafraichir={chargerParc} />
+      )}
 
       {vue === "codes" && <CodesActivation onStatut={onStatut} />}
 
