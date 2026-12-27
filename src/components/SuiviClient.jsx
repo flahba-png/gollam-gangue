@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { C, fmt, appeler, heure, todayISO, envoyerWhatsApp , styleCarte} from "../theme";
 import { Icone } from "../icones";
+import PhotoCamera from "./PhotoCamera";
 import { supabase } from "../supabase";
 import { relancerWhatsApp } from "../relance";
 import { msgErreur } from "../erreurs";
@@ -60,8 +61,10 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   const [edPhone, setEdPhone] = useState("");
   const [edPhoto, setEdPhoto] = useState("");      // image complète
   const [edPhotoMin, setEdPhotoMin] = useState(""); // vignette
-  const refCam = useRef(null);
   const refGal = useRef(null);
+  // Appareil photo intégré : sur Android, passer par celui du téléphone
+  // faisait tuer la PWA en arrière-plan. Voir PhotoCamera.jsx.
+  const [cameraOuverte, setCameraOuverte] = useState(false);
   const [edEnCours, setEdEnCours] = useState(false);
   const finRef = useRef(null);
 
@@ -129,9 +132,9 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
   // Capture de la photo du client. On produit les deux tailles d'un coup :
   // l'image de la fiche et la vignette des listes. Les refaire plus tard
   // coûterait un second décodage sur un téléphone déjà lent.
-  const capturerPhoto = async (e) => {
-    const f = e.target.files?.[0];
-    e.target.value = ""; // permet de reprendre la même photo après un retrait
+  /* Un seul traitement pour les deux chemins : un `File` venu de la
+     galerie, ou un `Blob` sorti de l'appareil photo intégré. */
+  const traiterPhoto = async (f) => {
     if (!f) return;
     try {
       const [pleine, mini] = await Promise.all([
@@ -142,6 +145,12 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
     } catch {
       onStatut && onStatut("⚠️ Photo illisible. Réessaie, ou prends-la depuis la galerie.");
     }
+  };
+
+  const capturerPhoto = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = ""; // permet de reprendre la même photo après un retrait
+    await traiterPhoto(f);
   };
 
   // Ouvre le panneau de modification et va chercher la photo pleine, qui
@@ -804,7 +813,7 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <AvatarClient photo={edPhoto || edPhotoMin} nom={edNom} taille={52} />
             <div style={{ display: "flex", gap: 6, flex: 1, minWidth: 0 }}>
-              <button type="button" onClick={() => refCam.current?.click()}
+              <button type="button" onClick={() => setCameraOuverte(true)}
                 style={{ flex: 1, minWidth: 0, padding: "9px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                 <Icone nom="photo" taille={15} style={{ verticalAlign: -2, marginRight: 6 }} />
                 Photo
@@ -819,11 +828,23 @@ export default function SuiviClient({ credits, historique, boutiqueId, boutique,
               )}
             </div>
           </div>
-          {/* Deux entrées séparées : sur certains Android, l'attribut capture
-              ouvre l'appareil photo sans laisser le choix de la galerie, et
-              un client a déjà signalé ne pas pouvoir y accéder du tout. */}
-          <input ref={refCam} type="file" accept="image/*" capture="environment"
-            onChange={capturerPhoto} style={{ display: "none" }} aria-label="Prendre la photo du client" />
+          {/* L'APPAREIL PHOTO NE PASSE PLUS PAR LE TÉLÉPHONE — 27 déc. 2026.
+
+              Il y avait ici un `<input capture="environment">`, qui lance
+              l'application appareil photo d'Android. Gollam passait à
+              l'arrière-plan, et Android le tuait pour récupérer la mémoire :
+              au retour, la photo n'avait nulle part où revenir. On prend
+              donc la photo DANS l'application (PhotoCamera). La galerie,
+              elle, garde son sélecteur : il est léger et il a toujours
+              marché. */}
+          {cameraOuverte && (
+            <PhotoCamera
+              titre="Prends la photo du client"
+              onClose={() => setCameraOuverte(false)}
+              onGalerie={() => { setCameraOuverte(false); refGal.current?.click(); }}
+              onPhoto={async (blob) => { setCameraOuverte(false); await traiterPhoto(blob); }}
+            />
+          )}
           <input ref={refGal} type="file" accept="image/*"
             onChange={capturerPhoto} style={{ display: "none" }} aria-label="Choisir la photo du client dans la galerie" />
           <div style={{ fontSize: 11, color: C.muted, lineHeight: 1.45 }}>

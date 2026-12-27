@@ -54,28 +54,38 @@ describe("Photo de l'article : atteindre l'appareil photo", () => {
     expect(screen.getByRole("button", { name: /Galerie/i })).toBeInTheDocument();
   });
 
-  it("le champ de l'appareil photo demande la caméra arrière", async () => {
-    // Sans `capture`, le téléphone décide seul, et sur plusieurs marques il
-    // ouvre la galerie sans jamais proposer la caméra. C'est le bug signalé.
+  it("la prise de vue ne passe plus par le téléphone", async () => {
+    /* ON A CHANGÉ D'AVIS LE 27 DÉCEMBRE 2026, et ce test dit pourquoi.
+
+       Le 14 décembre, `capture="environment"` avait réglé un vrai
+       problème : sur plusieurs marques, le téléphone ouvrait la galerie
+       sans jamais proposer la caméra.
+
+       Mais `capture` ne prend pas de photo : il lance l'APPLICATION
+       appareil photo d'Android. Gollam passe à l'arrière-plan, Android
+       le tue pour récupérer la mémoire, et la PWA redémarre à vide.
+       Signalé par un client : « ça rouvre l'application et puis ça
+       prend pas. »
+
+       Il ne reste donc qu'UN champ de fichier — celui de la galerie,
+       qui n'a jamais posé de problème. La caméra, elle, vit dans
+       l'application. */
     await ouvrirEdition();
     const champs = document.querySelectorAll('input[type="file"][accept="image/*"]');
-    const avecCapture = [...champs].filter(c => c.getAttribute("capture") === "environment");
-    expect(avecCapture).toHaveLength(1);
-    expect(champs.length).toBe(2);
+    expect(champs.length).toBe(1);
+    expect([...champs].some(c => c.hasAttribute("capture"))).toBe(false);
   });
 
-  it("le bouton « Appareil photo » ouvre bien le champ caméra, et pas la galerie", async () => {
-    // Sans ce test, brancher le bouton caméra sur le champ galerie passait
-    // inaperçu : les deux champs existent, les deux traitent la photo, et
-    // seule la caméra ne s'ouvrirait jamais. C'est le bug d'origine.
+  it("le bouton « Appareil photo » n'ouvre AUCUN champ de fichier", async () => {
+    /* C'est tout l'enjeu : s'il rouvrait un champ de fichier, on
+       repasserait la main au téléphone et le bug reviendrait. */
     const clics = [];
     const vrai = HTMLInputElement.prototype.click;
     HTMLInputElement.prototype.click = function () { clics.push(this); };
     try {
       const { user } = await ouvrirEdition();
       await user.click(screen.getByRole("button", { name: /Appareil photo/i }));
-      expect(clics).toHaveLength(1);
-      expect(clics[0].getAttribute("capture")).toBe("environment");
+      expect(clics).toHaveLength(0);
     } finally { HTMLInputElement.prototype.click = vrai; }
   });
 
@@ -91,7 +101,7 @@ describe("Photo de l'article : atteindre l'appareil photo", () => {
     } finally { HTMLInputElement.prototype.click = vrai; }
   });
 
-  it("une photo prise est compressée puis affichée", async () => {
+  it("une photo choisie est compressée puis affichée", async () => {
     const { user } = await ouvrirEdition();
     const champs = document.querySelectorAll('input[type="file"][accept="image/*"]');
     await user.upload(champs[0], FICHIER);
@@ -105,7 +115,7 @@ describe("Photo de l'article : atteindre l'appareil photo", () => {
   it("la galerie passe par le même traitement", async () => {
     const { user } = await ouvrirEdition();
     const champs = document.querySelectorAll('input[type="file"][accept="image/*"]');
-    await user.upload(champs[1], FICHIER);
+    await user.upload(champs[0], FICHIER);
     await waitFor(() => expect(compresser).toHaveBeenCalledWith(FICHIER, undefined));
   });
 

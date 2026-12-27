@@ -87,9 +87,18 @@ const ouvrirFiche = async (user) => {
   await user.click(screen.getByText("Amadou"));
   await user.click(await screen.findByTitle(/Modifier le nom/i));
 };
+/* On passe par la GALERIE, et c'est désormais le seul champ de fichier.
+
+   Le champ « appareil photo » a disparu le 27 décembre 2026 : il portait
+   `capture="environment"`, qui lance l'application appareil photo
+   d'Android. Gollam passait à l'arrière-plan, Android le tuait pour
+   récupérer la mémoire, et la photo n'avait nulle part où revenir. La
+   caméra vit maintenant DANS l'application (PhotoCamera), et les deux
+   chemins se rejoignent dans `traiterPhoto` — c'est lui que ces tests
+   vérifient. */
 const photographier = async (user) => {
   const f = new File(["x"], "client.jpg", { type: "image/jpeg" });
-  await user.upload(screen.getByLabelText(/Prendre la photo du client/i), f);
+  await user.upload(screen.getByLabelText(/Choisir la photo du client dans la galerie/i), f);
 };
 const enregistrer = async (user) => user.click(screen.getByText("Enregistrer"));
 const versClients = () => envois.filter(e => e.table === "clients");

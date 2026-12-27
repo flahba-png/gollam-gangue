@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef, lazy, Suspense } from "react";
 import { C, fmt, styleCarte, R, isoVersFr, ageEnJours } from "../theme";
 import { Icone } from "../icones";
+import PhotoCamera from "./PhotoCamera";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { SEUIL_DORMANT } from "../reassort";
@@ -84,13 +85,14 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   // Photo de l'article : un champ pour l'appareil photo, un pour la galerie.
   // Taille de la vignette : assez grande pour reconnaître un article sur une
   // tuile de téléphone, assez petite pour en charger des centaines.
-  const refAppareil = useRef(null);
   const refGalerie = useRef(null);
-  const recevoirPhoto = async (e) => {
-    const f = e.target.files[0];
-    // On vide le champ TOUT DE SUITE : sinon reprendre deux fois la même
-    // photo ne déclenche aucun changement et le bouton paraît mort.
-    e.target.value = "";
+  /* UN SEUL TRAITEMENT POUR LES DEUX CHEMINS.
+
+     Une image vient soit de la galerie (un `File`), soit de l'appareil
+     photo intégré (un `Blob` sorti d'une toile). `compresserPhoto`
+     accepte les deux. En les faisant se rejoindre ici, il n'y a qu'une
+     façon de traiter une photo — donc un seul endroit où se tromper. */
+  const traiterPhoto = async (f) => {
     if (!f) return;
     try {
       // Deux tailles depuis le même fichier : la grande pour la fiche produit
@@ -105,7 +107,16 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       onStatut && onStatut("❌ Photo illisible. Reprends-la, ou choisis-en une dans la galerie.");
     }
   };
+
+  const recevoirPhoto = async (e) => {
+    const f = e.target.files[0];
+    // On vide le champ TOUT DE SUITE : sinon reprendre deux fois la même
+    // photo ne déclenche aucun changement et le bouton paraît mort.
+    e.target.value = "";
+    await traiterPhoto(f);
+  };
   const [sauvegarde, setSauvegarde] = useState(false);
+  const [cameraOuverte, setCameraOuverte] = useState(false); // appareil photo intégré
   const [scanOuvert, setScanOuvert] = useState(false);
   const [importOuvert, setImportOuvert] = useState(false);
   const [tri, setTri] = useState("stock");
@@ -485,6 +496,14 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
+      {cameraOuverte && (
+        <PhotoCamera
+          titre="Prends la photo de l'article"
+          onClose={() => setCameraOuverte(false)}
+          onGalerie={() => { setCameraOuverte(false); refGalerie.current?.click(); }}
+          onPhoto={async (blob) => { setCameraOuverte(false); await traiterPhoto(blob); }}
+        />
+      )}
       {scanOuvert && <Scanner onScan={(code) => { setScanOuvert(false); setEditData(d => ({ ...d, codeBarre: code })); }} onClose={() => setScanOuvert(false)} />}
       {importOuvert && (
         <Suspense fallback={<div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>⏳ Chargement…</div>}>
@@ -793,15 +812,27 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                         les applications installées, il ouvre directement la
                         galerie et la caméra n'apparaît jamais.
 
-                      `capture="environment"` lance la caméra arrière sans
-                      passer par un menu. On garde la galerie à côté, parce
-                      qu'une photo d'article est souvent déjà prise. */}
+                      `capture="environment"` avait été la réponse : il lance
+                      la caméra arrière sans passer par un menu.
+
+                      CETTE RÉPONSE EST TOMBÉE LE 27 DÉCEMBRE 2026. Sur le
+                      téléphone d'un client, sous Android : « ça rouvre
+                      l'application et puis ça prend pas. » `capture` ne
+                      prend pas de photo — il lance l'APPLICATION appareil
+                      photo du téléphone. Gollam passe à l'arrière-plan, et
+                      Android le tue pour récupérer la mémoire que réclame
+                      la caméra. Au retour, la PWA redémarre à vide : la
+                      photo n'a nulle part où revenir.
+
+                      Le bouton ouvre désormais l'appareil photo INTÉGRÉ
+                      (PhotoCamera) : on ne sort plus de l'application, donc
+                      il n'y a plus rien à tuer. La galerie reste à côté,
+                      inchangée — son sélecteur est léger et n'a jamais
+                      posé de problème. */}
                   <div style={{ display: "flex", gap: 6, flex: 1, minWidth: 0 }}>
-                    <input ref={refAppareil} type="file" accept="image/*" capture="environment"
-                      style={{ display: "none" }} onChange={recevoirPhoto} />
                     <input ref={refGalerie} type="file" accept="image/*"
                       style={{ display: "none" }} onChange={recevoirPhoto} />
-                    <button type="button" onClick={() => refAppareil.current?.click()}
+                    <button type="button" onClick={() => setCameraOuverte(true)}
                       style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flex: 1, minWidth: 0, padding: "10px 0", background: C.blue + "18", color: C.blue, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                       <Icone nom="photo" taille={14} />Appareil photo
                     </button>
