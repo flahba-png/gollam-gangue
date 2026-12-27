@@ -52,6 +52,11 @@ const SOMBRE = {
    de rupture, le dégradé est juste plus profond. */
 export const DEGRADE = "linear-gradient(135deg, #0B3A31 0%, #14624A 100%)";
 
+/* La couleur que le téléphone peint DERRIÈRE l'heure et la batterie.
+   C'est le début du dégradé ci-dessus, parce que c'est l'en-tête qui
+   touche cette zone — jamais le fond de page. Voir appliquerTheme. */
+export const COULEUR_BARRE_SYSTEME = "#0B3A31";
+
 // Arrondis, ombres et espacements — une seule échelle pour toute l'app
 export const R = { petit: 8, carte: 16, bouton: 12, pastille: 999, champ: 12 };
 // Échelle typographique : 5 tailles, pas de sur-mesure
@@ -95,8 +100,28 @@ export const appliquerTheme = (nom) => {
   try { localStorage.setItem("gangue_theme", nom); } catch { /* ignore */ }
   if (typeof document !== "undefined") {
     document.documentElement.setAttribute("data-theme", nom);
+    /* ─── LA BANDE BLANCHE EN HAUT DE L'ÉCRAN — 27 décembre 2026 ───
+
+       Il y avait ici `meta.setAttribute("content", C.bg)`, et c'était le
+       défaut. `theme-color` n'est pas la couleur de la page : c'est celle
+       que le système peint DERRIÈRE l'heure et la batterie, au-dessus de
+       l'application. En thème clair, C.bg vaut #F5F7F6 — un blanc cassé.
+       Le téléphone posait donc une bande blanche juste au-dessus de
+       l'en-tête vert.
+
+       Signalé sur les deux téléphones du patron : « une bande blanche
+       au-dessus du vert », dégradée sur l'iPhone, franche sur l'Android.
+       Et seulement une fois l'application INSTALLÉE — dans un onglet de
+       navigateur, cette zone appartient au navigateur, pas à nous.
+
+       index.html annonçait pourtant le bon vert. Cette ligne l'écrasait
+       au chargement, ce qui rendait le défaut invisible dans le fichier
+       où on pensait à le chercher.
+
+       La zone qui touche la barre système, c'est l'EN-TÊTE, et il est
+       vert dans les deux thèmes. C'est donc lui qu'on annonce. */
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", C.bg);
+    if (meta) meta.setAttribute("content", COULEUR_BARRE_SYSTEME);
   }
 };
 

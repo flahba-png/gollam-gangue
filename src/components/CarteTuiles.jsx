@@ -23,6 +23,7 @@ import { Map as CarteGL, NavigationControl, addProtocol } from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { C, R, TAILLES, ESP } from "../theme";
+import { enClair } from "../cartePannes";
 import { URL_MONDE, URL_AFRIQUE, URL_DETAIL, styleGollam } from "../carteStyle";
 
 /* LE PROTOCOLE `pmtiles://` S'ENREGISTRE UNE SEULE FOIS POUR TOUTE LA
@@ -380,8 +381,10 @@ export default function CarteTuiles({
 
       carte.current.on("error", (e) => {
         /* On dit ce qui ne va pas. Une carte grise et muette envoie
-           chercher la panne pendant une heure. */
-        setErreur(e?.error?.message || "La carte n'a pas pu se charger.");
+           chercher la panne pendant une heure. Mais on le dit en
+           français : « bad response code: 503 » n'apprend rien à
+           personne. */
+        setErreur(enClair(e?.error?.message));
       });
     } catch (e) {
       /* MapLibre a besoin de WebGL. Sur un téléphone trop ancien, le
@@ -391,7 +394,7 @@ export default function CarteTuiles({
          d'essayer — le reste des pannes arrive par `on("error")`,
          qui est déjà asynchrone. */
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setErreur(e?.message || "La carte n'a pas pu démarrer sur cet appareil.");
+      setErreur(enClair(e?.message, "La carte n'a pas pu démarrer sur cet appareil."));
     }
 
     return () => {

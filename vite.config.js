@@ -56,7 +56,16 @@ export default defineConfig({
         name: 'Gollam Platform',
         short_name: 'Gollam',
         description: 'Gestion commerciale multi-boutiques',
-        theme_color: '#0C1016',
+        // theme_color : la couleur de la barre systeme AU LANCEMENT, avant
+        // que le code demarre. Elle valait #0C1016, un noir qui ne
+        // correspondait ni au fond de l'app ni a son en-tete : on voyait
+        // donc une bande sombre virer au vert une fois l'app chargee. On
+        // annonce directement le vert de l'en-tete, qui est ce qui touche
+        // cette zone. Voir COULEUR_BARRE_SYSTEME dans src/theme.js : les
+        // deux doivent rester d'accord.
+        theme_color: '#0B3A31',
+        // background_color reste sombre : c'est le fond de l'ecran de
+        // demarrage, et le logo de Gollam y est pose en version claire.
         background_color: '#0C1016',
         display: 'standalone',
         // 'any' et non 'portrait' : un portrait verrouille empechait l'ecran
