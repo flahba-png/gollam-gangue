@@ -58,20 +58,9 @@ const inscrireProtocole = () => {
    total, qui se sépare en villes dès qu'on approche. */
 
 const SOURCE_PTS = "boutiques";
-const COUCHE_AMAS = "amas";
-const COUCHE_AMAS_NB = "amas-nombre";
 const COUCHE_VILLE = "ville";
 const COUCHE_VILLE_NB = "ville-nombre";
 const COUCHE_VILLE_NOM = "ville-nom";
-
-/* Au-delà de ce zoom, plus aucun regroupement : chaque ville reprend
-   sa place. 10 cadre une région — à partir de là deux villes ne se
-   recouvrent plus jamais. */
-const ZOOM_FIN_AMAS = 10;
-/* La distance, en pixels d'écran, en dessous de laquelle deux points
-   sont réunis. 45 ≈ la largeur d'un doigt : c'est la vraie mesure,
-   puisque le but est qu'on puisse en toucher un seul. */
-const RAYON_AMAS = 45;
 
 /* LA TAILLE DU NOM DE VILLE.
 
@@ -80,9 +69,10 @@ const RAYON_AMAS = 45;
    sur un téléphone en plein soleil. */
 const TAILLE_NOM = 11.5;
 
-/* La police doit exister dans le jeu de glyphes de Protomaps. Un nom
-   inexact ne lève AUCUNE erreur : les nombres disparaissent, tout
-   simplement, et on cherche longtemps. Vérifié dans le paquet. */
+/* Le regroupement, son rayon et le nom des amas vivent dans
+   `amas.js` : c'est du calcul, ça se prouve, et ça n'a rien à faire
+   dans un composant d'affichage. */
+
 const POLICE = ["Noto Sans Medium"];
 
 const versGeoJSON = (points) => ({
@@ -95,6 +85,10 @@ const versGeoJSON = (points) => ({
          qui n'est pas dedans est perdu. D'où lat/lon recopiés. */
       properties: {
         cle: String(p.cle ?? ""), ville: String(p.ville ?? ""),
+        /* Ce qui est ÉCRIT sous la pastille, qui n'est pas toujours la
+           ville : une boutique dont la position a été relevée porte
+           son propre nom, puisqu'on sait précisément où elle est. */
+        etiquette: String(p.etiquette ?? p.ville ?? ""),
         texte: String(p.texte ?? ""), couleur: p.couleur || C.green,
         lat: p.lat, lon: p.lon,
         /* `nombre` sert à additionner dans les amas : un amas de deux
@@ -118,54 +112,32 @@ const versGeoJSON = (points) => ({
 
    Les marges laissent les pastilles à l'intérieur : sans elles, une
    boutique au bord du cadre se retrouve à moitié coupée. */
-const MARGES = { top: 40, bottom: 28, left: 28, right: 28 };
+/* LA MARGE DU BAS EST LA PLUS GRANDE, et ce n'est pas une coquetterie :
+   le nom s'écrit SOUS la pastille, et la barre des sources occupe déjà
+   ce coin. Vu à l'écran le 27 décembre 2026 — Abidjan était la seule
+   pastille sans nom, non par manque de place sur la carte mais parce
+   que son nom passait derrière « OpenStreetMap · Protomaps ».
+   La marge du haut tient compte des boutons de zoom. */
+const MARGES = { top: 44, bottom: 56, left: 32, right: 32 };
 const ZOOM_MAX_CADRE = 12;
 
 const poserLesCouches = (m, derniersPoints, dernierChoisir, pret) => {
   if (!m || m.getSource(SOURCE_PTS)) return;
-  m.addSource(SOURCE_PTS, {
-    type: "geojson",
-    data: versGeoJSON(derniersPoints.current),
-    cluster: true,
-    clusterMaxZoom: ZOOM_FIN_AMAS,
-    clusterRadius: RAYON_AMAS,
-    /* Un amas doit afficher le nombre de BOUTIQUES, pas le nombre
-       de villes réunies. Sans cette somme, deux villes de 3 et 5
-       boutiques annonceraient « 2 ». */
-    clusterProperties: { total: ["+", ["get", "nombre"]] },
-  });
+  /* PAS DE `cluster: true` ICI, ET C'EST LE POINT.
 
-  /* L'AMAS. Un disque blanc cerclé de vert, comme une pastille —
-     en plus gros, et le gros vient du nombre : un amas de vingt
-     boutiques doit sauter aux yeux plus qu'un amas de deux. */
-  m.addLayer({
-    id: COUCHE_AMAS, type: "circle", source: SOURCE_PTS,
-    filter: ["has", "point_count"],
-    paint: {
-      "circle-color": C.surface,
-      "circle-stroke-color": C.green,
-      "circle-stroke-width": 2.5,
-      "circle-radius": ["interpolate", ["linear"], ["get", "total"],
-        2, 19, 10, 24, 40, 30],
-      "circle-opacity": 0.96,
-    },
-  });
-  m.addLayer({
-    id: COUCHE_AMAS_NB, type: "symbol", source: SOURCE_PTS,
-    filter: ["has", "point_count"],
-    layout: {
-      "text-field": ["to-string", ["get", "total"]],
-      "text-font": POLICE, "text-size": 14,
-      "text-allow-overlap": true,
-    },
-    paint: { "text-color": C.green },
-  });
+     MapLibre sait regrouper et il compte juste — mais il ne sait pas
+     NOMMER un amas. On n'obtenait donc que des ronds numérotés, et au
+     cadrage d'ouverture presque tout est regroupé : la carte ne
+     portait plus un seul nom.
+
+     Le regroupement se fait maintenant dans `amas.js`, avant d'arriver
+     ici, et chaque pastille — seule ou groupée — porte son étiquette. */
+  m.addSource(SOURCE_PTS, { type: "geojson", data: versGeoJSON(derniersPoints.current) });
 
   /* LA VILLE SEULE. Même dessin, bordure à la couleur de son état :
      verte si au moins une boutique y est active, grise sinon. */
   m.addLayer({
     id: COUCHE_VILLE, type: "circle", source: SOURCE_PTS,
-    filter: ["!", ["has", "point_count"]],
     paint: {
       "circle-color": C.surface,
       "circle-stroke-color": ["get", "couleur"],
@@ -176,7 +148,6 @@ const poserLesCouches = (m, derniersPoints, dernierChoisir, pret) => {
   });
   m.addLayer({
     id: COUCHE_VILLE_NB, type: "symbol", source: SOURCE_PTS,
-    filter: ["!", ["has", "point_count"]],
     layout: {
       "text-field": ["get", "texte"],
       "text-font": POLICE, "text-size": 13,
@@ -211,34 +182,38 @@ const poserLesCouches = (m, derniersPoints, dernierChoisir, pret) => {
      qu'on approche. */
   m.addLayer({
     id: COUCHE_VILLE_NOM, type: "symbol", source: SOURCE_PTS,
-    filter: ["!", ["has", "point_count"]],
     layout: {
-      "text-field": ["get", "ville"],
+      "text-field": ["get", "etiquette"],
       "text-font": POLICE, "text-size": TAILLE_NOM,
       /* Posé SOUS la pastille, pas dessus : au-dessus il se glisse
          entre le doigt et le point qu'on vise. */
       "text-anchor": "top",
-      "text-offset": [0, 1.5],
-      "text-padding": 4,
-      "text-optional": true,
+      "text-offset": [0, 1.4],
+      /* NOS NOMS PASSENT DEVANT CEUX DU FOND DE CARTE.
+
+         MapLibre place les étiquettes par ordre de couche, et les
+         nôtres arrivent après celles d'OpenStreetMap : elles perdaient
+         donc la place et disparaissaient. Vu à l'écran le 27 décembre
+         2026 — deux pastilles sur quatre restaient muettes, effacées
+         par un nom de pays et par la barre des sources.
+
+         Le premier essai interdisait le chevauchement, pour éviter deux
+         noms l'un sur l'autre. Ce risque a disparu avec le
+         regroupement : deux pastilles sont désormais toujours séparées
+         d'au moins un doigt, donc leurs noms aussi. Reste le seul
+         chevauchement possible, avec le fond de carte — et entre le nom
+         d'une ville où le patron a un client et celui d'un pays qu'il
+         connaît par cœur, le choix est fait.
+
+         Le halo rend le nom lisible même posé sur un autre texte. */
+      "text-allow-overlap": true,
+      "text-ignore-placement": true,
     },
     paint: {
       "text-color": C.text,
       "text-halo-color": C.surface,
-      "text-halo-width": 1.6,
+      "text-halo-width": 2,
     },
-  });
-
-  /* TOUCHER UN AMAS L'OUVRE. MapLibre sait à quel zoom il se
-     sépare : on y va, plutôt que de deviner un pas de zoom qui
-     laisserait parfois l'amas entier. */
-  m.on("click", COUCHE_AMAS, (e) => {
-    const f = e.features?.[0];
-    if (!f) return;
-    const src = m.getSource(SOURCE_PTS);
-    Promise.resolve(src.getClusterExpansionZoom(f.properties.cluster_id))
-      .then((z) => m.easeTo({ center: f.geometry.coordinates, zoom: z, duration: 700 }))
-      .catch(() => { /* l'amas a disparu entre-temps : rien à ouvrir */ });
   });
 
   m.on("click", COUCHE_VILLE, (e) => {
@@ -246,12 +221,12 @@ const poserLesCouches = (m, derniersPoints, dernierChoisir, pret) => {
     if (!f || !dernierChoisir.current) return;
     const p = f.properties;
     dernierChoisir.current({ cle: p.cle, ville: p.ville, texte: p.texte,
-      lat: p.lat, lon: p.lon, couleur: p.couleur });
+      etiquette: p.etiquette, lat: p.lat, lon: p.lon, couleur: p.couleur });
   });
 
   /* Le doigt ne voit pas le curseur, mais la souris si : sans ça,
      rien ne dit qu'une pastille se touche. */
-  [COUCHE_AMAS, COUCHE_VILLE].forEach((couche) => {
+  [COUCHE_VILLE].forEach((couche) => {
     m.on("mouseenter", couche, () => { m.getCanvas().style.cursor = "pointer"; });
     m.on("mouseleave", couche, () => { m.getCanvas().style.cursor = ""; });
   });
@@ -261,7 +236,7 @@ const poserLesCouches = (m, derniersPoints, dernierChoisir, pret) => {
 
 export default function CarteTuiles({
   points = [], centre = null, zoom = 5, cadre = null, sombre = false,
-  onChoisir = null, hauteur = 320,
+  onChoisir = null, hauteur = 320, viseur = false, onVue = null,
 }) {
   const boite = useRef(null);
   const carte = useRef(null);
@@ -272,6 +247,7 @@ export default function CarteTuiles({
      rien après le premier rafraîchissement. */
   const derniersPoints = useRef(points);
   const dernierChoisir = useRef(onChoisir);
+  const derniereVue = useRef(onVue);
   const pret = useRef(false);
   const oeil = useRef(null);
   const [erreur, setErreur] = useState("");
@@ -380,6 +356,28 @@ export default function CarteTuiles({
         poserLesCouches(carte.current, derniersPoints, dernierChoisir, pret);
       });
 
+      /* ─── LE VISEUR SUIT LE CENTRE ───
+
+         Placer une boutique « à la main » ne se fait PAS en touchant
+         la carte du doigt : le doigt masque justement le point qu'on
+         vise, et sur un téléphone il porte à plusieurs dizaines de
+         mètres près. On déplace la carte sous une croix fixe, et on
+         valide. C'est ainsi que font toutes les applications de
+         livraison, et pour cette raison-là.
+
+         `moveend` et non `move` : prévenir à chaque pixel ferait
+         refaire un rendu au parent pendant tout le geste. */
+      carte.current.on("moveend", () => {
+        const m = carte.current;
+        if (!m || !derniereVue.current) return;
+        const c = m.getCenter();
+        /* Le ZOOM part avec le centre : c'est lui qui décide du
+           regroupement des pastilles, calculé par le parent. Sans
+           lui, les amas resteraient figés sur leur état de départ
+           pendant qu'on approche. */
+        derniereVue.current({ lat: c.lat, lon: c.lng, zoom: m.getZoom() });
+      });
+
       carte.current.on("error", (e) => {
         /* On dit ce qui ne va pas. Une carte grise et muette envoie
            chercher la panne pendant une heure. */
@@ -417,11 +415,12 @@ export default function CarteTuiles({
   useEffect(() => {
     derniersPoints.current = points;
     dernierChoisir.current = onChoisir;
+    derniereVue.current = onVue;
     const m = carte.current;
     if (!m || !pret.current) return;
     const src = m.getSource(SOURCE_PTS);
     if (src) src.setData(versGeoJSON(points));
-  }, [points, onChoisir]);
+  }, [points, onChoisir, onVue]);
 
   /* ─── LA VUE SUIT CE QU'ON LUI DEMANDE ───
      `flyTo` plutôt qu'un saut : voir la carte se déplacer dit d'où
@@ -456,6 +455,28 @@ export default function CarteTuiles({
   }
 
   return (
-    <div ref={boite} style={{ height: hauteur, borderRadius: R.petit, overflow: "hidden" }} />
+    <div style={{ position: "relative", height: hauteur }}>
+      <div ref={boite} style={{ height: "100%", borderRadius: R.petit, overflow: "hidden" }} />
+      {viseur && (
+        /* La croix est DESSINÉE PAR-DESSUS, pas posée sur la carte :
+           un marqueur de carte se déplacerait avec elle, alors que le
+           viseur doit rester immobile pendant qu'on vise.
+
+           `pointerEvents: none` est indispensable — sans lui, la croix
+           avalerait le geste et la carte deviendrait impossible à
+           déplacer, c'est-à-dire exactement le contraire du but. */
+        <div aria-hidden="true" style={{ position: "absolute", inset: 0,
+          pointerEvents: "none", display: "flex", alignItems: "center",
+          justifyContent: "center" }}>
+          <div style={{ width: 30, height: 30, borderRadius: R.pastille,
+            border: `3px solid ${C.green}`, background: "transparent",
+            boxShadow: `0 0 0 2px ${C.surface}, 0 2px 8px rgba(0,0,0,0.35)` }} />
+          {/* Le point central : sans lui, on vise le milieu d'un cercle
+              vide et on ne sait pas exactement où tombera la boutique. */}
+          <div style={{ position: "absolute", width: 5, height: 5,
+            borderRadius: R.pastille, background: C.green }} />
+        </div>
+      )}
+    </div>
   );
 }

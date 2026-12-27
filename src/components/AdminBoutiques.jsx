@@ -35,12 +35,15 @@
 
    Ce qui est montré n'a pas bougé d'un chiffre. C'est la peau qui
    change. */
-import { useState, useMemo, useCallback, lazy, Suspense } from "react";
+import { useState, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import { C, styleCarte as carte, DEGRADE, R, TAILLES, ESP, OMBRE,
          themeActuel, appeler, envoyerWhatsApp } from "../theme";
 import { BandeCompteurs } from "./Compteurs";
 import { ETATS, CATEGORIES, preparerBoutiques, resumeParc, grouperParVille,
          filtrerRecherche, CADRE_AFRIQUE } from "../adminCarte";
+import { positionDe, resumePrecision, LIBELLE_SOURCE, obtenirPosition,
+         SOURCES } from "../position";
+import { grouperEnAmas } from "../amas";
 
 /* ─── LA CARTE ARRIVE À PART, ET SEULEMENT SI ON L'OUVRE ───
 
@@ -141,7 +144,8 @@ const boutonFantome = (couleur) => ({
   padding: "6px 10px", background: "transparent", color: couleur, border: "none",
 });
 
-export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir = null }) {
+export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir = null,
+  onMarquer = null, onRetirer = null }) {
   const [filtre, setFiltre] = useState("tous");
   const [villeVue, setVilleVue] = useState(null);
   const [recherche, setRecherche] = useState("");
@@ -160,9 +164,48 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
   const [vue, setVue] = useState("boutiques");
   const [centreVille, setCentreVille] = useState(null);
 
+  /* ─── MARQUER UNE POSITION ───
+     `marquage` est la boutique dont on a ouvert le choix ; `visee`
+     celle qu'on est en train de placer à la main sur la carte. Deux
+     états séparés parce qu'ils ne vivent pas au même endroit de
+     l'écran : l'un dans la ligne de la liste, l'autre sur la carte. */
+  const [marquage, setMarquage] = useState(null);
+  const [visee, setVisee] = useState(null);
+  const [viseePos, setViseePos] = useState(null);
+  /* CE QUE LA CARTE REGARDE EN CE MOMENT. Le zoom décide du
+     regroupement des pastilles : sans le suivre, les amas resteraient
+     figés sur leur état de départ pendant qu'on approche. */
+  const [zoomVu, setZoomVu] = useState(4);
+  /* OÙ L'ON DEMANDE À LA CARTE D'ALLER, qui n'est pas où elle est.
+     `zoomVu` est constaté, `zoomCible` est voulu — les confondre
+     ferait qu'ouvrir un amas ne déplacerait rien du tout. */
+  const [zoomCible, setZoomCible] = useState(ZOOM_VILLE);
+  const [occupe, setOccupe] = useState(false);
+  const [messagePos, setMessagePos] = useState("");
+  /* Pour amener la carte sous les yeux au moment où l'on passe en
+     visée. Sans ça, on appuie sur « La placer sur la carte » depuis le
+     bas de la liste et il ne se passe apparemment RIEN : la carte est
+     un écran plus haut, et c'est elle qui a changé. */
+  const blocCarte = useRef(null);
+
   const boutiques = useMemo(() => preparerBoutiques(lignes), [lignes]);
   const resume = useMemo(() => resumeParc(boutiques), [boutiques]);
-  const villes = useMemo(() => grouperParVille(boutiques), [boutiques]);
+  /* ─── DEUX SORTES DE POINTS ───
+
+     Une boutique dont la position a été relevée se pose À SA PLACE, et
+     non plus sur le centre de sa ville. C'est tout l'objet du
+     marquage : tant qu'il n'a pas eu lieu, « à Bouaké » veut dire
+     quelque part dans une ville de plusieurs centaines de milliers
+     d'habitants.
+
+     Les autres restent groupées par ville, comme avant. Les deux
+     sortes cohabitent sur la même carte, et le regroupement
+     automatique s'occupe de celles qui se chevauchent. */
+  const villes = useMemo(
+    () => grouperParVille(boutiques.filter((b) => !positionDe(b))), [boutiques]);
+  const exactes = useMemo(() => boutiques
+    .map((b) => ({ b, p: positionDe(b) }))
+    .filter((x) => x.p), [boutiques]);
   /* Une ville hors répertoire n'a pas de coordonnées : elle reste
      dans la liste, mais elle ne peut pas se poser sur une carte. */
   const situees = useMemo(() => villes.filter((v) => v.coord), [villes]);
@@ -178,13 +221,15 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
      ville — sans lui le cadre serait un point sans largeur, que
      MapLibre ne sait pas cadrer. */
   const cadreBoutiques = useMemo(() => {
-    if (situees.length === 0) return cadreAfrique;
-    const lons = situees.map((v) => v.coord[1]);
-    const lats = situees.map((v) => v.coord[0]);
+    const tout = [...situees.map((v) => ({ lat: v.coord[0], lon: v.coord[1] })),
+                  ...exactes.map((x) => ({ lat: x.p.lat, lon: x.p.lon }))];
+    if (tout.length === 0) return cadreAfrique;
+    const lons = tout.map((c) => c.lon);
+    const lats = tout.map((c) => c.lat);
     const m = 0.5;
     return [[Math.min(...lons) - m, Math.min(...lats) - m],
             [Math.max(...lons) + m, Math.max(...lats) + m]];
-  }, [situees, cadreAfrique]);
+  }, [situees, exactes, cadreAfrique]);
 
   const cadre = vue === "afrique" ? cadreAfrique
     : vue === "boutiques" ? cadreBoutiques : null;
@@ -192,17 +237,52 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
   /* Les pastilles posées sur la carte : une par ville, le nombre de
      boutiques écrit dedans, verte si au moins une est active. La même
      lecture que dans la liste en dessous. */
-  const points = useMemo(() => situees.map((v) => ({
+  /* Un seul passage pour les deux usages : le viseur veut le centre,
+     le regroupement veut le zoom. */
+  const suivreLaVue = useCallback((v) => {
+    setViseePos({ lat: v.lat, lon: v.lon });
+    setZoomVu(v.zoom);
+  }, []);
+
+  const pointsBruts = useMemo(() => [
+    ...exactes.map(({ b, p }) => ({
+      cle: `b:${b.boutique_id}`,
+      ville: b.ville,
+      /* Son propre nom, pas celui de sa ville : on sait où elle est. */
+      etiquette: b.nom,
+      texte: "1",
+      lat: p.lat, lon: p.lon,
+      couleur: b.etat === "actif" ? C.positif : C.muted,
+      vif: b.etat === "actif",
+      taille: 32,
+    })),
+    ...situees.map((v) => ({
     cle: v.cle,
     ville: v.boutiques[0].ville,
     texte: String(v.nombre),
     lat: v.coord[0], lon: v.coord[1],
     couleur: v.actifs > 0 ? C.positif : C.muted,
+    vif: v.actifs > 0,
     /* La pastille grossit un peu avec le nombre, sans jamais devenir
        un bouton géant : au-delà de trois villes serrées, de grosses
        pastilles se recouvrent et on ne lit plus rien. */
     taille: Math.min(46, 30 + Math.round(Math.sqrt(v.nombre) * 4)),
-  })), [situees]);
+    })),
+  ], [situees, exactes]);
+
+  /* ─── LE REGROUPEMENT, ET SES NOMS ───
+
+     Demandé par le patron le 27 décembre 2026 : « je ne vois pas les
+     noms sur la carte ». Il avait raison, et c'était ma faute : je
+     laissais MapLibre regrouper, et MapLibre ne sait pas nommer un
+     amas — seulement le compter. Au cadrage d'ouverture presque tout
+     est regroupé, donc la carte ne portait presque aucun nom.
+
+     Le calcul est maintenant dans `amas.js`, prouvé à part, et chaque
+     pastille porte son étiquette : « Bouaké » quand elle est seule,
+     « Bouaké + 3 » quand elle en réunit d'autres. */
+  const points = useMemo(
+    () => grouperEnAmas(pointsBruts, zoomVu), [pointsBruts, zoomVu]);
 
   /* DESCENDRE SUR LA VILLE D'UN CLIENT. La demande du patron, mot
      pour mot. Toucher une pastille fait deux choses d'un coup : la
@@ -214,14 +294,95 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
      posée sur chaque pastille. Refabriquée à chaque rendu, elle
      ferait détruire et reconstruire tous les marqueurs en boucle. */
   const allerSurLaVille = useCallback((p) => {
+    /* UN AMAS NE FILTRE RIEN, IL S'OUVRE. Garder « Bouaké + 3 » comme
+       filtre de liste n'aurait aucun sens : on ne saurait pas quelles
+       villes on garde. On approche, l'amas se sépare, et c'est la
+       pastille suivante qui filtre. */
+    const seul = p.membres ? p.membres.length === 1 : true;
+    if (!seul) {
+      setCentreVille({ lat: p.lat, lon: p.lon });
+      setVue("ville");
+      /* Deux crans : un seul laisse souvent l'amas entier, et on
+         toucherait deux fois pour voir la même chose. Plafonné, parce
+         qu'ouvrir un amas ne doit jamais descendre plus bas que le
+         niveau où l'on montre une ville — on ne sait pas où est la
+         boutique tant que sa position n'a pas été marquée. */
+      setZoomCible((z) => Math.min(ZOOM_VILLE + 3, Math.max(z, zoomVu) + 2));
+      return;
+    }
+    const ville = p.membres ? p.membres[0].ville : p.ville;
     setVilleVue((actuelle) => {
-      if (actuelle === p.ville) { setVue("boutiques"); setCentreVille(null); return null; }
+      if (actuelle === ville) { setVue("boutiques"); setCentreVille(null); return null; }
       setFiltre("tous");
       setVue("ville");
       setCentreVille({ lat: p.lat, lon: p.lon });
-      return p.ville;
+      setZoomCible(ZOOM_VILLE);
+      return ville;
     });
-  }, []);
+  }, [zoomVu]);
+
+  /* ─── LES DEUX FAÇONS DE MARQUER ───
+
+     « Je suis devant » demande sa position au téléphone. C'est le cas
+     courant : on est dans la boutique, on relève, on repart.
+
+     « La placer sur la carte » sert pour une boutique où l'on n'est
+     pas — on vise sous la croix et on valide. Jamais en touchant la
+     carte du doigt : le doigt masque le point qu'on vise et porte à
+     plusieurs dizaines de mètres près. */
+  const marquerIci = async (b) => {
+    if (!onMarquer) return;
+    setOccupe(true); setMessagePos("");
+    try {
+      const pos = await obtenirPosition(navigator?.geolocation);
+      const erreurRpc = await onMarquer(b.boutique_id,
+        { lat: pos.lat, lon: pos.lon, source: SOURCES.gps, precision: pos.precision });
+      if (erreurRpc) { setMessagePos(erreurRpc); return; }
+      setMarquage(null);
+    } catch (e) {
+      /* Le message vient déjà traduit de `position.js` : refus,
+         appareil sans GPS, recherche trop longue. Chacun dit quoi
+         faire ensuite. */
+      setMessagePos(e?.message || "La position n'a pas pu être lue.");
+    } finally { setOccupe(false); }
+  };
+
+  const ouvrirLaVisee = (b) => {
+    setMessagePos("");
+    setMarquage(null);
+    setVisee(b);
+    /* La carte s'ouvre et descend sur sa ville : viser depuis le
+       continent entier demanderait dix gestes avant d'approcher. */
+    setCarteOuverte(true);
+    const v = villes.find((x) => x.boutiques.some((o) => o.boutique_id === b.boutique_id));
+    const dep = positionDe(b) || (v && v.coord ? { lat: v.coord[0], lon: v.coord[1] } : null);
+    if (dep) { setVue("ville"); setCentreVille({ lat: dep.lat, lon: dep.lon }); }
+    setViseePos(dep ? { lat: dep.lat, lon: dep.lon } : null);
+    /* Le temps d'un rendu : la carte vient peut-être d'être dépliée,
+       et on ne peut pas faire défiler vers un bloc qui n'existe pas
+       encore. */
+    setTimeout(() => blocCarte.current?.scrollIntoView(
+      { behavior: "smooth", block: "start" }), 80);
+  };
+
+  const validerLaVisee = async () => {
+    if (!onMarquer || !visee || !viseePos) return;
+    setOccupe(true); setMessagePos("");
+    const erreurRpc = await onMarquer(visee.boutique_id,
+      { lat: viseePos.lat, lon: viseePos.lon, source: SOURCES.main, precision: null });
+    setOccupe(false);
+    if (erreurRpc) { setMessagePos(erreurRpc); return; }
+    setVisee(null); setViseePos(null); setCentreVille(null); setVue("boutiques");
+  };
+
+  const effacerLaPosition = async (b) => {
+    if (!onRetirer) return;
+    setOccupe(true); setMessagePos("");
+    const erreurRpc = await onRetirer(b.boutique_id);
+    setOccupe(false);
+    if (erreurRpc) { setMessagePos(erreurRpc); return; }
+    setMarquage(null);
+  };
 
   const cadrerBoutiques = () => { setVue("boutiques"); setCentreVille(null); };
   const voirLAfrique = () => { setVue("afrique"); setCentreVille(null); };
@@ -321,7 +482,7 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
           la liste hors de l'écran. Et tant qu'elle est repliée, le
           fichier de MapLibre n'est même pas demandé. */}
       {points.length > 0 && (
-        <div style={{ ...carte(), padding: ESP.md }}>
+        <div ref={blocCarte} style={{ ...carte(), padding: ESP.md, scrollMarginTop: ESP.md }}>
           {/* Une ligne qu'on touche, pas un bouton à bordure qui
               ressemblait à un champ de saisie vide. */}
           <button type="button" onClick={() => setCarteOuverte(!carteOuverte)}
@@ -358,6 +519,41 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
               ))}
             </div>
 
+            {/* ─── LA BARRE DE VISÉE ───
+                Posée AU-DESSUS de la carte : on doit savoir ce qu'on
+                est en train de faire avant de regarder la carte, pas
+                après. Et elle nomme la boutique — on en marque
+                plusieurs à la suite, et se tromper de ligne est vite
+                arrivé. */}
+            {visee && (
+              <div style={{ marginTop: ESP.md, padding: ESP.md, borderRadius: R.petit,
+                background: C.green + "14", border: `1px solid ${C.green}55` }}>
+                <div style={{ fontSize: TAILLES.texte, color: C.text, lineHeight: 1.45 }}>
+                  Déplace la carte pour mettre la croix sur <strong>{visee.nom}</strong>,
+                  puis valide.
+                </div>
+                <div style={{ display: "flex", gap: ESP.sm, marginTop: ESP.sm, flexWrap: "wrap" }}>
+                  <button type="button" onClick={validerLaVisee}
+                    disabled={occupe || !viseePos}
+                    style={{ ...boutonPlein(C.green), flex: "1 1 140px",
+                      opacity: occupe || !viseePos ? 0.5 : 1 }}>
+                    {occupe ? "Enregistrement…" : "Valider ici"}
+                  </button>
+                  <button type="button" disabled={occupe}
+                    onClick={() => { setVisee(null); setViseePos(null); setMessagePos(""); }}
+                    style={{ ...boutonDiscret(), flex: "0 1 auto" }}>
+                    Annuler
+                  </button>
+                </div>
+                {messagePos && (
+                  <div style={{ fontSize: TAILLES.petit, color: C.red, marginTop: ESP.sm,
+                    lineHeight: 1.45 }}>
+                    {messagePos}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* LA VRAIE CARTE.
 
                 Tout ce qui suivait ici — la projection, les frontières
@@ -379,8 +575,9 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
                 </div>
               }>
                 <CarteTuiles points={points} cadre={cadre} centre={centreVille}
-                  zoom={ZOOM_VILLE} hauteur={HAUTEUR_CARTE}
-                  onChoisir={allerSurLaVille}
+                  zoom={zoomCible} hauteur={HAUTEUR_CARTE}
+                  onChoisir={visee ? null : allerSurLaVille}
+                  viseur={Boolean(visee)} onVue={suivreLaVue}
                   sombre={themeActuel() === "sombre"} />
               </Suspense>
             </div>
@@ -507,6 +704,90 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
                       </div>
                     </div>
                   </div>
+
+                  {/* ─── OÙ EST CETTE BOUTIQUE ───
+
+                      Tant qu'elle n'est pas marquée, la carte la pose
+                      sur le centre de sa ville. Il faut le DIRE : une
+                      carte qui descend jusqu'aux rues laisse croire à
+                      une précision qu'on n'a pas encore.
+
+                      Une seule ligne discrète, pas un bloc : cette
+                      liste sert d'abord à rappeler les clients qui
+                      décrochent, et le marquage ne doit pas lui passer
+                      devant. */}
+                  {onMarquer && (() => {
+                    const pos = positionDe(b);
+                    const marque = marquage?.boutique_id === b.boutique_id;
+                    const enCours = visee?.boutique_id === b.boutique_id;
+                    return (
+                      <div style={{ marginTop: ESP.sm, paddingLeft: 40 + ESP.md }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: ESP.sm,
+                          flexWrap: "wrap", fontSize: TAILLES.petit, color: C.muted }}>
+                          <span>
+                            {pos ? `Située — ${LIBELLE_SOURCE[pos.source]}` : "Position non marquée"}
+                            {pos && pos.precision ? ` · ${resumePrecision(pos.precision)}` : ""}
+                          </span>
+                          {enCours ? (
+                            /* SANS CETTE PHRASE, LA LIGNE N'A PLUS DE
+                               BOUTON ET ÇA RESSEMBLE À UNE PANNE. Vu à
+                               l'écran le 27 décembre 2026 : on passe en
+                               visée, on revient sur la liste, et la
+                               ligne concernée est la seule à n'avoir
+                               aucune commande. C'est justement celle
+                               dont il faut parler. */
+                            <span style={{ color: C.green, fontWeight: 700 }}>
+                              ↑ placement en cours sur la carte
+                            </span>
+                          ) : (
+                            <button type="button" disabled={occupe}
+                              onClick={() => { setMessagePos(""); setMarquage(marque ? null : b); }}
+                              aria-expanded={marque}
+                              style={{ ...boutonFantome(C.green), padding: "2px 6px",
+                                minHeight: 26, opacity: occupe ? 0.5 : 1 }}>
+                              {marque ? "Fermer" : pos ? "Changer" : "Marquer"}
+                            </button>
+                          )}
+                        </div>
+
+                        {marque && (
+                          <div style={{ display: "flex", gap: ESP.sm, marginTop: ESP.sm,
+                            flexWrap: "wrap" }}>
+                            <button type="button" disabled={occupe}
+                              onClick={() => marquerIci(b)}
+                              style={{ ...boutonPlein(C.green), flex: "1 1 150px",
+                                opacity: occupe ? 0.5 : 1 }}>
+                              {occupe ? "Recherche…" : "Je suis devant"}
+                            </button>
+                            <button type="button" disabled={occupe}
+                              onClick={() => ouvrirLaVisee(b)}
+                              style={{ ...boutonDiscret(), flex: "1 1 150px",
+                                opacity: occupe ? 0.5 : 1 }}>
+                              La placer sur la carte
+                            </button>
+                            {pos && onRetirer && (
+                              <button type="button" disabled={occupe}
+                                onClick={() => effacerLaPosition(b)}
+                                style={{ ...boutonFantome(C.red), flex: "0 1 auto",
+                                  opacity: occupe ? 0.5 : 1 }}>
+                                Retirer la position
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {/* LE MESSAGE SOUS LE BOUTON QUI L'A PRODUIT.
+                            En haut de l'écran, on ne saurait pas de
+                            quelle boutique il parle. */}
+                        {marque && messagePos && (
+                          <div style={{ fontSize: TAILLES.petit, color: C.red,
+                            marginTop: ESP.sm, lineHeight: 1.45 }}>
+                            {messagePos}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* LES BOUTONS, SEULEMENT OÙ ILS SERVENT. Sur une ligne
                       verte, ils n'ont rien à faire : on ne relance pas un

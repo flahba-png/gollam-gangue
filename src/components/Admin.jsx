@@ -93,6 +93,43 @@ export default function Admin({ onStatut }) {
     setParcErreur("");
   }, []);
 
+  /* ─── MARQUER OÙ SE TROUVE UNE BOUTIQUE ───
+
+     L'appel vit ICI et pas dans le panneau : tout ce qui parle à
+     Supabase est rassemblé dans cet écran, et le panneau ne reçoit que
+     des données. On ne disperse pas les accès à la base.
+
+     Rend une chaîne VIDE quand ça marche, et le message d'erreur
+     sinon. Pas de `throw` : l'appelant doit afficher la phrase sous le
+     bon bouton, pas faire tomber l'écran. */
+  const marquerPosition = useCallback(async (boutiqueId, { lat, lon, source, precision }) => {
+    const { error } = await supabase.rpc("gollam_marquer_position", {
+      p_boutique: boutiqueId, p_lat: lat, p_lon: lon,
+      p_source: source, p_precision: precision ?? null,
+    });
+    if (error) {
+      /* PGRST202 = la fonction n'existe pas. On NOMME la migration
+         manquante : « échec » tout court enverrait chercher la panne
+         dans le téléphone, le réseau ou le compte. */
+      return error.code === "PGRST202"
+        ? "La fonction gollam_marquer_position n'existe pas encore : lance la migration 71 dans Supabase."
+        : `${error.message}${error.code ? ` (${error.code})` : ""}`;
+    }
+    await chargerParc();
+    return "";
+  }, [chargerParc]);
+
+  const retirerPosition = useCallback(async (boutiqueId) => {
+    const { error } = await supabase.rpc("gollam_retirer_position", { p_boutique: boutiqueId });
+    if (error) {
+      return error.code === "PGRST202"
+        ? "La fonction gollam_retirer_position n'existe pas encore : lance la migration 71 dans Supabase."
+        : `${error.message}${error.code ? ` (${error.code})` : ""}`;
+    }
+    await chargerParc();
+    return "";
+  }, [chargerParc]);
+
   useEffect(() => { charger(); chargerActivite(); chargerParc(); }, [charger, chargerActivite, chargerParc]);
 
   // "actif" n'existe plus depuis la migration 45 : les plans valides sont
@@ -508,7 +545,8 @@ Pour simplement arrêter de le facturer, utilise "Retirer" à la place.`)) retur
       </div>
 
       {vue === "parc" && (
-        <AdminBoutiques lignes={parc} erreur={parcErreur} onRafraichir={chargerParc} />
+        <AdminBoutiques lignes={parc} erreur={parcErreur} onRafraichir={chargerParc}
+          onMarquer={marquerPosition} onRetirer={retirerPosition} />
       )}
 
       {vue === "codes" && <CodesActivation onStatut={onStatut} />}
