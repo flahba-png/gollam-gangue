@@ -37,6 +37,25 @@
     // Cette ligne force le passage par le code POUR CES ADRESSES SEULEMENT.
     // Le reste de l'application garde exactement le comportement d'avant.
     "run_worker_first": ["/tuiles/*"]
+  },
+
+  // ─── D'OÙ VIENNENT LES FONDS DE CARTE ───
+  //
+  // L'adresse d'une release du depot PUBLIC gollam-gangue. Le Worker y
+  // va chercher les morceaux de tuiles quand le seau R2 n'est pas
+  // branche, ce qui est le cas aujourd'hui : activer R2 demande de
+  // passer par le tableau de bord, et son ecran peut reclamer une carte
+  // bancaire.
+  //
+  // Ce n'est pas un secret : c'est une adresse publique, lisible par
+  // n'importe qui, et les tuiles sont des donnees OpenStreetMap.
+  //
+  // Pour publier une nouvelle serie de fonds, creer une release portant
+  // un NOUVEAU nom de version et changer la ligne ci-dessous. On ne
+  // remplace jamais un fichier dans une release existante : le cache du
+  // navigateur les garde un an, en les croyant immuables.
+  "vars": {
+    "TUILES_RELEASE": "https://github.com/flahba-png/gollam-gangue/releases/download/tuiles-v1"
   }
 
   // ─── LE SEAU DES FONDS DE CARTE EST DÉBRANCHÉ POUR L'INSTANT ───

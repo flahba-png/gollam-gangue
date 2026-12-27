@@ -38,15 +38,82 @@ const CACHE = "public, max-age=31536000, immutable";
    que ces fichiers-là, et il n'y a aucune raison d'y naviguer. */
 const NOM_VALIDE = /^[a-zA-Z0-9._-]+\.pmtiles$/;
 
-const servirTuile = async (request, env) => {
-  if (!env.TUILES) {
-    /* Le seau n'est pas attaché. On le DIT, au lieu de laisser une
-       carte blanche et muette. */
-    return new Response("Le stockage des cartes n'est pas configuré.", { status: 503 });
+/* ─────────────────────────────────────────────────────────────────
+   DEUXIÈME CHEMIN : LES FICHIERS VIENNENT D'UNE RELEASE GITHUB
+   27 décembre 2026.
+
+   R2 demande d'être activé dans le tableau de bord, et l'écran
+   d'activation peut réclamer une carte bancaire. Le patron n'en met
+   pas dans l'application. On garde donc R2 — il reste le meilleur
+   chemin le jour où il sera activé — et on en AJOUTE un second, qui
+   ne demande rien : les fichiers posés dans une release du dépôt
+   public, et ce Worker qui va y chercher les morceaux.
+
+   POURQUOI LE WORKER DOIT RELAYER, et pas le navigateur aller
+   directement chez GitHub : les fichiers de release répondent bien
+   aux demandes par morceaux (`206 Partial Content`, vérifié), mais
+   n'envoient AUCUN en-tête d'autorisation entre sites. Un navigateur
+   refuserait donc de lire le fichier depuis gollam-gangue. En passant
+   par le Worker, la carte ne parle qu'à sa propre adresse, et la
+   question ne se pose plus.
+
+   Deux avantages en prime : la limite est de 2 Go par fichier au lieu
+   des 300 Mio de wrangler, et Cloudflare garde les morceaux en cache
+   devant GitHub.
+   ───────────────────────────────────────────────────────────────── */
+const relayerDepuisRelease = async (request, nom, base) => {
+  const amont = `${base.replace(/\/+$/, "")}/${nom}`;
+
+  /* On ne transmet QUE ce qui concerne le morceau demandé. Surtout
+     pas les cookies ni l'en-tête d'autorisation du visiteur : ils
+     n'ont rien à faire chez GitHub. */
+  const enTetes = new Headers();
+  for (const champ of ["range", "if-range", "if-none-match", "if-modified-since"]) {
+    const v = request.headers.get(champ);
+    if (v) enTetes.set(champ, v);
   }
 
+  const reponse = await fetch(amont, {
+    method: request.method === "HEAD" ? "HEAD" : "GET",
+    headers: enTetes,
+    /* GitHub renvoie une redirection vers son stockage : on la suit. */
+    redirect: "follow",
+  });
+
+  if (reponse.status === 404) return new Response("Introuvable.", { status: 404 });
+  if (reponse.status >= 500) {
+    return new Response("Les fonds de carte sont momentanément injoignables.", { status: 503 });
+  }
+
+  /* On recopie ce qui décrit le morceau, et on impose NOTRE politique
+     de cache : ces fichiers ne changent jamais de contenu, seulement
+     de nom. */
+  const h = new Headers();
+  for (const champ of ["content-type", "content-length", "content-range", "etag", "last-modified"]) {
+    const v = reponse.headers.get(champ);
+    if (v) h.set(champ, v);
+  }
+  h.set("accept-ranges", "bytes");
+  h.set("cache-control", CACHE);
+  if (!h.has("content-type")) h.set("content-type", "application/octet-stream");
+
+  const sansCorps = request.method === "HEAD" || reponse.status === 304;
+  return new Response(sansCorps ? null : reponse.body, { status: reponse.status, headers: h });
+};
+
+const servirTuile = async (request, env) => {
   const nom = decodeURIComponent(new URL(request.url).pathname.slice(PREFIXE.length));
+  /* Le contrôle du nom vient AVANT tout accès : il garde les deux
+     chemins, pas seulement celui de R2. */
   if (!NOM_VALIDE.test(nom)) return new Response("Introuvable.", { status: 404 });
+
+  if (!env.TUILES) {
+    /* Pas de seau : on essaie la release. */
+    if (env.TUILES_RELEASE) return relayerDepuisRelease(request, nom, env.TUILES_RELEASE);
+    /* Ni l'un ni l'autre. On le DIT, au lieu de laisser une carte
+       blanche et muette. */
+    return new Response("Le stockage des cartes n'est pas configuré.", { status: 503 });
+  }
 
   if (request.method === "HEAD") {
     const tete = await env.TUILES.head(nom);
