@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { sauverCache, lireCache, ecourterPourCache, LIGNES_CACHE_MAX } from "../cache";
+import { sauverCache, lireCache, ecourterPourCache, LIGNES_CACHE_MAX, PALIERS, alegerFacture, alegerPourCache } from "../cache";
 
 /* ===== LE CACHE HORS-LIGNE FACE AU QUOTA =====
 
@@ -66,8 +66,11 @@ describe("écrire l'instantané", () => {
     expect(c.kpi.ca).toBe(9999999);
   });
 
-  it("retente en plus petit quand le quota refuse", () => {
-    // Mieux vaut un hors-ligne partiel que pas de hors-ligne du tout.
+  it("descend d'un palier quand le quota refuse, pas jusqu'en bas", () => {
+    /* L'ancien repli tombait de 3 000 lignes à 300 d'un seul coup. Entre
+       les deux il y a pourtant beaucoup de place : un téléphone qui
+       refuse 3 000 opérations en accepte souvent 1 500. Le commerçant
+       perdait cinq mois de consultation hors ligne pour rien. */
     let appels = 0;
     /* L'espion se pose sur Storage.prototype et non sur localStorage :
        jsdom enveloppe l'instance dans un proxy, où une propriété propre
@@ -81,8 +84,38 @@ describe("écrire l'instantané", () => {
     expect(sauverCache("b1", { historique: faireLignes(5000) })).toBe(true);
     expect(appels).toBe(2);
     expect(lireCache("b1")._reduit).toBe(true);
-    expect(lireCache("b1").historique).toHaveLength(300);
+    // Le palier juste en dessous, et non le plus petit de tous.
+    expect(lireCache("b1").historique).toHaveLength(1500);
     espion.mockRestore();
+  });
+
+  it("efface l'ancien instantané en tout dernier recours", () => {
+    /* L'instantané précédent occupe peut-être justement la place qui
+       manque. On ne l'efface qu'une fois TOUS les paliers refusés : le
+       faire d'abord laisserait le commerçant sans aucun hors-ligne à la
+       moindre erreur passagère. */
+    const vraiSet = Storage.prototype.setItem;
+    const vraiRm = Storage.prototype.removeItem;
+    let efface = false;
+    let essaisAvantEffacement = 0;
+
+    const espionRm = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (k) {
+      efface = true;
+      return vraiRm.call(this, k);
+    });
+    const espionSet = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (k, v) {
+      // Le stockage refuse tout tant que la place n'a pas été libérée.
+      if (!efface) { essaisAvantEffacement += 1; throw new DOMException("quota", "QuotaExceededError"); }
+      return vraiSet.call(this, k, v);
+    });
+
+    expect(sauverCache("b1", { historique: faireLignes(5000) })).toBe(true);
+    expect(efface).toBe(true);
+    // Tous les paliers ont été tentés AVANT d'effacer quoi que ce soit.
+    expect(essaisAvantEffacement).toBe(PALIERS.length);
+
+    espionSet.mockRestore();
+    espionRm.mockRestore();
   });
 
   it("DIT FALSE quand il ne peut rien écrire, au lieu de se taire", () => {
@@ -93,5 +126,67 @@ describe("écrire l'instantané", () => {
     });
     expect(sauverCache("b1", { historique: faireLignes(5000) })).toBe(false);
     espion.mockRestore();
+  });
+});
+
+/* ════════════════════════════════════════════════════════════════
+   ON N'EMPORTE PAS LA FACTURE ENTIÈRE — 27 décembre 2026.
+
+   « Mémoire du téléphone pleine », sur un catalogue de 487 articles.
+   Le poids venait de `details_facture` : chaque opération emportait
+   le détail complet de sa facture, ligne par ligne. Inutile hors
+   ligne — imprimer un reçu, faire un retour ou corriger une vente
+   réclament le réseau de toute façon.
+   ════════════════════════════════════════════════════════════════ */
+describe("alléger les factures", () => {
+  const facture = {
+    client: "Ali", clientPhone: "0700000000", article: "2x Capot", total: 6000,
+    reste: 4000, type: "Vente à Crédit", remise: 0,
+    lignes: [{ produitId: "p1", nom: "Capot batterie AP125-30 noire", qte: 2, pu: 3000, total: 6000 }],
+  };
+
+  it("le détail des lignes ne part pas dans le cache", () => {
+    expect(alegerFacture(facture).lignes).toBeUndefined();
+  });
+
+  it("ce qui s'affiche hors ligne reste", () => {
+    const a = alegerFacture(facture);
+    expect(a.client).toBe("Ali");
+    expect(a.total).toBe(6000);
+    expect(a.reste).toBe(4000);
+    expect(a.type).toBe("Vente à Crédit");
+  });
+
+  it("l'absence du détail est DITE, pas déguisée en vente vide", () => {
+    /* « il n'y a pas d'articles » et « je n'ai pas emporté le détail »
+       ne sont pas la même chose. Un écran doit pouvoir faire la
+       différence. */
+    expect(alegerFacture(facture)._detailAbsent).toBe(true);
+    expect(alegerFacture({ client: "Ali" })._detailAbsent).toBeUndefined();
+  });
+
+  it("un champ lourd ajouté demain n'entre pas par surprise", () => {
+    // La liste dit ce qu'on GARDE, pas ce qu'on jette.
+    expect(alegerFacture({ ...facture, photos: ["…"] }).photos).toBeUndefined();
+  });
+
+  it("l'instantané entier s'allège, et le reste ne bouge pas", () => {
+    const data = { historique: [{ id: 1, texte: "vente", details_facture: facture }], produits: [{ id: "p1" }], kpi: { ca: 42 } };
+    const r = alegerPourCache(data);
+    expect(r.historique[0].details_facture.lignes).toBeUndefined();
+    expect(r.historique[0].texte).toBe("vente");
+    expect(r.produits).toHaveLength(1);
+    expect(r.kpi).toEqual({ ca: 42 });
+  });
+
+  it("une opération sans facture traverse sans dommage", () => {
+    const data = { historique: [{ id: 1, type: "depense", montant: 500 }] };
+    expect(alegerPourCache(data).historique[0].montant).toBe(500);
+  });
+
+  it("l'instantané écrit est bien allégé", () => {
+    sauverCache("b2", { historique: [{ id: 1, details_facture: facture }] });
+    expect(lireCache("b2").historique[0].details_facture.lignes).toBeUndefined();
+    expect(lireCache("b2").historique[0].details_facture.client).toBe("Ali");
   });
 });

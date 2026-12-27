@@ -22,31 +22,107 @@ const cle = (scope) => `gollam_cache_${scope}`;
    autre. */
 export const LIGNES_CACHE_MAX = 3000;
 
+/* ══════════════════════════════════════════════════════════════════
+   ON N'EMPORTE PAS LA FACTURE ENTIÈRE — 27 décembre 2026.
+
+   Vu sur le terrain : « ⚠️ Mémoire du téléphone pleine : la
+   consultation hors-ligne n'est plus à jour », sur un catalogue de
+   487 articles.
+
+   Le poids ne venait ni du catalogue ni des dettes. Il venait de
+   `details_facture` : chaque opération emportait le DÉTAIL COMPLET de
+   sa facture, ligne par ligne, avec le nom, la quantité, le prix
+   unitaire et le total de chaque article. Une vente de cinq articles
+   pèse ainsi dix fois sa ligne d'historique. Sur six mois
+   d'opérations, c'est l'essentiel des mégaoctets.
+
+   Or ce détail ne sert à rien hors ligne. Ce qu'on en affiche sans
+   réseau — le texte de l'opération, son montant, le nom du client,
+   celui du vendeur — tient dans quelques champs. Le reste ne sert
+   qu'à imprimer un reçu, faire un retour ou corriger une vente :
+   trois gestes qui ÉCRIVENT, donc qui réclament le réseau.
+
+   On garde donc une liste de champs choisis, et rien d'autre. C'est
+   une liste de ce qu'on GARDE et non de ce qu'on jette : un champ
+   lourd ajouté demain au détail des factures n'entrera pas dans le
+   cache par surprise.
+   ══════════════════════════════════════════════════════════════════ */
+export const CHAMPS_FACTURE_GARDES = [
+  "client",        // le nom s'affiche dans la liste et sur les reçus
+  "clientPhone",   // relancer un client sans réseau
+  "client_phone",
+  "article",        // le résumé court : « 2x Capot, 1x Cylindre »
+  "total",
+  "reste",          // ce qu'il reste à payer sur une vente à crédit
+  "type",           // « Vente à Crédit », « Retour / Avoir »…
+  "beneficiaire",   // à qui la dépense a profité
+  "dette_reduite",  // de combien un retour a baissé la dette
+  "credit_id",      // la fiche de crédit visée
+  "document",       // le numéro du bon de vente
+];
+
+export const alegerFacture = (df) => {
+  if (!df || typeof df !== "object") return df;
+  const sortie = {};
+  for (const k of CHAMPS_FACTURE_GARDES) {
+    if (df[k] !== undefined) sortie[k] = df[k];
+  }
+  /* On marque ce qui a été laissé derrière. Sans ce repère, un écran
+     lisant le cache croirait à une vente sans articles — et non à une
+     vente dont on n'a pas emporté le détail. C'est la différence entre
+     « il n'y a rien » et « je ne sais pas », et elle compte. */
+  if (Array.isArray(df.lignes) && df.lignes.length) sortie._detailAbsent = true;
+  return sortie;
+};
+
+export const alegerPourCache = (data) => {
+  const h = data.historique || [];
+  if (!h.length) return data;
+  return { ...data, historique: h.map(o => (o?.details_facture ? { ...o, details_facture: alegerFacture(o.details_facture) } : o)) };
+};
+
 export const ecourterPourCache = (data) => {
   const h = data.historique || [];
   if (h.length <= LIGNES_CACHE_MAX) return data;
   return { ...data, historique: h.slice(0, LIGNES_CACHE_MAX), _ecourte: h.length };
 };
 
+/* ON RÉTRÉCIT PAR PALIERS, PLUS PAR UNE FALAISE.
+
+   Avant, l'écriture tentait 3 000 lignes puis retombait d'un coup à
+   300. Entre les deux il y a pourtant beaucoup de place : un téléphone
+   qui refuse 3 000 lignes en accepte souvent 1 500. Le commerçant
+   perdait cinq mois de consultation hors ligne pour rien.
+
+   On descend donc marche par marche, et on s'arrête à la première qui
+   passe. */
+export const PALIERS = [LIGNES_CACHE_MAX, 1500, 700, 300, 120, 40, 0];
+
 /* Renvoie true si l'instantané est bien écrit. L'appelant peut le dire
    au commerçant : un hors-ligne qui ne se met plus à jour en silence
    est exactement le genre de panne qu'on ne découvre qu'au mauvais
    moment, sans réseau. */
 export const sauverCache = (scope, data) => {
-  try {
-    localStorage.setItem(cle(scope), JSON.stringify({ ...ecourterPourCache(data), _ts: Date.now() }));
-    return true;
-  } catch {
-    /* Quota dépassé, ou stockage refusé (navigation privée). On tente
-       un instantané réduit : mieux vaut un hors-ligne partiel que pas
-       de hors-ligne du tout. */
-    try {
-      localStorage.setItem(cle(scope), JSON.stringify({
-        ...data, historique: (data.historique || []).slice(0, 300), _ts: Date.now(), _reduit: true,
-      }));
-      return true;
-    } catch { return false; }
+  const base = alegerPourCache(data);
+  const tout = base.historique || [];
+
+  const essayer = (n) => {
+    const paquet = { ...base, historique: tout.slice(0, n), _ts: Date.now() };
+    if (tout.length > n) { paquet._ecourte = tout.length; paquet._reduit = n < LIGNES_CACHE_MAX; }
+    try { localStorage.setItem(cle(scope), JSON.stringify(paquet)); return true; } catch { return false; }
+  };
+
+  for (const n of PALIERS) {
+    if (essayer(n)) return true;
   }
+
+  /* Dernier recours : l'ANCIEN instantané occupe peut-être justement la
+     place qui manque. On le retire et on retente le plus petit palier.
+     On ne le fait qu'ici, en tout dernier : effacer d'abord aurait
+     laissé le commerçant sans aucun hors-ligne à la moindre erreur
+     passagère. */
+  try { localStorage.removeItem(cle(scope)); } catch { /* stockage refusé */ }
+  return essayer(0);
 };
 
 export const lireCache = (scope) => {
