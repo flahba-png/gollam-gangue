@@ -1066,6 +1066,16 @@ export default function App() {
     let refundCaisse = refund;
     let detteReduite = 0;
     const fichesRatees = [];
+    /* QUELLES FICHES ON A TOUCHÉES, ET DE COMBIEN — 27 décembre 2026.
+
+       On ne gardait que le TOTAL retiré de la dette. Si le retour se
+       révélait être une erreur, impossible de savoir quelle fiche
+       avait baissé, ni de combien : annuler le retour rendait le
+       stock mais laissait la dette par terre.
+
+       On note donc le détail. L'annulation peut alors remettre chaque
+       fiche exactement là où elle était. */
+    const fichesTouchees = [];
     const clientOrig = venteLog.details_facture?.client;
     if (venteLog.details_facture?.type === "Vente à Crédit" && clientOrig) {
       const { data: fiches } = await supabase.from("credits").select("*").eq("boutique_id", uid).ilike("client", echapperLike(clientOrig));
@@ -1105,6 +1115,7 @@ export default function App() {
           .update({ reste_a_payer: nouveau, total: Math.max(0, (f.total || 0) - d) })
           .eq("id", f.id);
         if (errFiche) { fichesRatees.push(f.article || "une fiche"); continue; }
+        fichesTouchees.push({ id: f.id, montant: d });
         aDeduire -= d;
         detteReduite += d;
       }
@@ -1119,7 +1130,7 @@ export default function App() {
       texte: `↩️ Retour ${resume}${detteReduite > 0 ? " (dette réduite)" : ""}`, type: "retour",
       montant: refundCaisse, benefice_etabli: -marge,
       mode_paiement: venteLog.mode_paiement || "especes", vendeur_nom: monNom,
-      details_facture: { client: clientOrig || "Client", article: resume, lignes: lignesRetour.filter(l => l.qte), total: refund, dette_reduite: detteReduite, type: "Retour / Avoir" },
+      details_facture: { client: clientOrig || "Client", article: resume, lignes: lignesRetour.filter(l => l.qte), total: refund, dette_reduite: detteReduite, fiches_touchees: fichesTouchees, type: "Retour / Avoir" },
     });
     if (errAvoir) {
       setStatut(`❌ Le retour n'a PAS été enregistré (${errAvoir.message}). `
@@ -1189,6 +1200,8 @@ export default function App() {
        On garde la priorité donnée à la suppression de la ligne, mais on note
        chaque article dont le stock a résisté, et on le nomme à la fin. */
     const stockRates = [];
+    // Dettes que l'annulation d'un retour n'a pas pu remettre en place.
+    const detteARendre = [];
 
     // 1. Réintègre/retire le stock selon le type de mouvement
     try {
@@ -1302,6 +1315,33 @@ export default function App() {
             if (e) stockRates.push(l.nom);
           }
         }
+        /* ══════════════════════════════════════════════════════════
+           ET LA DETTE REVIENT AUSSI — 27 décembre 2026.
+
+           Annuler un retour remettait le stock en place et s'arrêtait
+           là. La dette que le retour avait effacée, elle, restait
+           effacée. Le commerçant retrouvait son stock juste et son
+           crédit toujours disparu : la moitié d'une annulation, ce
+           qui est pire que rien, parce que ça a l'air fini.
+
+           Un retour se défait maintenant en entier. */
+        const touchees = h.details_facture?.fiches_touchees;
+        if (Array.isArray(touchees) && touchees.length) {
+          for (const t of touchees) {
+            const { data: f } = await supabase.from("credits")
+              .select("id, total, reste_a_payer").eq("id", t.id).maybeSingle();
+            if (!f) { detteARendre.push(`${fmt(t.montant)} (fiche supprimée)`); continue; }
+            const { error: e } = await supabase.from("credits").update({
+              reste_a_payer: (f.reste_a_payer || 0) + (t.montant || 0),
+              total: (f.total || 0) + (t.montant || 0),
+            }).eq("id", f.id);
+            if (e) detteARendre.push(fmt(t.montant));
+          }
+        } else if ((h.details_facture?.dette_reduite || 0) > 0) {
+          /* Retour enregistré avant le 27 décembre 2026 : on ne sait pas
+             quelle fiche avait baissé. On ne devine pas — on le dit. */
+          detteARendre.push(`${fmt(h.details_facture.dette_reduite)} (retour trop ancien pour savoir quelle fiche)`);
+        }
       } else if (h.type === "ajout") {
         // L'ajout avait incrémenté le stock → on le retire (parse du texte "+Nx Nom")
         const m = /\+(\d+)x\s+(.+)$/.exec(h.texte || "");
@@ -1328,6 +1368,14 @@ export default function App() {
     if (errSuppr) {
       setStatut(`❌ Le mouvement n'a PAS pu être supprimé (${errSuppr.message}). `
         + `Attention : le stock a déjà été réajusté — ne recommence pas sans vérifier.`);
+      return;
+    }
+    /* La dette passe AVANT le stock dans le message : une dette qui n'est
+       pas revenue, c'est de l'argent qu'on ne réclamera jamais. Un écart de
+       stock se voit à l'inventaire ; une dette oubliée, non. */
+    if (detteARendre.length) {
+      setStatut(`⚠️ Retour annulé, MAIS la dette de ${h.details_facture?.client || "ce client"} n'a pas été remise : `
+        + `${[...new Set(detteARendre)].join(", ")}. Remets-la à la main dans Crédits, sinon tu ne la réclameras jamais.`);
       return;
     }
     setStatut(stockRates.length

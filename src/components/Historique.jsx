@@ -195,7 +195,8 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
                     </>
                   )}
                   {peutModifier && onSupprimer && (
-                    <button onClick={() => setSupprId(supprId === h.id ? null : h.id)} title="Supprimer ce mouvement"
+                    <button onClick={() => setSupprId(supprId === h.id ? null : h.id)}
+                      title={h.type === "retour" ? "Annuler ce retour" : "Supprimer ce mouvement"}
                       style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}33`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
                   )}
                 </div>
@@ -204,13 +205,25 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
               {/* CONFIRMATION DE SUPPRESSION */}
               {supprId === h.id && peutModifier && onSupprimer && (
                 <div style={{ background: C.surface2, borderRadius: 8, border: `1px solid ${C.red}44`, padding: 10, marginBottom: 8 }}>
-                  <div style={{ fontSize: 11, color: C.red, marginBottom: 8 }}>
+                  <div style={{ fontSize: 11, color: C.red, marginBottom: 8, lineHeight: 1.45 }}>
                     <Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-                    Supprimer ce mouvement ? Le stock sera réajusté. L'action est tracée (audit).
+                    {h.type === "retour" ? (
+                      /* ON DIT LES DEUX MOUVEMENTS, PAS UN SEUL.
+                         Annuler un retour ressort la marchandise du stock ET
+                         remet la dette au carnet. Le commerçant doit savoir
+                         que le crédit de son client va remonter. */
+                      <>Annuler ce retour ? Les articles ressortiront du stock
+                        {(h.details_facture?.dette_reduite || 0) > 0
+                          && <>, et la dette de {fmt(h.details_facture.dette_reduite)} sera <strong>remise au carnet</strong> de {h.details_facture?.client || "ce client"}</>}.
+                        L'action est tracée (audit).</>
+                    ) : (
+                      <>Supprimer ce mouvement ? Le stock sera réajusté. L'action est tracée (audit).</>
+                    )}
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
                     <button onClick={() => { onSupprimer(h); setSupprId(null); }}
-                      style={{ flex: 1, padding: "7px 0", background: C.red, color: "#fff", border: "none", borderRadius: 6, fontWeight: "bold", fontSize: 12, cursor: "pointer" }}>Confirmer la suppression</button>
+                      style={{ flex: 1, padding: "7px 0", background: C.red, color: "#fff", border: "none", borderRadius: 6, fontWeight: "bold", fontSize: 12, cursor: "pointer" }}>
+                      {h.type === "retour" ? "Annuler ce retour" : "Confirmer la suppression"}</button>
                     <button onClick={() => setSupprId(null)}
                       style={{ padding: "7px 14px", background: C.surface, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, cursor: "pointer" }}>Annuler</button>
                   </div>

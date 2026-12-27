@@ -74,3 +74,41 @@ describe("une dette soldée reste inscrite", () => {
     expect(CREDITS).toMatch(/filter\(c => \(c\.reste_a_payer \|\| 0\) > 0\)/);
   });
 });
+
+/* ════════════════════════════════════════════════════════════════
+   ANNULER UN RETOUR DOIT TOUT DÉFAIRE — 27 décembre 2026.
+
+   Le patron : « On n'a pas le bouton de réajouter là-dessus dans
+   l'application. » Le bouton existait, mais à moitié : supprimer un
+   retour remettait le stock et laissait la dette effacée. Une
+   annulation à moitié faite est pire que pas d'annulation, parce
+   qu'elle a l'air finie.
+   ════════════════════════════════════════════════════════════════ */
+describe("annuler un retour rend le stock ET la dette", () => {
+  it("le retour note quelles fiches il a fait baisser, et de combien", () => {
+    expect(APP).toMatch(/fichesTouchees\.push\(\{ id: f\.id, montant: d \}\)/);
+    expect(APP).toMatch(/fiches_touchees: fichesTouchees/);
+  });
+
+  it("l'annulation remonte le reste à payer et le total de chaque fiche", () => {
+    expect(APP).toMatch(/reste_a_payer: \(f\.reste_a_payer \|\| 0\) \+ \(t\.montant \|\| 0\)/);
+    expect(APP).toMatch(/total: \(f\.total \|\| 0\) \+ \(t\.montant \|\| 0\)/);
+  });
+
+  it("un retour trop ancien pour être défait le dit au lieu de deviner", () => {
+    expect(APP).toMatch(/retour trop ancien pour savoir quelle fiche/);
+  });
+
+  it("une dette non remise est annoncée avant l'écart de stock", () => {
+    const iDette = APP.indexOf("n'a pas été remise");
+    const iStock = APP.indexOf("le stock n'a pas pu être réajusté pour");
+    expect(iDette).toBeGreaterThan(-1);
+    expect(iStock).toBeGreaterThan(-1);
+    expect(iDette).toBeLessThan(iStock);
+  });
+
+  it("sur un retour, le bouton dit « annuler », pas « supprimer »", () => {
+    expect(HISTO).toMatch(/Annuler ce retour/);
+    expect(HISTO).toMatch(/sera <strong>remise au carnet<\/strong>/);
+  });
+});
