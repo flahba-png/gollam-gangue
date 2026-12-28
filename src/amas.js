@@ -42,6 +42,26 @@ export const facteurLatitude = (lat) =>
    seule. */
 export const nommerAmas = (membres = []) => {
   if (membres.length === 0) return "";
+
+  /* TOUTES DANS LA MÊME VILLE : C'EST LA VILLE QUI NOMME L'AMAS, et
+     sans « + 13 ». 28 décembre 2026.
+
+     Depuis que chaque boutique a son propre point et son propre nom
+     (voir etaler.js), les membres d'un amas ne sont plus des villes
+     mais des commerces. Sans cette règle, quatorze boutiques de Bouaké
+     vues depuis le pays s'appelleraient « Boutique Z + 13 » — le nom
+     d'une seule d'entre elles, tiré au sort par l'ordre alphabétique,
+     collé sur les treize autres. On ne saurait même plus qu'on regarde
+     Bouaké.
+
+     Et pas de « + 13 » non plus : le nombre est déjà écrit DANS la
+     pastille. « Bouaké » avec 14 dedans se lit d'un coup d'œil ;
+     « Bouaké + 13 » laisse croire à Bouaké PLUS treize autres villes. */
+  const villes = new Set(
+    membres.map((m) => String(m.ville || "").trim().toLowerCase()).filter(Boolean));
+  if (membres.length > 1 && villes.size === 1) {
+    return String(membres.find((m) => m.ville)?.ville || "");
+  }
   const tete = [...membres].sort((a, b) =>
     (Number(b.texte) || 1) - (Number(a.texte) || 1)
     || String(a.etiquette || "").localeCompare(String(b.etiquette || "")))[0];
@@ -104,6 +124,11 @@ export const grouperEnAmas = (points = [], zoom = 2, rayonPx = RAYON_AMAS) => {
       couleur: membres.find((m) => m.vif)?.couleur || membres[0].couleur,
       vif: membres.some((m) => m.vif),
       membres,
+      /* L'AMAS N'EST APPROXIMATIF QUE SI TOUT CE QU'IL CONTIENT L'EST.
+         Une seule position relevée au viseur dedans, et la pastille
+         redevient pleine : on ne va pas effacer ce qu'on sait parce
+         qu'on l'a mis à côté de ce qu'on ignore. */
+      approx: membres.every((m) => m.approx),
       /* Ce qui permet à l'appel du clic de savoir s'il doit filtrer la
          liste (une seule ville) ou simplement approcher. */
       seul: membres.length === 1 ? membres[0] : null,

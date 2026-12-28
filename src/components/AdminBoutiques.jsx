@@ -44,6 +44,7 @@ import { ETATS, CATEGORIES, preparerBoutiques, resumeParc, grouperParVille,
 import { positionDe, resumePrecision, LIBELLE_SOURCE, obtenirPosition,
          SOURCES } from "../position";
 import { grouperEnAmas } from "../amas";
+import { etalerVille } from "../etaler";
 
 /* ─── LA CARTE ARRIVE À PART, ET SEULEMENT SI ON L'OUVRE ───
 
@@ -256,17 +257,22 @@ export default function AdminBoutiques({ lignes = [], erreur = "", onRafraichir 
       vif: b.etat === "actif",
       taille: 32,
     })),
-    ...situees.map((v) => ({
-    cle: v.cle,
-    ville: v.boutiques[0].ville,
-    texte: String(v.nombre),
-    lat: v.coord[0], lon: v.coord[1],
-    couleur: v.actifs > 0 ? C.positif : C.muted,
-    vif: v.actifs > 0,
-    /* La pastille grossit un peu avec le nombre, sans jamais devenir
-       un bouton géant : au-delà de trois villes serrées, de grosses
-       pastilles se recouvrent et on ne lit plus rien. */
-    taille: Math.min(46, 30 + Math.round(Math.sqrt(v.nombre) * 4)),
+    /* UNE BOUTIQUE DONT ON NE CONNAÎT QUE LA VILLE A QUAND MÊME SON
+       POINT ET SON NOM — demandé le 28 décembre 2026.
+
+       Avant, ces boutiques étaient réunies en une pastille portant
+       leur nombre : « Bouaké 14 ». On ne pouvait pas en désigner une.
+       L'éventail leur donne à chacune une place autour du centre-ville,
+       à 400 m — une VRAIE distance, pas un écart à l'écran. Vu du pays
+       ces 400 m font moins d'un pixel, donc elles restent groupées et
+       la carte ne prétend rien ; on approche sur la ville et elles
+       s'ouvrent, chacune avec son nom.
+
+       Toutes marquées `approx` : la carte les dessine en rond creux.
+       Voir etaler.js, où le calcul est prouvé à part. */
+    ...situees.flatMap((v) => etalerVille(v, {
+      nommer: (b) => b.nom,
+      couleurDe: (b) => (b.etat === "actif" ? C.positif : C.muted),
     })),
   ], [situees, exactes]);
 

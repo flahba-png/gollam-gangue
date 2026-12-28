@@ -95,6 +95,12 @@ const versGeoJSON = (points) => ({
         /* `nombre` sert à additionner dans les amas : un amas de deux
            villes de 3 et 5 boutiques doit afficher 8, pas 2. */
         nombre: Number(p.texte) || 1,
+        /* POSITION RELEVÉE, OU SEULEMENT LA VILLE ? Un point plein dit
+           « elle est là » ; un rond creux dit « quelque part par ici ».
+           Sans cette différence, un emplacement inventé autour du
+           centre-ville serait indiscernable d'une position marquée au
+           viseur — et marquer une position ne servirait plus à rien. */
+        approx: Boolean(p.approx),
       },
       geometry: { type: "Point", coordinates: [p.lon, p.lat] },
     })),
@@ -142,15 +148,21 @@ const poserLesCouches = (m, derniersPoints, dernierChoisir, pret) => {
     paint: {
       "circle-color": C.surface,
       "circle-stroke-color": ["get", "couleur"],
-      "circle-stroke-width": 2.5,
-      "circle-radius": 16,
-      "circle-opacity": 0.96,
+      /* Creux et plus petit quand l'emplacement est approximatif : on
+         voit la carte à travers, et l'œil fait la différence sans
+         qu'on ait à l'expliquer. */
+      "circle-stroke-width": ["case", ["get", "approx"], 1.6, 2.5],
+      "circle-radius": ["case", ["get", "approx"], 11, 16],
+      "circle-opacity": ["case", ["get", "approx"], 0.12, 0.96],
     },
   });
   m.addLayer({
     id: COUCHE_VILLE_NB, type: "symbol", source: SOURCE_PTS,
     layout: {
-      "text-field": ["get", "texte"],
+      /* Le nombre ne s'écrit que dans une pastille qui en réunit
+         plusieurs. Un « 1 » dans chaque rond creux n'apprendrait rien
+         et brouillerait l'éventail d'une ville. */
+      "text-field": ["case", ["get", "approx"], "", ["get", "texte"]],
       "text-font": POLICE, "text-size": 13,
       "text-allow-overlap": true,
     },
