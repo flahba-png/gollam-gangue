@@ -39,12 +39,68 @@ export const stylesBarre = `
    APRÈS l'écriture de la page. La fenêtre vient d'un window.open de même
    origine : elle partage le code de l'application, le dessin n'a donc pas
    à être recopié dedans. */
-export const barreRetour = (titreEchappe = "", avecPartage = false) => `
+/* LES BOUTONS NE PEUVENT PAS PORTER LEUR PROPRE CODE — 28 déc. 2026.
+
+   Ils le portaient : onclick="window.print()". Depuis que l'en-tête de
+   sécurité du 11 décembre pose `script-src 'self'` SANS
+   'unsafe-inline', un gestionnaire écrit dans l'attribut est du script
+   en ligne, et le navigateur le bloque. Or window.open("", "_blank")
+   ouvre une page about:blank, qui HÉRITE de la politique de celle qui
+   l'ouvre : la fenêtre s'ouvrait, le reçu s'affichait, et « Retour »,
+   « WhatsApp » et « Imprimer » ne faisaient rien. Douze boutons dans
+   cinq fichiers, dix-sept jours, les 21 boutiques.
+
+   Invisible en développement : le serveur de Vite ne pose pas cet
+   en-tête. Et on ne rouvre pas 'unsafe-inline' pour trois boutons —
+   ce serait défaire la seule protection qui arrête un script étranger.
+
+   On attache donc les gestionnaires DEPUIS l'application, qui est du
+   script autorisé, une fois la page écrite. `gollamPartager` marchait
+   déjà ainsi : c'était le seul à moitié correct, et il aurait dû
+   servir de modèle au lieu d'être l'exception. */
+export const ID_RETOUR = "btn-retour";
+export const ID_IMPRIMER = "btn-imprimer";
+export const ID_WA = "btn-wa";
+
+export const brancherBarre = (w, { partager = null } = {}) => {
+  /* `getElementById` manque dans certaines fenetres : un environnement
+     durci, un document a moitie ecrit. Sans ce controle, brancher les
+     boutons ferait planter TOUTE l'ouverture — on perdrait le recu
+     entier pour une barre d'outils. */
+  if (!w || !w.document || typeof w.document.getElementById !== "function") return false;
+  const par = (id) => w.document.getElementById(id);
+
+  const retour = par(ID_RETOUR);
+  if (retour) retour.addEventListener("click", () => w.close());
+
+  const imprimer = par(ID_IMPRIMER);
+  if (imprimer) imprimer.addEventListener("click", () => w.print());
+
+  const wa = par(ID_WA);
+  if (wa && partager) {
+    wa.addEventListener("click", async () => {
+      wa.disabled = true;
+      const avant = wa.textContent;
+      wa.textContent = "⏳ Préparation…";
+      try {
+        await partager();
+      } finally {
+        /* Le commerçant doit pouvoir réessayer : un partage annulé, une
+           connexion coupée, et le bouton resterait mort. */
+        wa.disabled = false;
+        wa.textContent = avant;
+      }
+    });
+  }
+  return true;
+};
+
+export const barreRetour = (titreEchappe = "", avecPartage = false, libelleImpression = "🖨️ Imprimer") => `
     <div class="barre noprint">
-      <button onclick="window.close()">← Retour</button>
+      <button id="${ID_RETOUR}" type="button">← Retour</button>
       <span>${titreEchappe}</span>
-      ${avecPartage ? `<button id="btn-wa" onclick="window.gollamPartager && window.gollamPartager()">📤 WhatsApp</button>` : ""}
-      <button onclick="window.print()">🖨️ Imprimer</button>
+      ${avecPartage ? `<button id="${ID_WA}" type="button">📤 WhatsApp</button>` : ""}
+      <button id="${ID_IMPRIMER}" type="button">${libelleImpression}</button>
     </div>
 `;
 
@@ -64,21 +120,10 @@ export const ouvrirImpression = ({ titre = "", styles = "", corps = "", taille =
   );
   w.document.close();
 
-  /* Posée après document.close() : écrite dans la page, la fonction
-     serait une chaîne de caractères, sans accès au reste de l'app. */
-  if (partager) {
-    w.gollamPartager = async () => {
-      const bouton = w.document.getElementById("btn-wa");
-      if (bouton) { bouton.disabled = true; bouton.textContent = "⏳ Préparation…"; }
-      try {
-        await partager();
-      } finally {
-        // Le commerçant doit pouvoir réessayer : un partage annulé, une
-        // connexion coupée, et le bouton resterait mort.
-        if (bouton) { bouton.disabled = false; bouton.textContent = "📤 WhatsApp"; }
-      }
-    };
-  }
+  /* Après document.close() : les boutons n'existent qu'une fois la page
+     écrite. `w.gollamPartager` est conservé pour qui l'appellerait
+     encore, mais plus aucun bouton n'en dépend. */
+  brancherBarre(w, { partager });
 
   w.focus();
   return w;

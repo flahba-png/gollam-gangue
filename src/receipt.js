@@ -2,6 +2,7 @@ import { fmt, today, modePaiement, envoyerWhatsApp, PAYS } from "./theme";
 import { esc, escImage } from "./securite";
 import { extraireTVA } from "./taxes";
 
+import { brancherBarre, BLOQUEE } from "./impression";
 // Libellé du paiement : « Espèces » ou, si mixte, « Espèces 1 000 + Wave 1 000 »
 /* Repli du nom de boutique. Surtout PAS « GOLLAM » : le reçu part au client
    du commerçant, et Gollam n'a rien à faire sur le papier d'une autre
@@ -87,6 +88,9 @@ export const imprimerFacture = (log, boutique) => {
   const info = log.details_facture || { client: "Client Comptoir", article: log.texte, total: log.montant, reste: 0, type: "Vente Directe" };
   const mode = modePaiement(log.mode_paiement);
   const w = window.open("", "_blank", "width=380,height=600");
+  // Fenetre refusee par le telephone : on le dit au lieu de planter
+  // sur la ligne suivante. ouvrirImpression le faisait deja, pas les autres.
+  if (!w || !w.document) return BLOQUEE;
   w.document.write(`<html><head><title>Reçu</title><style>
     @page { size: 58mm auto; margin: 0; }
     body{font-family:'Courier New',monospace;padding:8px;width:54mm;margin:0 auto;color:#000;font-size:12px}
@@ -103,8 +107,8 @@ export const imprimerFacture = (log, boutique) => {
     @media print{.noprint{display:none!important}}
   </style></head><body>
     <div class="barre noprint">
-      <button onclick="window.close()">← Retour</button>
-      <button onclick="window.print()">🖨️ Imprimer</button>
+      <button id="btn-retour" type="button">← Retour</button>
+      <button id="btn-imprimer" type="button">🖨️ Imprimer</button>
     </div>
     <div class="h">${escImage(boutique?.logo) ? `<img src="${escImage(boutique.logo)}" alt="logo" style="max-width:120px;max-height:60px;object-fit:contain;margin:0 auto 6px;display:block" />` : `<div class="logo">${esc(nomDeBoutique(boutique).charAt(0))}</div>`}<div class="t">${esc(nomDeBoutique(boutique))}</div>
     <div class="i">${esc(boutique?.siege || boutique?.ville || "")}${(boutique?.siege || boutique?.ville) ? " — " : ""}${esc(PAYS.nom)}</div>
@@ -126,5 +130,9 @@ export const imprimerFacture = (log, boutique) => {
     <div class="f">Merci pour votre confiance !</div>
   </body></html>`);
   w.document.close();
+  /* Les boutons sont branches ICI, pas dans un attribut onclick :
+     l'en-tete `script-src 'self'` bloque le script en ligne, et la
+     fenetre about:blank herite de cette politique. */
+  brancherBarre(w);
   setTimeout(() => { w.focus(); w.print(); }, 400);
 };

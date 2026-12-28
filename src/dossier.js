@@ -1,6 +1,7 @@
 import { fmt, nb } from "./theme";
 import { esc } from "./securite";
 
+import { brancherBarre, BLOQUEE } from "./impression";
 // Dossier d'activité sur 12 mois — document à présenter à une microfinance,
 // une banque ou un partenaire.
 //
@@ -109,6 +110,9 @@ export const imprimerDossierActivite = (historique, credits, produits, boutique,
   ].filter(Boolean).join(" &nbsp;·&nbsp; ");
 
   const w = window.open("", "_blank", "width=860,height=960");
+  // Fenetre refusee par le telephone : on le dit au lieu de planter
+  // sur la ligne suivante. ouvrirImpression le faisait deja, pas les autres.
+  if (!w || !w.document) return BLOQUEE;
   w.document.write(`<html><head><title>Dossier d'activité — ${esc(boutique?.nom || "Boutique")}</title><style>
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{font-family:Arial,sans-serif;color:#222;max-width:780px;margin:auto;padding:30px}
@@ -138,9 +142,9 @@ export const imprimerDossierActivite = (historique, credits, produits, boutique,
     @media print{.noprint{display:none!important}}
   </style></head><body>
     <div class="barre noprint">
-      <button onclick="window.close()">← Retour</button>
+      <button id="btn-retour" type="button">← Retour</button>
       <span style="font-weight:bold">Dossier d'activité — 12 mois</span>
-      <button onclick="window.print()">🖨️ Imprimer / PDF</button>
+      <button id="btn-imprimer" type="button">🖨️ Imprimer / PDF</button>
     </div>
 
     <h1>${esc(boutique?.nom || "Boutique")}</h1>
@@ -195,5 +199,9 @@ export const imprimerDossierActivite = (historique, credits, produits, boutique,
     <div class="foot">Édité le ${new Date().toLocaleDateString("fr-FR")} · Gollam Platform</div>
   </body></html>`);
   w.document.close();
+  /* Les boutons sont branches ICI, pas dans un attribut onclick :
+     l'en-tete `script-src 'self'` bloque le script en ligne, et la
+     fenetre about:blank herite de cette politique. */
+  brancherBarre(w);
   setTimeout(() => { w.focus(); }, 300);
 };

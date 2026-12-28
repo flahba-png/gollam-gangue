@@ -1,6 +1,7 @@
 import { fmt, today, envoyerWhatsApp, envoyerSMS, PAYS } from "./theme";
 import { esc, escImage } from "./securite";
 
+import { brancherBarre, BLOQUEE } from "./impression";
 // Libellés affichés. L'identifiant en base reste "facture" : le renommer
 // casserait tous les documents déjà enregistrés.
 //
@@ -47,6 +48,9 @@ export const imprimerDocument = (doc, boutique, { partager = null } = {}) => {
   const titre = LIBELLE_DOC[doc.type] || "DOCUMENT";
   const avecPrix = doc.type !== "bon_livraison";
   const w = window.open("", "_blank", "width=800,height=900");
+  // Fenetre refusee par le telephone : on le dit au lieu de planter
+  // sur la ligne suivante. ouvrirImpression le faisait deja, pas les autres.
+  if (!w || !w.document) return BLOQUEE;
 
   const lignesHTML = (doc.lignes || []).map((l, i) => `
     <tr>
@@ -101,10 +105,10 @@ export const imprimerDocument = (doc, boutique, { partager = null } = {}) => {
     @media print{.noprint{display:none!important}}
   </style></head><body>
     <div class="barre noprint">
-      <button onclick="window.close()">← Retour</button>
+      <button id="btn-retour" type="button">← Retour</button>
       <span style="font-weight:bold">${esc(titre)} ${esc(doc.numero || "")}</span>
-      ${partager ? '<button id="btn-wa" onclick="window.gollamPartager && window.gollamPartager()">📤 WhatsApp</button>' : ""}
-      <button onclick="window.print()">🖨️ Imprimer</button>
+      ${partager ? '<button id="btn-wa" type="button">📤 WhatsApp</button>' : ""}
+      <button id="btn-imprimer" type="button">🖨️ Imprimer</button>
     </div>
     <div class="top">
       <div>${escImage(boutique?.logo) ? `<img src="${escImage(boutique.logo)}" alt="logo" style="max-width:140px;max-height:64px;object-fit:contain;float:left;margin-right:12px" />` : `<div class="logo">${esc((boutique?.nom || "G").charAt(0).toUpperCase())}</div>`}
@@ -128,6 +132,10 @@ export const imprimerDocument = (doc, boutique, { partager = null } = {}) => {
     <div class="foot">Merci pour votre confiance — ${esc(boutique?.nom || "Gollam")}${boutique?.rccm ? ` · RCCM ${esc(boutique.rccm)}` : ""}${boutique?.ncc ? ` · NCC ${esc(boutique.ncc)}` : ""}</div>
   </body></html>`);
   w.document.close();
+  /* Les boutons sont branches ICI, pas dans un attribut onclick :
+     l'en-tete `script-src 'self'` bloque le script en ligne, et la
+     fenetre about:blank herite de cette politique. */
+  brancherBarre(w, { partager });
 
   /* PLUS D'IMPRESSION AUTOMATIQUE. Elle se déclenchait seule après 400 ms.
      C'était déjà discutable — la boîte d'impression s'ouvrait par-dessus

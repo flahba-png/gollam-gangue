@@ -36,6 +36,9 @@ export const imprimerRapportMensuel = (historique, credits, boutique, moisISO) =
     <td style="text-align:right">${fmt(p.ca)}</td><td style="text-align:right">${fmt(Math.round(p.marge))}</td></tr>`).join("");
 
   const w = window.open("", "_blank", "width=800,height=900");
+  // Fenetre refusee par le telephone : on le dit au lieu de planter
+  // sur la ligne suivante. ouvrirImpression le faisait deja, pas les autres.
+  if (!w || !w.document) return BLOQUEE;
   w.document.write(`<html><head><title>Rapport ${esc(label)} — ${esc(boutique?.nom || "")}</title><style>
     body{font-family:Arial,sans-serif;color:#222;max-width:700px;margin:auto;padding:30px}
     h1{font-size:20px;margin:0} .sub{color:#666;font-size:13px;margin-bottom:20px}
@@ -54,9 +57,9 @@ export const imprimerRapportMensuel = (historique, credits, boutique, moisISO) =
     @media print{.noprint{display:none!important}}
   </style></head><body>
     <div class="barre noprint">
-      <button onclick="window.close()">← Retour</button>
+      <button id="btn-retour" type="button">← Retour</button>
       <span style="font-weight:bold">Rapport mensuel</span>
-      <button onclick="window.print()">🖨️ Imprimer / PDF</button>
+      <button id="btn-imprimer" type="button">🖨️ Imprimer / PDF</button>
     </div>
     <h1>${esc(boutique?.nom || "Boutique")} — Rapport mensuel</h1>
     <div class="sub">${esc(label)} · ${esc(boutique?.ville || "")}${boutique?.rccm ? " · RCCM " + esc(boutique.rccm) : ""}</div>
@@ -72,6 +75,10 @@ export const imprimerRapportMensuel = (historique, credits, boutique, moisISO) =
     <div class="foot">Généré par Gollam le ${new Date().toLocaleDateString("fr-FR")} · ${k.nbVentes} vente(s) sur la période</div>
   </body></html>`);
   w.document.close();
+  /* Les boutons sont branches ICI, pas dans un attribut onclick :
+     l'en-tete `script-src 'self'` bloque le script en ligne, et la
+     fenetre about:blank herite de cette politique. */
+  brancherBarre(w);
   setTimeout(() => { w.focus(); w.print(); }, 400);
 };
 
@@ -119,7 +126,7 @@ export const envoyerRapportWhatsApp = (historique, credits, boutique, moisISO, p
 import {
   PERIODES, filtrerPeriode, topArticles, parModeReglement, totalPeriode,
 } from "./graphiques";
-import { ouvrirImpression } from "./impression";
+import { ouvrirImpression, brancherBarre, BLOQUEE } from "./impression";
 
 /* Styles communs aux deux rapports. Noir sur blanc : un rapport s'imprime
    souvent sur une imprimante d'occasion dont la cartouche couleur est

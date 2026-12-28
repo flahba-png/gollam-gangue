@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import fs from "node:fs";
-import { ouvrirImpression, barreRetour, stylesBarre, BLOQUEE } from "../impression";
+import { ouvrirImpression, barreRetour, stylesBarre, BLOQUEE, brancherBarre } from "../impression";
 
 /* « Dans le suivi client, quand je tape sur l'état, ça donne un fichier
    PDF, mais il n'y a pas un bouton de retour. » — 11 déc. 2026.
@@ -28,12 +28,59 @@ const brancher = (f) => {
 
 describe("la barre de retour", () => {
   it("contient un bouton qui ferme la fenêtre", () => {
-    expect(barreRetour("Titre")).toContain('onclick="window.close()"');
+    expect(barreRetour("Titre")).toContain('id="btn-retour"');
     expect(barreRetour("Titre")).toContain("← Retour");
   });
 
   it("propose aussi d'imprimer — c'est le commerçant qui décide", () => {
-    expect(barreRetour("Titre")).toContain('onclick="window.print()"');
+    expect(barreRetour("Titre")).toContain('id="btn-imprimer"');
+  });
+
+  it("NE MET AUCUN GESTIONNAIRE DANS L'ATTRIBUT", () => {
+    /* LE DÉFAUT DU 28 DÉCEMBRE 2026, retourné en garde-fou.
+
+       Ces boutons portaient onclick="window.print()". L'en-tête de
+       sécurité du 11 décembre pose `script-src 'self'` SANS
+       'unsafe-inline' ; une fenêtre about:blank hérite de cette
+       politique ; le navigateur bloquait donc chaque gestionnaire. La
+       fenêtre s'ouvrait, le reçu s'affichait, et plus rien ne
+       répondait — douze boutons, cinq fichiers, dix-sept jours.
+
+       Ce test échouait AVANT le correctif en exigeant l'inverse : il
+       protégeait le défaut. Il le verrouille désormais. */
+    const barre = barreRetour("Titre", true);
+    expect(barre).not.toMatch(/onclick=/);
+    expect(barre).not.toMatch(/on[a-z]+\s*=\s*["']/i);
+    // Et les boutons ne soumettent aucun formulaire au passage.
+    expect(barre).toContain('type="button"');
+  });
+
+  it("branche les trois boutons sur la vraie fenêtre", () => {
+    /* Le remède : les gestionnaires sont attachés DEPUIS l'application,
+       qui est du script autorisé, une fois la page écrite. */
+    const clics = {};
+    const faux = {
+      close: vi.fn(), print: vi.fn(), focus: vi.fn(),
+      document: {
+        getElementById: (id) => ({
+          addEventListener: (_e, fn) => { clics[id] = fn; },
+          set disabled(_v) {}, set textContent(_v) {},
+        }),
+      },
+    };
+    expect(brancherBarre(faux)).toBe(true);
+    clics["btn-retour"]();
+    expect(faux.close).toHaveBeenCalled();
+    clics["btn-imprimer"]();
+    expect(faux.print).toHaveBeenCalled();
+  });
+
+  it("ne fait pas planter l'ouverture si la fenêtre est bizarre", () => {
+    // Perdre la barre d'outils est fâcheux ; perdre le reçu entier
+    // parce qu'on a voulu la brancher serait pire.
+    expect(brancherBarre(null)).toBe(false);
+    expect(brancherBarre({})).toBe(false);
+    expect(brancherBarre({ document: {} })).toBe(false);
   });
 
   it("ne salit pas la feuille donnée au client", () => {
