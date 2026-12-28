@@ -4,7 +4,7 @@ import { fusionnerParTel } from "./clients";
 import { construireSauvegarde, messageSauvegarde } from "./sauvegarde";
 import { lireTout } from "./pagination";
 import { echapperLike } from "./like";
-import { trouverArticleParNom, raisonIntrouvable } from "./articleParNom";
+import { trouverArticle, trouverArticleParNom, raisonIntrouvable } from "./articleParNom";
 import { sessionDeSecours } from "./session";
 import { preparerInsertions, resumeRestauration, TABLES_RESTAURATION, norm } from "./restauration";
 import { C, fmt, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE, styleCarte, isoVersFr } from "./theme";
@@ -1071,7 +1071,7 @@ export default function App() {
     const aRendre = lignesRetour.filter(l => l.qte);
     const resolusRetour = [];
     for (const l of aRendre) {
-      const r = await trouverArticleParNom(uid, l.nom);
+      const r = await trouverArticle({ boutiqueId: uid, id: l.produitId, nom: l.nom, marque: l.marque });
       const pourquoi = raisonIntrouvable(r, l.nom);
       // « absent du catalogue » reste permis : on recréera la ligne plus bas,
       // c'est le cas d'un article supprimé depuis la vente. L'ambiguïté et la
@@ -1279,7 +1279,7 @@ export default function App() {
       if (!id) {
         // Échouait déjà fermé, mais annonçait « introuvable » pour un
         // article bien présent, en double. On dit la vraie raison.
-        const r = await trouverArticleParNom(uid, e.nom, "id");
+        const r = await trouverArticle({ boutiqueId: uid, nom: e.nom, marque: e.marque, colonnes: "id" });
         const pourquoi = raisonIntrouvable(r, e.nom);
         if (pourquoi) { setStatut(`❌ ${pourquoi}. RIEN n'a été modifié.`); return; }
         id = r.produit?.id || null;
@@ -1473,7 +1473,7 @@ export default function App() {
            de livraison, qui la rend proprement. */
         const vientDunDocument = Boolean(h.details_facture?.document);
         for (const l of (vientDunDocument ? [] : h.details_facture?.lignes || [])) {
-          const r = await trouverArticleParNom(uid, l.nom, "id, stock");
+          const r = await trouverArticle({ boutiqueId: uid, id: l.produitId, nom: l.nom, marque: l.marque, colonnes: "id, stock" });
           const pourquoi = raisonIntrouvable(r, l.nom);
           if (pourquoi) stockRates.push(pourquoi);
           else {
@@ -1529,7 +1529,7 @@ export default function App() {
       } else if (h.type === "retour") {
         // Le retour avait ré-ajouté le stock → on le retire
         for (const l of (h.details_facture?.lignes || [])) {
-          const r = await trouverArticleParNom(uid, l.nom, "id, stock");
+          const r = await trouverArticle({ boutiqueId: uid, id: l.produitId, nom: l.nom, marque: l.marque, colonnes: "id, stock" });
           const pourquoi = raisonIntrouvable(r, l.nom);
           if (pourquoi) stockRates.push(pourquoi);
           else {

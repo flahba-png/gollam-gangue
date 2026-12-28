@@ -9,6 +9,8 @@
    Ces tests gardent la règle : on ne devine pas lequel des deux articles
    reçoit la marchandise — on refuse et on dit quoi corriger. */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 
 const etat = { lignes: [], erreur: null, inserts: [], updates: [] };
 
@@ -16,9 +18,21 @@ vi.mock("../supabase", () => ({
   supabase: {
     from: (table) => {
       const b = {};
-      b.select = () => b; b.eq = () => b; b.ilike = () => b; b.order = () => b;
-      b.in = () => b; b.gte = () => b; b.limit = () => b;
-      b.maybeSingle = async () => ({ data: null, error: null });
+      b._filtres = {};
+      b.select = () => b;
+      b.eq = (col, val) => { b._filtres[col] = val; return b; };
+      b.ilike = (col, val) => { b._filtres[col] = String(val || "").replace(/\\/g, ""); return b; };
+      b.order = () => b; b.in = () => b; b.gte = () => b; b.limit = () => b;
+      /* `retirerDuStock` relit l'article par son id avec maybeSingle() :
+         le simulateur doit le rendre, sinon la vente échoue sur
+         « produit introuvable » pour une raison qui n'est pas celle du
+         test. */
+      b.maybeSingle = async () => {
+        if (table === "produits" && b._filtres.id) {
+          return { data: etat.lignes.find(p => p.id === b._filtres.id) || null, error: null };
+        }
+        return { data: null, error: null };
+      };
       b.single = async () => ({ data: { id: 1 }, error: null });
       b.insert = (row) => {
         etat.inserts.push({ table, row });
@@ -34,7 +48,14 @@ vi.mock("../supabase", () => ({
       };
       b.then = (f) => {
         if (table === "produits") {
-          return Promise.resolve({ data: etat.lignes, error: etat.erreur }).then(f);
+          let lignes = etat.lignes;
+          // On imite la vraie base : l'id et la marque filtrent pour de bon.
+          if (b._filtres.id) lignes = lignes.filter(p => p.id === b._filtres.id);
+          if (b._filtres.marque) {
+            const m = String(b._filtres.marque).toLowerCase();
+            lignes = lignes.filter(p => String(p.marque || "").toLowerCase() === m);
+          }
+          return Promise.resolve({ data: lignes, error: etat.erreur }).then(f);
         }
         return Promise.resolve({ data: [], error: null }).then(f);
       };
@@ -43,7 +64,7 @@ vi.mock("../supabase", () => ({
   },
 }));
 
-import { trouverArticleParNom, raisonIntrouvable } from "../articleParNom";
+import { trouverArticle, trouverArticleParNom, raisonIntrouvable } from "../articleParNom";
 import { ecrireOperation } from "../operations";
 
 const ARTICLE = { id: "p1", nom: "CASQUE SONLINK", stock: 10, prix_achat: 3000, prix_vente: 5000 };
@@ -167,5 +188,99 @@ describe("une entrée de stock ne crée pas une ligne de plus", () => {
       "b1", "Amadou");
     expect(r.ok).toBe(false);
     expect(etat.inserts.filter(i => i.table === "produits")).toHaveLength(0);
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════
+   LE MÊME NOM, DEUX MARQUES — 28 décembre 2026.
+
+   Remarque du patron : « il y a des articles qui peuvent porter le même
+   nom mais de marque différente. » Un PATIN SONLINK et un PATIN HAOJUE
+   sont DEUX pièces, à deux prix, chez deux fournisseurs. Refuser la
+   vente serait aussi faux que de prendre l'une pour l'autre.
+
+   La sortie n'était pas de mieux deviner, mais d'arrêter de deviner :
+   la saisie transmet déjà `produitId`, et chaque ligne de facture
+   l'enregistre. Le code le jetait pour chercher le nom. */
+describe("deux marques pour un même nom", () => {
+  const SONLINK = { id: "p1", nom: "PATIN", marque: "SONLINK", stock: 10, prix_achat: 3000, prix_vente: 5000 };
+  const HAOJUE = { id: "p2", nom: "PATIN", marque: "HAOJUE", stock: 4, prix_achat: 2000, prix_vente: 3500 };
+
+  it("l'identifiant tranche, sans regarder le nom", async () => {
+    etat.lignes = [SONLINK, HAOJUE];
+    const r = await trouverArticle({ boutiqueId: "b1", id: "p2", nom: "PATIN" });
+    expect(r.produit?.marque).toBe("HAOJUE");
+    expect(r.plusieurs).toBe(false);
+  });
+
+  it("l'identifiant retrouve un article RENOMMÉ depuis la vente", async () => {
+    // Aucune recherche par nom ne sait faire ça.
+    etat.lignes = [{ ...SONLINK, nom: "PATIN AVANT CD110" }];
+    const r = await trouverArticle({ boutiqueId: "b1", id: "p1", nom: "PATIN" });
+    expect(r.produit?.id).toBe("p1");
+  });
+
+  it("à défaut d'identifiant, la marque départage", async () => {
+    etat.lignes = [SONLINK, HAOJUE];
+    const r = await trouverArticle({ boutiqueId: "b1", nom: "PATIN", marque: "HAOJUE" });
+    expect(r.produit?.id).toBe("p2");
+    expect(r.plusieurs).toBe(false);
+  });
+
+  it("sans identifiant NI marque, on refuse de choisir au hasard", async () => {
+    etat.lignes = [SONLINK, HAOJUE];
+    const r = await trouverArticle({ boutiqueId: "b1", nom: "PATIN" });
+    expect(r.plusieurs).toBe(true);
+    expect(r.produit).toBe(null);
+  });
+
+  it("le message parle de marque, puisque c'est elle qui manque", () => {
+    const m = raisonIntrouvable({ produit: null, plusieurs: true }, "PATIN");
+    expect(m).toMatch(/marques différentes/i);
+  });
+
+  it("un identifiant disparu du catalogue retombe sur le nom", async () => {
+    // L'article a été supprimé depuis la vente : on ne déclare pas forfait.
+    etat.lignes = [SONLINK];
+    const r = await trouverArticle({ boutiqueId: "b1", id: "parti", nom: "PATIN" });
+    expect(r.produit?.id).toBe("p1");
+  });
+
+  it("une vente avec identifiant passe malgré l'homonyme", async () => {
+    etat.lignes = [SONLINK, HAOJUE];
+    const r = await ecrireOperation(
+      { action: "vente", lignes: [{ produitId: "p2", nom: "PATIN", quantite: 1, prixVente: 3500 }], modePaiement: "especes" },
+      "b1", "Amadou");
+    expect(r.ok).toBe(true);
+  });
+
+  it("une vente SANS identifiant sur un homonyme reste refusée", async () => {
+    // Ligne ancienne ou saisie texte : on ne prend pas une marque pour l'autre.
+    etat.lignes = [SONLINK, HAOJUE];
+    const r = await ecrireOperation(
+      { action: "vente", lignes: [{ nom: "PATIN", quantite: 1, prixVente: 3500 }], modePaiement: "especes" },
+      "b1", "Amadou");
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe("le catalogue et la facture gardent de quoi désambiguïser", () => {
+  const lire = (f) => fs.readFileSync(path.join(process.cwd(), f), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+  it("le panneau de retour ne jette plus produitId", () => {
+    // Il recopiait { nom, pu, qte } et perdait l'identifiant que la
+    // facture portait : le retour repartait chercher par le nom.
+    expect(lire("src/components/Historique.jsx")).toMatch(/produitId: l\.produitId/);
+  });
+
+  it("la vente cherche par identifiant avant le nom", () => {
+    expect(lire("src/operations.js")).toMatch(/trouverArticle\(\{ boutiqueId: uid, id: l\.produitId/);
+  });
+
+  it("le catalogue accepte le même nom sous une autre marque", () => {
+    const src = lire("src/components/Stock.jsx");
+    // Le refus ne porte plus sur le nom seul, mais sur nom ET marque.
+    expect(src).toMatch(/memeNom\.some\(p => \(p\.marque \|\| ""\)/);
   });
 });

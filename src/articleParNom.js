@@ -38,16 +38,55 @@ import { echapperLike } from "./like";
    savoir qu'il y a ambiguïté, sans rapporter 400 articles ni faire
    échouer la requête. */
 
-export const trouverArticleParNom = async (boutiqueId, nom, colonnes = "*") => {
+/* L'IDENTIFIANT D'ABORD, LE NOM SEULEMENT S'IL LE FAUT.
+   28 décembre 2026, après une remarque du patron : « il y a des articles
+   qui peuvent porter le même nom mais de marque différente. »
+
+   C'est vrai, c'est légitime, et ça condamnait la règle écrite plus haut :
+   deux « PATIN » de marques différentes sont DEUX articles, pas une erreur
+   de catalogue. Refuser la vente serait aussi faux que l'accepter au
+   hasard.
+
+   Or l'information manquante était déjà là. La saisie transmet
+   `produitId` pour chaque ligne du panier, et chaque ligne de facture
+   l'enregistre. Le code le jetait pour rechercher le nom — on tenait la
+   clé et on cherchait par la serrure.
+
+   Avec l'identifiant il n'y a plus d'ambiguïté du tout : deux marques se
+   distinguent, et un article RENOMMÉ depuis la vente se retrouve quand
+   même, ce qu'aucune recherche par nom ne sait faire.
+
+   Le nom reste le dernier recours — pour les lignes anciennes écrites
+   avant que `produitId` existe, et pour les transferts, qui ne gardent
+   que `produit_nom`. Là, et là seulement, l'ambiguïté se rapporte. */
+export const trouverArticle = async ({ boutiqueId, id, nom, marque, colonnes = "*" }) => {
+  if (id) {
+    const { data, error } = await supabase.from("produits")
+      .select(colonnes).eq("id", id).limit(1);
+    if (error) return { produit: null, plusieurs: false, erreur: error.message };
+    const p = (data || [])[0];
+    // L'article a pu être supprimé du catalogue depuis la vente : on
+    // retombe alors sur le nom, au lieu de déclarer forfait.
+    if (p) return { produit: p, plusieurs: false, erreur: null };
+  }
+  return await trouverArticleParNom(boutiqueId, nom, colonnes, marque);
+};
+
+export const trouverArticleParNom = async (boutiqueId, nom, colonnes = "*", marque = null) => {
   const recherche = String(nom || "").trim();
   if (!boutiqueId || !recherche) {
     return { produit: null, plusieurs: false, erreur: null };
   }
-  const { data, error } = await supabase.from("produits")
+  let q = supabase.from("produits")
     .select(colonnes)
     .eq("boutique_id", boutiqueId)
-    .ilike("nom", echapperLike(recherche))
-    .limit(2);
+    .ilike("nom", echapperLike(recherche));
+  /* LA MARQUE DÉPARTAGE DEUX HOMONYMES. Un « PATIN » SONLINK et un
+     « PATIN » HAOJUE sont deux articles : quand l'appelant sait de
+     laquelle il parle, on ne lui rend pas une ambiguïté. */
+  const m = String(marque || "").trim();
+  if (m) q = q.ilike("marque", echapperLike(m));
+  const { data, error } = await q.limit(2);
 
   if (error) return { produit: null, plusieurs: false, erreur: error.message };
 
@@ -62,6 +101,6 @@ export const trouverArticleParNom = async (boutiqueId, nom, colonnes = "*") => {
 export const raisonIntrouvable = (r, nom) => {
   if (!r || r.produit) return null;
   if (r.erreur) return `« ${nom} » : le catalogue n'a pas répondu (${r.erreur})`;
-  if (r.plusieurs) return `« ${nom} » : deux articles portent ce nom, corrige le catalogue`;
+  if (r.plusieurs) return `« ${nom} » : deux articles portent ce nom (marques différentes ?), précise lequel dans le catalogue`;
   return `« ${nom} » : article absent du catalogue`;
 };

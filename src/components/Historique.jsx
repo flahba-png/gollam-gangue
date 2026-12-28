@@ -70,7 +70,13 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
   };
 
   const validerRetour = (h) => {
-    const lignes = (h.details_facture?.lignes || []).map((l, i) => ({ nom: l.nom, pu: l.pu, qte: Math.min(parseInt(retourQtes[i]) || 0, l.qte) }));
+    /* ON GARDE `produitId`. La facture le porte depuis toujours, et cette
+       ligne le jetait : le retour repartait alors chercher l'article par
+       son NOM, donc se perdait dès que deux marques le partagent. */
+    const lignes = (h.details_facture?.lignes || []).map((l, i) => ({
+      produitId: l.produitId || null, nom: l.nom, marque: l.marque || null, pu: l.pu,
+      qte: Math.min(parseInt(retourQtes[i]) || 0, l.qte),
+    }));
     onRetour(h, lignes);
     setRetourId(null); setRetourQtes({});
   };

@@ -3,7 +3,7 @@ import { fmt, todayISO, heure, isoVersFr } from "./theme";
 import { noterEtape, etapeFaite, oublierOperation } from "./idempotence";
 import { estPanneReseau } from "./reseau";
 import { echapperLike } from "./like";
-import { trouverArticleParNom } from "./articleParNom";
+import { trouverArticle, trouverArticleParNom } from "./articleParNom";
 
 // Date métier d'une opération : celle que la boutique a saisie si elle est
 // valide et pas dans le futur, sinon aujourd'hui. On ne fait jamais confiance
@@ -133,7 +133,10 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
          stock » d'un article posé sur l'étagère. Le commerçant le
          cherchait au catalogue, l'y trouvait, et ne comprenait pas.
          On refuse toujours la vente, mais on dit QUOI corriger. */
-      const trouve = await trouverArticleParNom(uid, l.nom);
+      /* L'IDENTIFIANT VIENT DU PANIER (SaisieForm) : il lève toute
+         ambiguïté entre deux marques du même nom, et retrouve un article
+         renommé. Le nom ne sert que de filet. */
+      const trouve = await trouverArticle({ boutiqueId: uid, id: l.produitId, nom: l.nom, marque: l.marque });
       if (trouve.erreur) return { ok: false, err: `Le catalogue n'a pas répondu pour "${l.nom}" (${trouve.erreur}). Réessaie.` };
       if (trouve.plusieurs) return { ok: false, err: `Deux articles portent le nom "${l.nom}" : corrige le catalogue (garde une seule ligne) avant de le vendre.` };
       const produit = trouve.produit;

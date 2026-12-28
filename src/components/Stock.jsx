@@ -217,8 +217,27 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   const creerProduit = async () => {
     const nom = (nouveau.nom || "").trim();
     if (!nom) { onStatut && onStatut("Donne un nom au produit."); return; }
-    if (produits.some(p => (p.nom || "").trim().toLowerCase() === nom.toLowerCase())) {
-      onStatut && onStatut(`ℹ️ « ${nom} » existe déjà dans le catalogue.`); return;
+    /* LE MÊME NOM AVEC UNE AUTRE MARQUE, C'EST UN AUTRE ARTICLE.
+       28 décembre 2026, sur la remarque du patron : « il y a des articles
+       qui peuvent porter le même nom mais de marque différente. »
+
+       Cette garde refusait le nom seul : impossible d'avoir un PATIN
+       SONLINK et un PATIN HAOJUE au catalogue, alors que ce sont deux
+       pièces différentes, à deux prix, chez deux fournisseurs. Le
+       commerçant contournait en bricolant le nom, ou l'article entrait
+       par une autre porte (import, livraison, transfert) qui, elle, ne
+       vérifiait rien.
+
+       On ne refuse donc plus que le VRAI doublon — même nom ET même
+       marque. Le même nom sous une autre marque passe, et le stock le
+       retrouve par son identifiant, jamais par son nom (articleParNom.js). */
+    const marqueSaisie = (nouveau.marque || "").trim().toLowerCase();
+    const memeNom = produits.filter(p => (p.nom || "").trim().toLowerCase() === nom.toLowerCase());
+    if (memeNom.some(p => (p.marque || "").trim().toLowerCase() === marqueSaisie)) {
+      onStatut && onStatut(marqueSaisie
+        ? `ℹ️ « ${nom} » de la marque ${(nouveau.marque || "").trim()} existe déjà dans le catalogue.`
+        : `ℹ️ « ${nom} » existe déjà dans le catalogue. Précise une marque si c'est un autre article.`);
+      return;
     }
     setSauvegarde(true);
     const { error } = await supabase.from("produits").insert({
