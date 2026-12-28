@@ -56,6 +56,21 @@ describe("un fichier statique absent répond 404", () => {
     expect(worker).toMatch(/status: 404/);
   });
 
+  it("et dit lui-même qu'il est inerte tant que /assets/* n'est pas routé", () => {
+    /* Ce test lie deux fichiers exprès. Le branchement 404 ne s'exécute
+       que si wrangler.jsonc envoie /assets/* au Worker — sinon le
+       routeur de Cloudflare répond avant lui. Si quelqu'un ajoute un
+       jour /assets/* à run_worker_first, cette assertion tombe et
+       l'oblige à relire l'avertissement. */
+    const cfg = lire("wrangler.jsonc");
+    const routeDAbord = /"run_worker_first"\s*:\s*\[([^\]]*)\]/.exec(cfg);
+    expect(routeDAbord).not.toBeNull();
+    const inerte = !routeDAbord[1].includes("/assets/");
+    expect(inerte).toBe(true);
+    // Et le code le dit, pour qui le lit sans lancer les tests.
+    expect(lire("worker/index.js")).toMatch(/INERTE EN PRODUCTION/);
+  });
+
   it("le repli page-unique reste intact pour les routes de l'app", () => {
     // /credits et /stock doivent toujours recevoir index.html.
     expect(worker).toMatch(/env\.ASSETS\.fetch\(request\)/);

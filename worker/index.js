@@ -201,6 +201,19 @@ export default {
 
     /* UN FICHIER ABSENT DOIT LE DIRE — 28 décembre 2026.
 
+       ATTENTION, CE BRANCHEMENT EST INERTE EN PRODUCTION, et c'est
+       voulu. `run_worker_first` ne nomme que /tuiles/* : le routeur de
+       fichiers de Cloudflare répond pour tout le reste AVANT que ce
+       code ne soit appelé, repli page-unique compris. Vérifié sur le
+       site déployé — /assets/nexistepas renvoie toujours 200 + html.
+
+       Le rendre vivant demanderait d'ajouter /assets/* à cette liste,
+       donc de faire passer chaque fichier JS et CSS par le Worker, pour
+       les 21 boutiques. Ce 404 n'a qu'une valeur de diagnostic : il ne
+       vaut pas ce prix. On le garde écrit pour le jour où un /assets/*
+       y entrerait, et pour que la raison soit lisible ici.
+
+
        Le repli page-unique sert index.html pour toute adresse inconnue.
        C'est juste pour les routes de l'application (/credits, /stock),
        et faux pour /assets/ : rien n'y est une page. MapLibre y
