@@ -5,7 +5,7 @@ import { Icone } from "../icones";
 import { t } from "../i18n";
 import { aReassortir, seuilDe } from "../reassort";
 import { supabase } from "../supabase";
-import { echapperLike } from "../like";
+import { trouverArticleParNom, raisonIntrouvable } from "../articleParNom";
 
 export default function Fournisseurs({ produits, boutiqueActive, boutiqueIds = null, nomsBoutiques = {}, onRefresh, onStatut, boutique }) {
   const [fournisseurs, setFournisseurs] = useState([]);
@@ -124,12 +124,15 @@ export default function Fournisseurs({ produits, boutiqueActive, boutiqueIds = n
          « reçu », et TOUT LE STOCK EST COMPTÉ DEUX FOIS. */
     const rates = [];
     for (const l of cmd.lignes) {
-      const { data: existant } = await supabase.from("produits")
-        .select("*").eq("boutique_id", boutiqueActive.id).ilike("nom", echapperLike(l.nom)).maybeSingle();
+      /* Même défaut qu'aux bons de commande : la recherche ratée créait
+         une ligne de plus au lieu de prévenir. Voir articleParNom.js. */
+      const r = await trouverArticleParNom(boutiqueActive.id, l.nom);
+      if (r.erreur || r.plusieurs) { rates.push(raisonIntrouvable(r, l.nom)); continue; }
+      const existant = r.produit;
       const { error } = existant
         ? await supabase.from("produits").update({ stock: (existant.stock || 0) + l.quantite }).eq("id", existant.id)
         : await supabase.from("produits").insert({ boutique_id: boutiqueActive.id, nom: l.nom, prix_achat: l.prix_achat || 0, prix_vente: 0, stock: l.quantite });
-      if (error) rates.push(l.nom);
+      if (error) rates.push(`« ${l.nom} » : ${error.message}`);
     }
 
     const { error: errStatut } = await supabase.from("commandes").update({ statut: "recue" }).eq("id", cmd.id);

@@ -5,17 +5,22 @@ import userEvent from "@testing-library/user-event";
 // Quelle table refuse l'écriture, pour ce test-ci.
 let tableQuiEchoue = null;
 
+const ARTICLE = { id: "pd", stock: 3, nom: "PATIN CD110", prix_achat: 500, prix_vente: 1000 };
+
 vi.mock("../supabase", () => ({
   supabase: {
     from: (table) => {
       const rate = () => tableQuiEchoue === table;
       const b = {
         select: () => b, eq: () => b, ilike: () => b, order: () => b,
+        // `.limit()` : la recherche d'article passe par src/articleParNom.js
+        // depuis le 28 déc. 2026, et demande deux lignes au lieu d'une.
+        limit: () => b,
         insert: () => b, update: () => b, delete: () => b,
-        maybeSingle: async () => ({ data: { id: "pd", stock: 3, nom: "PATIN CD110" }, error: null }),
+        maybeSingle: async () => ({ data: ARTICLE, error: null }),
         then: (r) => Promise.resolve(rate()
           ? { data: null, error: { message: "réseau coupé" } }
-          : { data: [{ id: "x" }], error: null }).then(r),
+          : { data: table === "produits" ? [ARTICLE] : [{ id: "x" }], error: null }).then(r),
       };
       return b;
     },

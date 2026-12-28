@@ -122,9 +122,17 @@ describe("App.jsx : les écritures de stock ne repartent pas en silence", () => 
     const s = src();
     const i = s.indexOf("const stockRates = []");
     expect(i).toBeGreaterThan(-1);
-    // Les quatre réajustements (transfert, vente, retour, ajout) sont couverts.
+    /* Les quatre réajustements (transfert, vente, retour, ajout) sont
+       couverts, et chacun rapporte DEUX pannes depuis le 28 déc. 2026 :
+       l'échec d'écriture, comme avant, ET l'échec de LECTURE — un nom
+       porté par deux articles faisait sauter la correction en silence
+       (voir src/articleParNom.js). D'où huit signalements pour quatre
+       sites. */
     const bloc = s.slice(i, s.indexOf("setStatut(stockRates.length"));
-    expect((bloc.match(/stockRates\.push/g) || []).length).toBe(4);
+    expect((bloc.match(/stockRates\.push/g) || []).length).toBe(8);
+    // Et plus aucun site ne se contente d'un « if (p) » muet.
+    expect(bloc).not.toMatch(/maybeSingle\(\);\s*\n\s*if \(p\) \{/);
+    expect((bloc.match(/raisonIntrouvable\(/g) || []).length).toBe(4);
   });
 
   it("l'adresse e-mail est échappée avant de réclamer une invitation", () => {

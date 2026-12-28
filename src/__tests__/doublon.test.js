@@ -35,8 +35,14 @@ const faireRequete = (table) => {
         ecritures.push({ table, type: derniere, charge });
         if (table === "historique" && charge?.op_id) dejaEnBase.add(charge.op_id);
       }
-      if (table === "produits" && derniere === "select") {
-        return Promise.resolve({ data: [{ id: "p1", stock: 100 }], error: null }).then(resoudre);
+      /* `select()` ne marque rien : une recherche d'article arrive donc
+         ici avec `derniere` à null. Depuis le 28 déc. 2026 elle passe par
+         .limit(2) (src/articleParNom.js) et doit rendre l'article ENTIER. */
+      if (table === "produits" && (derniere === "select" || derniere === null)) {
+        return Promise.resolve({
+          data: [{ id: "p1", nom: "PATIN CD110", stock: 100, prix_achat: 500, prix_vente: 1000 }],
+          error: null,
+        }).then(resoudre);
       }
       return Promise.resolve({ data: [{ id: "x1" }], error: null }).then(resoudre);
     },

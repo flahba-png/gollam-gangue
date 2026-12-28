@@ -5,7 +5,7 @@ import { supabase } from "../supabase";
 import CatalogueArticles from "./CatalogueArticles";
 import { msgErreur } from "../erreurs";
 import { estIndisponible, estLocal, lireLocal, ajouterLocal, majLocal, fusionnerLocal } from "../fallback";
-import { echapperLike } from "../like";
+import { trouverArticleParNom, raisonIntrouvable } from "../articleParNom";
 
 // Bons de commande d'achat : en-tête (fournisseur, prévu le) + lignes (article, qté, prix),
 // avec réception (totale ou partielle) qui ajoute au stock.
@@ -116,11 +116,20 @@ export default function BonsCommande({ produits, vignettes = {}, avecVoix, charg
       const recu = Math.min(parseInt(recQtes[i]) || 0, (l.qte || 0) - (l.qte_recue || 0));
       let entre = recu;
       if (recu > 0) {
-        const { data: prod } = await supabase.from("produits").select("id, stock").eq("boutique_id", boutiqueId).ilike("nom", echapperLike(l.nom)).maybeSingle();
-        const { error: eStock } = prod
-          ? await supabase.from("produits").update({ stock: (prod.stock || 0) + recu, ...(l.prix ? { prix_achat: l.prix } : {}) }).eq("id", prod.id)
-          : await supabase.from("produits").insert({ boutique_id: boutiqueId, nom: l.nom, prix_achat: l.prix || 0, prix_vente: 0, stock: recu });
-        if (eStock) { rates.push(l.nom); entre = 0; }
+        /* DEUX ARTICLES DU MÊME NOM NE DOIVENT PAS EN FAIRE UN TROISIÈME.
+           La recherche échouait en silence, la branche « inconnu »
+           insérait une ligne de plus, et la réception suivante
+           recommençait. Voir src/articleParNom.js. */
+        const r = await trouverArticleParNom(boutiqueId, l.nom, "id, stock");
+        if (r.erreur || r.plusieurs) {
+          rates.push(raisonIntrouvable(r, l.nom)); entre = 0;
+        } else {
+          const prod = r.produit;
+          const { error: eStock } = prod
+            ? await supabase.from("produits").update({ stock: (prod.stock || 0) + recu, ...(l.prix ? { prix_achat: l.prix } : {}) }).eq("id", prod.id)
+            : await supabase.from("produits").insert({ boutique_id: boutiqueId, nom: l.nom, prix_achat: l.prix || 0, prix_vente: 0, stock: recu });
+          if (eStock) { rates.push(`« ${l.nom} » : ${eStock.message}`); entre = 0; }
+        }
       }
       nouvellesLignes.push({ ...l, qte_recue: (l.qte_recue || 0) + entre });
     }

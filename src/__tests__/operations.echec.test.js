@@ -7,6 +7,8 @@ let tableQuiEchoue = null;
 // Faux client Supabase : chaîne d'appels fluide, « awaitable » à n'importe
 // quel maillon, comme le vrai. `tableQuiEchoue` fait rater les écritures
 // d'une seule table.
+const ARTICLE = { id: "p1", stock: 100, prix_achat: 500, prix_vente: 1000, nom: "PATIN CD110" };
+
 const faireRequete = (table) => {
   const echec = () => tableQuiEchoue === table;
   let derniere = null;                       // "insert" | "update" | "select"
@@ -21,12 +23,18 @@ const faireRequete = (table) => {
     update() { derniere = "update"; return b; },
     delete() { derniere = "delete"; return b; },
     async maybeSingle() {
-      return { data: { id: "p1", stock: 100, prix_achat: 500, prix_vente: 1000, nom: "PATIN CD110" }, error: null };
+      return { data: ARTICLE, error: null };
     },
+    // La recherche d'article par nom demande deux lignes depuis le
+    // 28 déc. 2026 (src/articleParNom.js) au lieu d'un maybeSingle().
+    limit() { derniere = "select"; return b; },
     // Rend l'objet « awaitable » où qu'on s'arrête dans la chaîne.
     then(resoudre) {
       if (derniere === "insert" && echec()) {
         return Promise.resolve({ data: null, error: { message: "réseau coupé" } }).then(resoudre);
+      }
+      if (table === "produits") {
+        return Promise.resolve({ data: [ARTICLE], error: null }).then(resoudre);
       }
       return Promise.resolve({ data: [{ id: "p1" }], error: null }).then(resoudre);
     },

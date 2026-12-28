@@ -40,7 +40,11 @@ vi.mock("../supabase", () => ({
                     then: (r) => Promise.resolve(rep).then(r) };
         return u;
       };
-      b.then = (r) => Promise.resolve({ data: [], error: null }).then(r);
+      // La recherche d'article demande désormais deux lignes (.limit(2)) au
+      // lieu d'un maybeSingle() : voir src/articleParNom.js.
+      b.then = (r) => Promise.resolve({
+        data: table === "produits" ? [{ id: "p1", stock: 4 }] : [], error: null,
+      }).then(r);
       return b;
     },
   },

@@ -101,7 +101,9 @@ describe("annuler un retour rend le stock ET la dette", () => {
 
   it("une dette non remise est annoncée avant l'écart de stock", () => {
     const iDette = APP.indexOf("n'a pas été remise");
-    const iStock = APP.indexOf("le stock n'a pas pu être réajusté pour");
+    // Libellé changé le 28 déc. 2026 : le message liste désormais des
+    // RAISONS (« deux articles portent ce nom ») et non des noms nus.
+    const iStock = APP.indexOf("le stock N'A PAS été réajusté");
     expect(iDette).toBeGreaterThan(-1);
     expect(iStock).toBeGreaterThan(-1);
     expect(iDette).toBeLessThan(iStock);

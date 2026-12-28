@@ -32,6 +32,16 @@ const faireRequete = (table) => {
       if (echec()) {
         return Promise.resolve({ data: null, error: { message: "réseau coupé" } }).then(resoudre);
       }
+      /* La recherche d'article passe désormais par .limit(2) et non plus
+         par maybeSingle() (src/articleParNom.js) : elle arrive ici, et
+         doit rendre l'article ENTIER — sans `stock`, la vente échouerait
+         sur « stock insuffisant » avant d'atteindre le garde-fou visé. */
+      if (table === "produits") {
+        return Promise.resolve({
+          data: [{ id: "p1", stock: 100, prix_achat: 500, prix_vente: 1000, nom: "PATIN CD110" }],
+          error: null,
+        }).then(resoudre);
+      }
       // Aucune dette en cours, sauf si le test en veut.
       return Promise.resolve({ data: [{ id: "p1" }], error: null }).then(resoudre);
     },

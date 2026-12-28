@@ -39,7 +39,7 @@ const Libelle = ({ children }) => (
 export default function Compte({ email, onClose, onLogout, onStatut, onExport, onRestaurer, theme = "sombre", onTheme, langue = "fr", onLangue,
   devise = "XOF", onDevise,
   pays = "CI", onPays,
-  boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, peutVoirToutes = false, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee , onCreerCode, onRetirerCode, codePose = false,
+  boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, peutVoirToutes = false, peutCreerBoutique = false, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee , onCreerCode, onRetirerCode, codePose = false,
   comptesAppareil = [], onChangerPersonne}) {
   // LES CHAMPS FICHIER PASSENT PAR UNE RÉFÉRENCE, PAS PAR UN LABEL.
   //
@@ -298,6 +298,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
             <BoutiqueSwitcher
               boutiques={boutiques} active={boutiqueActive} vueGlobale={vueGlobale}
               proprietaireId={proprietaireId} estPatron={estPatron} peutVoirToutes={peutVoirToutes}
+              peutCreer={peutCreerBoutique}
               onSelect={(b) => { onSelectBoutique(b); }}
               onGlobale={onGlobale}
               onCreated={onBoutiqueCreated}

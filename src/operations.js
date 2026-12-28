@@ -3,6 +3,7 @@ import { fmt, todayISO, heure, isoVersFr } from "./theme";
 import { noterEtape, etapeFaite, oublierOperation } from "./idempotence";
 import { estPanneReseau } from "./reseau";
 import { echapperLike } from "./like";
+import { trouverArticleParNom } from "./articleParNom";
 
 // Date métier d'une opération : celle que la boutique a saisie si elle est
 // valide et pas dans le futur, sinon aujourd'hui. On ne fait jamais confiance
@@ -127,7 +128,15 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
     // 1. Validation : on résout et vérifie TOUT le stock avant d'écrire quoi que ce soit
     const resolues = [];
     for (const l of lignesEntree) {
-      const { data: produit } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
+      /* CELLE-CI ÉCHOUAIT DÉJÀ FERMÉ — mais en mentant sur la raison.
+         Deux articles du même nom faisaient dire « introuvable dans le
+         stock » d'un article posé sur l'étagère. Le commerçant le
+         cherchait au catalogue, l'y trouvait, et ne comprenait pas.
+         On refuse toujours la vente, mais on dit QUOI corriger. */
+      const trouve = await trouverArticleParNom(uid, l.nom);
+      if (trouve.erreur) return { ok: false, err: `Le catalogue n'a pas répondu pour "${l.nom}" (${trouve.erreur}). Réessaie.` };
+      if (trouve.plusieurs) return { ok: false, err: `Deux articles portent le nom "${l.nom}" : corrige le catalogue (garde une seule ligne) avant de le vendre.` };
+      const produit = trouve.produit;
       if (!produit) return { ok: false, err: `"${l.nom}" introuvable dans le stock.` };
       if ((produit.stock || 0) < l.quantite) return { ok: false, err: `Stock insuffisant pour ${l.nom} (${produit.stock} dispo).` };
       const pu = l.prixVente || produit.prix_vente || 0;
@@ -285,7 +294,18 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
     const pv = Math.max(0, parseInt(prixVente) || 0);
     const pa = Math.max(0, parseInt(prixAchat) || 0);
     const fId = donnees.fournisseurId || null;
-    const { data: existant } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", echapperLike(nom)).maybeSingle();
+    /* NE PAS CRÉER UNE LIGNE DE PLUS QUAND ON N'A PAS SU LIRE.
+       Deux articles du même nom renvoyaient « rien trouvé », et cette
+       fonction INSÉRAIT une troisième ligne — le doublon se multipliait
+       à chaque réception. Voir src/articleParNom.js. */
+    const recherche = await trouverArticleParNom(uid, nom);
+    if (recherche.erreur) {
+      return { ok: false, err: `Le catalogue n'a pas répondu pour ${nom} (${recherche.erreur}). Rien n'a été enregistré — réessaie.` };
+    }
+    if (recherche.plusieurs) {
+      return { ok: false, err: `Deux articles portent le nom ${nom} : impossible de savoir lequel reçoit les ${quantite}. Corrige le catalogue (garde une seule ligne), puis recommence.` };
+    }
+    const existant = recherche.produit;
     if (existant) {
       /* L'ÉCHEC DE CETTE ÉCRITURE ÉTAIT IGNORÉ. L'application annonçait
          « Reçu 10x », le journal l'écrivait, et le stock n'avait pas bougé :

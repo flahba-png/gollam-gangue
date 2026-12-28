@@ -4,6 +4,7 @@ import { fusionnerParTel } from "./clients";
 import { construireSauvegarde, messageSauvegarde } from "./sauvegarde";
 import { lireTout } from "./pagination";
 import { echapperLike } from "./like";
+import { trouverArticleParNom, raisonIntrouvable } from "./articleParNom";
 import { sessionDeSecours } from "./session";
 import { preparerInsertions, resumeRestauration, TABLES_RESTAURATION, norm } from "./restauration";
 import { C, fmt, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, DEVISE, appliquerDevise, PAYS, appliquerPays, DEGRADE, R, OMBRE, styleCarte, isoVersFr } from "./theme";
@@ -833,8 +834,22 @@ export default function App() {
            l'écran. On trie pour que les tranches soient stables — sans
            ordre, deux tranches peuvent se recouper ou s'oublier. */
         lireTout(() => supabase.from("credits").select("*").in("boutique_id", ids).order("id")),
+        /* LES TRANSFERTS SE LISENT PAR BOUTIQUE — 28 décembre 2026.
+
+           C'était `.eq("proprietaire_id", session.user.id)` : le patron ne
+           voyait que les transferts QU'IL AVAIT LANCÉS LUI-MÊME. Un gérant
+           envoyait 20 casques d'une boutique à l'autre, le stock sortait
+           aussitôt de la source, et le patron lisait 20 casques en moins
+           d'un côté, rien de plus de l'autre, et AUCUNE ligne de transfert
+           pour l'expliquer. De la marchandise qui s'évapore à l'écran.
+
+           La bonne portée n'a jamais été « ce que j'ai saisi », mais « ce
+           qui touche mes boutiques ». Voir aussi la migration 72 : la règle
+           de la base filtrait par compte elle aussi, et la corriger ici
+           seulement n'aurait rien changé. */
         lireTout(() => supabase.from("transferts").select("*")
-          .eq("proprietaire_id", session.user.id).order("created_at", { ascending: false })),
+          .or(`source_id.in.(${ids.join(",")}),dest_id.in.(${ids.join(",")})`)
+          .order("created_at", { ascending: false })),
       ]);
       const [{ data: prods }, { data: histo }, { data: creds }, { data: transf }] = lectures;
 
@@ -1038,11 +1053,39 @@ export default function App() {
     const totalOrigBrut = lignesOrig.reduce((s, l) => s + (l.total || 0), 0) || 1;
     const remiseOrig = venteLog.details_facture?.remise || 0;
 
+    /* ON RÉSOUT TOUT LE CATALOGUE AVANT DE RENDRE UN SEUL FRANC.
+       28 décembre 2026.
+
+       La recherche était faite ligne par ligne, au fil de l'écriture, et
+       son erreur jetée. Deux articles du même nom au catalogue donnaient
+       donc « article inconnu », et cette fonction :
+         · INSÉRAIT une troisième ligne du même nom, au lieu de rendre le
+           stock à l'article existant ;
+         · calculait la marge rendue avec un prix d'achat de 0 — donc
+           elle créditait le prix de vente ENTIER comme du bénéfice perdu,
+           faussant le gain de la journée.
+
+       Un garde-fou qui touche à l'argent doit échouer FERMÉ : on refuse
+       le retour entier et on dit quoi corriger, plutôt que de rembourser
+       à moitié sur un stock faux. */
+    const aRendre = lignesRetour.filter(l => l.qte);
+    const resolusRetour = [];
+    for (const l of aRendre) {
+      const r = await trouverArticleParNom(uid, l.nom);
+      const pourquoi = raisonIntrouvable(r, l.nom);
+      // « absent du catalogue » reste permis : on recréera la ligne plus bas,
+      // c'est le cas d'un article supprimé depuis la vente. L'ambiguïté et la
+      // panne de lecture, elles, arrêtent tout.
+      if (r.erreur || r.plusieurs) {
+        setStatut(`❌ Retour impossible — ${pourquoi}. Rien n'a été remboursé ni remis en stock : corrige le catalogue, puis recommence.`);
+        return;
+      }
+      resolusRetour.push({ ligne: l, prod: r.produit });
+    }
+
     let refundBrut = 0, margeRendue = 0;
     const retourRates = [];
-    for (const l of lignesRetour) {
-      if (!l.qte) continue;
-      const { data: prod } = await supabase.from("produits").select("*").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
+    for (const { ligne: l, prod } of resolusRetour) {
       /* L'AVOIR REND L'ARGENT : le stock doit revenir, ou se dire.
          Si cette écriture rate en silence, le client est remboursé et la
          marchandise qu'il a rapportée n'existe nulle part — elle est sur
@@ -1051,7 +1094,7 @@ export default function App() {
       const { error: eStock } = prod
         ? await supabase.from("produits").update({ stock: (prod.stock || 0) + l.qte }).eq("id", prod.id)
         : await supabase.from("produits").insert({ boutique_id: uid, nom: l.nom, prix_achat: 0, prix_vente: l.pu || 0, stock: l.qte });
-      if (eStock) retourRates.push(l.nom);
+      if (eStock) retourRates.push(`« ${l.nom} » : ${eStock.message}`);
       refundBrut += (l.pu || 0) * l.qte;
       margeRendue += ((l.pu || 0) - ((prod?.prix_achat || 0) + (prod?.frais_unitaire || 0))) * l.qte;
     }
@@ -1234,9 +1277,12 @@ export default function App() {
     for (const e of (maj.ecarts || [])) {
       let id = e.produitId;
       if (!id) {
-        const { data: pr } = await supabase.from("produits").select("id")
-          .eq("boutique_id", uid).ilike("nom", echapperLike(e.nom)).maybeSingle();
-        id = pr?.id || null;
+        // Échouait déjà fermé, mais annonçait « introuvable » pour un
+        // article bien présent, en double. On dit la vraie raison.
+        const r = await trouverArticleParNom(uid, e.nom, "id");
+        const pourquoi = raisonIntrouvable(r, e.nom);
+        if (pourquoi) { setStatut(`❌ ${pourquoi}. RIEN n'a été modifié.`); return; }
+        id = r.produit?.id || null;
       }
       if (!id) { setStatut(`❌ « ${e.nom} » est introuvable dans le stock. RIEN n'a été modifié.`); return; }
       resolus.push({ id, nom: e.nom, sortir: e.sortir });
@@ -1387,10 +1433,16 @@ export default function App() {
         }
         const effet = sens === "sortie" ? +1 : -1; // +1 = ré-ajoute, -1 = retire
         if (nom && qte) {
-          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(nom)).maybeSingle();
-          if (p) {
+          /* UNE LECTURE QUI RATE EST UNE PANNE, PAS UN SILENCE.
+             Voir src/articleParNom.js : un nom porté par deux articles
+             faisait sauter cette correction sans un mot. */
+          const r = await trouverArticleParNom(uid, nom, "id, stock");
+          const pourquoi = raisonIntrouvable(r, nom);
+          if (pourquoi) stockRates.push(pourquoi);
+          else {
+            const p = r.produit;
             const { error: e } = await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) + effet * qte) }).eq("id", p.id);
-            if (e) stockRates.push(nom);
+            if (e) stockRates.push(`« ${nom} » : ${e.message}`);
           }
 
           // Cohérence : on repasse la fiche transfert liée en "annulé"
@@ -1421,10 +1473,13 @@ export default function App() {
            de livraison, qui la rend proprement. */
         const vientDunDocument = Boolean(h.details_facture?.document);
         for (const l of (vientDunDocument ? [] : h.details_facture?.lignes || [])) {
-          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
-          if (p) {
+          const r = await trouverArticleParNom(uid, l.nom, "id, stock");
+          const pourquoi = raisonIntrouvable(r, l.nom);
+          if (pourquoi) stockRates.push(pourquoi);
+          else {
+            const p = r.produit;
             const { error: e } = await supabase.from("produits").update({ stock: (p.stock || 0) + (l.qte || 0) }).eq("id", p.id);
-            if (e) stockRates.push(l.nom);
+            if (e) stockRates.push(`« ${l.nom} » : ${e.message}`);
           }
         }
         /* Si vente à crédit, on retire LA créance liée — une seule.
@@ -1474,10 +1529,13 @@ export default function App() {
       } else if (h.type === "retour") {
         // Le retour avait ré-ajouté le stock → on le retire
         for (const l of (h.details_facture?.lignes || [])) {
-          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(l.nom)).maybeSingle();
-          if (p) {
+          const r = await trouverArticleParNom(uid, l.nom, "id, stock");
+          const pourquoi = raisonIntrouvable(r, l.nom);
+          if (pourquoi) stockRates.push(pourquoi);
+          else {
+            const p = r.produit;
             const { error: e } = await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) - (l.qte || 0)) }).eq("id", p.id);
-            if (e) stockRates.push(l.nom);
+            if (e) stockRates.push(`« ${l.nom} » : ${e.message}`);
           }
         }
         /* ══════════════════════════════════════════════════════════
@@ -1512,10 +1570,14 @@ export default function App() {
         const m = /\+(\d+)x\s+(.+)$/.exec(h.texte || "");
         if (m) {
           const qte = parseInt(m[1]) || 0;
-          const { data: p } = await supabase.from("produits").select("id, stock").eq("boutique_id", uid).ilike("nom", echapperLike(m[2].trim())).maybeSingle();
-          if (p) {
+          const nomAjout = m[2].trim();
+          const r = await trouverArticleParNom(uid, nomAjout, "id, stock");
+          const pourquoi = raisonIntrouvable(r, nomAjout);
+          if (pourquoi) stockRates.push(pourquoi);
+          else {
+            const p = r.produit;
             const { error: e } = await supabase.from("produits").update({ stock: Math.max(0, (p.stock || 0) - qte) }).eq("id", p.id);
-            if (e) stockRates.push(m[2].trim());
+            if (e) stockRates.push(`« ${nomAjout} » : ${e.message}`);
           }
         }
       }
@@ -1544,7 +1606,7 @@ export default function App() {
       return;
     }
     setStatut(stockRates.length
-      ? `⚠️ Mouvement supprimé, MAIS le stock n'a pas pu être réajusté pour : ${[...new Set(stockRates)].join(", ")}. Corrige-le à la main dans le stock.`
+      ? `⚠️ Mouvement supprimé, MAIS le stock N'A PAS été réajusté — ${[...new Set(stockRates)].join(" ; ")}. Corrige-le à la main dans le stock.`
       : "🗑️ Mouvement supprimé (stock réajusté, trace conservée).");
   };
 
@@ -2385,6 +2447,9 @@ export default function App() {
           }}
           boutiques={boutiques} boutiqueActive={boutiqueActive} vueGlobale={vueGlobale}
           proprietaireId={session.user.id} estPatron={estPatron} peutVoirToutes={peutVoirToutes}
+          /* CRÉER UNE BOUTIQUE : LE PROPRIÉTAIRE SEUL. Un gérant qui la créait
+             en devenait le propriétaire — voir BoutiqueSwitcher.jsx. */
+          peutCreerBoutique={monRole === "proprietaire"}
           onSelectBoutique={(b) => { setBoutiqueActive(b); setVueGlobale(false); }}
           onGlobale={() => { setVueGlobale(true); if (onglet === "saisie") setOnglet("dashboard"); }}
           onBoutiqueCreated={(b) => { setBoutiques(prev => [...prev, b]); setBoutiqueActive(b); setVueGlobale(false); }}

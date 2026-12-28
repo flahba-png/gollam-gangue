@@ -3,7 +3,7 @@ import { C, today, heure, todayISO , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
-import { echapperLike } from "../like";
+import { trouverArticleParNom } from "../articleParNom";
 
 // Enregistre un mouvement de stock dans l'historique d'un lieu.
 // `details` = { sens, produit_nom, qte } pour permettre une réintégration
@@ -64,7 +64,9 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
       return;
     }
     const { error: errTransfert } = await supabase.from("transferts").insert({
-      proprietaire_id: proprietaireId,
+      // Le propriétaire de la BOUTIQUE, pas celui qui tape. Un gérant qui
+      // s'inscrivait lui-même ici rendait le transfert invisible au patron.
+      proprietaire_id: active?.proprietaire_id || proprietaireId,
       source_id: active.id,
       dest_id: destId,
       produit_nom: produitSel.nom,
@@ -93,8 +95,22 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
 
   // Valider la réception : ajoute le stock à la destination
   const valider = async (t) => {
-    const { data: existant } = await supabase.from("produits")
-      .select("*").eq("boutique_id", t.dest_id).ilike("nom", echapperLike(t.produit_nom)).maybeSingle();
+    /* ON NE CRÉE PAS UN ARTICLE PARCE QU'ON N'A PAS SU LE LIRE.
+       Avant, une recherche ambiguë (deux articles du même nom à
+       l'arrivée) renvoyait « rien trouvé », et le transfert INSÉRAIT une
+       troisième ligne du même nom — aggravant le doublon qui avait causé
+       la panne. Voir src/articleParNom.js. */
+    const recherche = await trouverArticleParNom(t.dest_id, t.produit_nom);
+    if (recherche.erreur) {
+      onStatut(`❌ Le catalogue de ${nomLieu(t.dest_id)} n'a pas répondu (${recherche.erreur}). Le transfert reste en attente, réessaie.`);
+      return;
+    }
+    if (recherche.plusieurs) {
+      onStatut(`❌ Deux articles de ${nomLieu(t.dest_id)} portent le nom « ${t.produit_nom} » : impossible de savoir lequel doit recevoir les ${t.quantite}. `
+        + `Corrige le catalogue (garde une seule ligne), puis valide ce transfert — il reste en attente.`);
+      return;
+    }
+    const existant = recherche.produit;
 
     const { error: errEntree } = existant
       ? await supabase.from("produits").update({ stock: (existant.stock || 0) + t.quantite }).eq("id", existant.id)
@@ -124,8 +140,17 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
   // Refuser : on rend le stock à la source
   const refuser = async (t) => {
     if (!confirm(`Refuser le transfert de ${t.quantite}x ${t.produit_nom} ? Le stock sera rendu à l'expéditeur.`)) return;
-    const { data: source } = await supabase.from("produits")
-      .select("*").eq("boutique_id", t.source_id).ilike("nom", echapperLike(t.produit_nom)).maybeSingle();
+    const rechercheSource = await trouverArticleParNom(t.source_id, t.produit_nom);
+    if (rechercheSource.erreur) {
+      onStatut(`❌ Le catalogue de ${nomLieu(t.source_id)} n'a pas répondu (${rechercheSource.erreur}). Le transfert reste en attente, réessaie.`);
+      return;
+    }
+    if (rechercheSource.plusieurs) {
+      onStatut(`❌ Deux articles de ${nomLieu(t.source_id)} portent le nom « ${t.produit_nom} » : impossible de savoir auquel rendre les ${t.quantite}. `
+        + `Corrige le catalogue, puis refuse ce transfert — il reste en attente.`);
+      return;
+    }
+    const source = rechercheSource.produit;
     const { error: errRetour } = source
       ? await supabase.from("produits").update({ stock: (source.stock || 0) + t.quantite }).eq("id", source.id)
       : await supabase.from("produits").insert({

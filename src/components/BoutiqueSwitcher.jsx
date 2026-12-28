@@ -3,6 +3,7 @@ import { C } from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
+import { nomsEnDoublon, villeEnAvant } from "../boutiquesNoms";
 
 // Sélecteur de boutique + vue globale + création + suppression
 /* `peutVoirToutes` est SÉPARÉ de `estPatron` — 24 décembre 2026.
@@ -15,7 +16,23 @@ import { msgErreur } from "../erreurs";
 
    PAR DÉFAUT À FAUX, contrairement à `estPatron` : un appelant qui
    oublie de la passer ferme la porte au lieu de l'ouvrir. */
-export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSelect, onGlobale, proprietaireId, onCreated, onSupprimee, onStatut, estPatron = true, peutVoirToutes = false }) {
+/* `peutCreer` EST SÉPARÉ DE `estPatron` — 28 décembre 2026.
+
+   `estPatron` vaut « propriétaire OU GÉRANT ». Il gouvernait aussi la
+   création de boutiques, et `proprietaire_id` y est écrit avec le compte
+   connecté : un gérant qui ajoutait une boutique en devenait donc LE
+   PROPRIÉTAIRE. Son patron ne la voyait jamais — ni son stock, ni ses
+   ventes.
+
+   Ce n'est pas une crainte : c'est arrivé le 27 décembre 2026 par l'autre
+   porte (l'écran « aucune boutique »). 487 articles et 24 ventes se sont
+   retrouvés sous le compte d'un gérant, et il a fallu une soirée de SQL
+   pour rendre son magasin au patron. Celle-ci menait au même endroit, en
+   deux touches, depuis l'intérieur de l'application.
+
+   PAR DÉFAUT À FAUX, comme `peutVoirToutes` : un appelant qui l'oublie
+   ferme la porte au lieu de l'ouvrir. */
+export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSelect, onGlobale, proprietaireId, onCreated, onSupprimee, onStatut, estPatron = true, peutVoirToutes = false, peutCreer = false }) {
   const [ouvert, setOuvert] = useState(false);
   const [creation, setCreation] = useState(false);
   const [aSupprimer, setASupprimer] = useState(null); // boutique en cours de suppression
@@ -30,6 +47,10 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
 
   // Boutiques (parents possibles pour un entrepôt)
   const boutiquesMeres = boutiques.filter(b => b.type !== "entrepot");
+
+  /* Deux boutiques du même nom : c'est la VILLE qui les distingue.
+     Voir src/boutiquesNoms.js pour le défaut que ça répare. */
+  const doublons = nomsEnDoublon(boutiques);
 
   const creer = async () => {
     if (!nom.trim()) return;
@@ -75,8 +96,17 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
     onSupprimee && onSupprimee(supprimee);
   };
 
-  const titre = vueGlobale ? "Toutes les boutiques" : (active?.nom || "Ma Boutique");
-  const soustitre = vueGlobale ? `${boutiques.length} boutique(s)` : (active?.ville || "");
+  /* L'EN-TÊTE AUSSI. Sans ça, le patron choisit la bonne boutique dans la
+     liste, puis relit « SUTURA GROUP » en haut de l'écran et ne sait
+     toujours pas laquelle des deux il a ouverte. */
+  const titre = vueGlobale
+    ? "Toutes les boutiques"
+    : (villeEnAvant(active, doublons) ? active.ville : (active?.nom || "Ma Boutique"));
+  // Quand la ville est passée en titre, le sous-titre redit le nom de
+  // l'entreprise — sinon l'en-tête afficherait deux fois « DUEKOUE ».
+  const soustitre = vueGlobale
+    ? `${boutiques.length} boutique(s)`
+    : (villeEnAvant(active, doublons) ? (active?.nom || "") : (active?.ville || ""));
 
   return (
     <div style={{ position: "relative" }}>
@@ -116,8 +146,17 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
                     <button onClick={() => { onSelect(b); setOuvert(false); }}
                       style={{ ...itemStyle, flex: 1, color: !vueGlobale && active?.id === b.id ? C.green : C.text, fontWeight: !vueGlobale && active?.id === b.id ? "bold" : "normal" }}>
                       <Icone nom="boutique" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
-                      {b.nom}
-                      {b.ville && <span style={{ color: C.muted, fontSize: 11, marginLeft: 6 }}>· {b.ville}</span>}
+                      {villeEnAvant(b, doublons) ? (
+                        <>
+                          {b.ville}
+                          <span style={{ color: C.muted, fontSize: 11, marginLeft: 6 }}>· {b.nom}</span>
+                        </>
+                      ) : (
+                        <>
+                          {b.nom}
+                          {b.ville && <span style={{ color: C.muted, fontSize: 11, marginLeft: 6 }}>· {b.ville}</span>}
+                        </>
+                      )}
                     </button>
                     {estPatron && mienne && (
                       <button onClick={() => ouvrirSuppression(b)} title="Supprimer cette boutique" aria-label="Supprimer cette boutique"
@@ -172,9 +211,9 @@ export default function BoutiqueSwitcher({ boutiques, active, vueGlobale, onSele
               </div>
             )}
 
-            {estPatron && <div style={{ borderTop: `1px solid ${C.border}` }} />}
+            {peutCreer && <div style={{ borderTop: `1px solid ${C.border}` }} />}
 
-            {estPatron && (creation ? (
+            {peutCreer && (creation ? (
               <div style={{ padding: 10, display: "flex", flexDirection: "column", gap: 6 }}>
                 <div style={{ display: "flex", gap: 6 }}>
                   {[{ id: "boutique", label: "Boutique" }, ...(boutiquesMeres.length > 0 ? [{ id: "entrepot", label: "Entrepôt" }] : [])].map(t => (

@@ -43,7 +43,21 @@ vi.mock("../supabase", () => ({
         if (table === "plafonds") return { data: etat.plafond };
         return { data: null };
       };
-      b.then = (resolve) => Promise.resolve({ data: table === "credits" ? etat.dettes : [] }).then(resolve);
+      /* `.limit()` : depuis le 28 déc. 2026, la recherche d'un article par
+         son nom passe par src/articleParNom.js, qui demande DEUX lignes au
+         lieu d'un maybeSingle() — c'est ainsi qu'il distingue « absent » de
+         « deux articles du même nom ». */
+      b.limit = () => b;
+      b.then = (resolve) => {
+        if (table === "credits") return Promise.resolve({ data: etat.dettes }).then(resolve);
+        if (table === "produits") {
+          const parNom = etat.produits[b._ilike];
+          const parId = Object.values(etat.produits).find(p => p.id === b._id);
+          const trouve = parNom || parId;
+          return Promise.resolve({ data: trouve ? [trouve] : [], error: null }).then(resolve);
+        }
+        return Promise.resolve({ data: [] }).then(resolve);
+      };
       b.insert = (row) => {
         etat.inserts.push({ table, row });
         return { select: async () => ({ data: [{ id: 999 }], error: null }),
