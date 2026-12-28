@@ -68,7 +68,30 @@
   color-scheme: dark;
 }
 
-html, body {
+/* LE FOND DERRIÈRE L'HEURE ET LA BATTERIE — 28 décembre 2026.
+
+   Deuxième passe sur « une bande blanche au-dessus du vert ». La
+   première visait `theme-color`, et elle était juste : c'est elle qui
+   gouverne Android. Sur iPhone en mode installé, elle ne sert à RIEN —
+   `apple-mobile-web-app-status-bar-style` vaut `black-translucent`,
+   donc iOS ne peint pas cette zone : il laisse voir la page.
+
+   Et ce qui s'y voyait, c'était le fond du body, resté en gris clair.
+   D'où des icônes système NOIRES, parce que le téléphone croit à un
+   fond clair. Preuve par l'écran : quand un calque plein écran s'ouvre
+   (le panneau « Plus »), son voile couvre cette zone et les icônes
+   repassent en blanc. Deux captures à deux minutes d'intervalle, le
+   même téléphone, deux couleurs.
+
+   On peint donc le document en vert et on laisse `.app-shell` poser le
+   gris clair sur la zone de contenu. Le ruban fixe ci-dessous couvre le
+   cas où l'en-tête ne remonte pas jusqu'en haut — il est invisible
+   quand elle y arrive, donc sans risque dans les deux cas. */
+html {
+  background: #0B3A31;
+}
+
+body {
   background: var(--bg);
   color: var(--text);
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -120,6 +143,22 @@ html, body, #root {
    7 déc. 2026 reste corrigé), l'entête colle toujours en haut, et plus
    aucun ancêtre ne découpe la barre du bas. */
 html { overflow-x: clip; }
+
+/* Le ruban derrière la barre système. `--marge-haut` vaut la hauteur
+   réelle déclarée par le téléphone, avec un plancher de 28 px en mode
+   application installée. Sous l'en-tête (z-index 100) et sous les
+   calques : il ne couvre jamais rien, il remplit seulement le vide. */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--marge-haut);
+  background: #0B3A31;
+  z-index: 99;
+  pointer-events: none;
+}
 /* Navigateurs trop anciens pour `clip` : on retombe sur `hidden`, qui vaut
    mieux qu'une page qui déborde de l'écran. */
 @supports not (overflow: clip) {

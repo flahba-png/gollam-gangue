@@ -198,8 +198,29 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith(PREFIXE)) return servirTuile(request, env);
-    /* TOUT LE RESTE N'EST PAS NOTRE AFFAIRE. L'application reste un
-       site statique : on la laisse passer exactement comme avant. */
-    return env.ASSETS.fetch(request);
+
+    /* UN FICHIER ABSENT DOIT LE DIRE — 28 décembre 2026.
+
+       Le repli page-unique sert index.html pour toute adresse inconnue.
+       C'est juste pour les routes de l'application (/credits, /stock),
+       et faux pour /assets/ : rien n'y est une page. MapLibre y
+       demandait son ouvrier, recevait 200 + text/html, tentait
+       d'exécuter la page d'accueil comme un module, et la carte mourait
+       sur « Worker failed to load » — aucun 404 nulle part pour mettre
+       sur la piste.
+
+       On ne change pas le repli : on refuse seulement qu'il réponde à
+       la place d'un fichier statique. */
+    const reponseAsset = await env.ASSETS.fetch(request);
+    if (url.pathname.startsWith("/assets/")) {
+      const type = reponseAsset.headers.get("content-type") || "";
+      if (type.includes("text/html")) {
+        return new Response("Introuvable.", {
+          status: 404,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
+      }
+    }
+    return reponseAsset;
   },
 };

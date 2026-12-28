@@ -1,6 +1,9 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
@@ -36,6 +39,44 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    /* MAPLIBRE LIVRE SON OUVRIER À PART, ET PERSONNE NE LE RECOPIAIT.
+       28 décembre 2026.
+
+       MapLibre 6 range son décodeur de tuiles dans
+       `maplibre-gl-worker.mjs` (507 Ko, autonome) et va le chercher à
+       côté de son propre morceau, dans /assets/. Rollup ne le voit
+       pas : aucun import ne le nomme, l'adresse est construite à
+       l'exécution. Le fichier n'arrivait donc jamais dans `dist`.
+
+       Pire que le vide : le Worker Cloudflare sert la page d'accueil
+       pour toute adresse inconnue. La requête recevait 200 + text/html,
+       le navigateur tentait d'exécuter une page web comme un module, et
+       rendait les armes sur « Worker failed to load ». La carte n'a
+       jamais fonctionné en production — le 503 des tuiles, réparé la
+       veille, masquait cette panne-là.
+
+       `closeBundle` plutôt que `generateBundle` : on recopie APRÈS que
+       le service worker a dressé sa liste de précache, pour que ces
+       507 Ko n'entrent pas dans le téléchargement d'installation des
+       21 commerçants. Même raison que le morceau `carte` lui-même. */
+    {
+      name: 'gollam-ouvrier-maplibre',
+      apply: 'build',
+      closeBundle() {
+        // `process.cwd()` ferait dépendre le build du dossier d'où on le
+        // lance ; et le linter ne déclare pas `process` pour ce fichier.
+        // On part du fichier de configuration lui-même : toujours juste.
+        const racine = path.dirname(fileURLToPath(import.meta.url));
+        const src = path.join(racine, 'node_modules', 'maplibre-gl', 'dist', 'maplibre-gl-worker.mjs');
+        if (!fs.existsSync(src)) {
+          this.warn("maplibre-gl-worker.mjs introuvable : la carte dira « Worker failed to load ».");
+          return;
+        }
+        const dossier = path.join(racine, 'dist', 'assets');
+        fs.mkdirSync(dossier, { recursive: true });
+        fs.copyFileSync(src, path.join(dossier, 'maplibre-gl-worker.mjs'));
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       /* Pas d'includeAssets : ces cinq icônes vivent dans public/, donc
@@ -105,7 +146,10 @@ export default defineConfig({
         // d'origine. Vérifié dans `dist/sw.js` le 27 décembre 2026 —
         // 63 Ko passaient encore.
         globIgnores: ['**/carte-*.js', '**/carte-*.css',
-                      '**/maplibre-gl-*.css', '**/CarteTuiles-*.js'],
+                      '**/maplibre-gl-*.css', '**/CarteTuiles-*.js',
+                      // L'ouvrier de MapLibre : 507 Ko qui ne servent qu'à
+                      // l'écran de carte. Hors précache, comme le reste.
+                      '**/maplibre-gl-worker*.mjs'],
         navigateFallback: '/index.html',
         // Mises à jour propres : la nouvelle version prend la main immédiatement
         // et l'ancien cache (fichiers obsolètes) est supprimé → plus d'écran noir.

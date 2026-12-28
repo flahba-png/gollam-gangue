@@ -1,6 +1,7 @@
 // Cache local (localStorage) des données métier, pour consultation hors-ligne.
 // On stocke le dernier instantané réussi par "périmètre" (boutique ou vue globale).
-const cle = (scope) => `gollam_cache_${scope}`;
+const PREFIXE = "gollam_cache_";
+const cle = (scope) => `${PREFIXE}${scope}`;
 
 /* COMBIEN DE LIGNES D'HISTORIQUE ON GARDE HORS LIGNE.
 
@@ -122,7 +123,36 @@ export const sauverCache = (scope, data) => {
      laissé le commerçant sans aucun hors-ligne à la moindre erreur
      passagère. */
   try { localStorage.removeItem(cle(scope)); } catch { /* stockage refusé */ }
-  return essayer(0);
+  if (essayer(0)) return true;
+
+  /* ET SI ÇA NE SUFFIT TOUJOURS PAS : LES AUTRES BOUTIQUES.
+     28 décembre 2026, sur une capture d'écran du terrain.
+
+     L'escalier ci-dessus ne vide que l'instantané qu'il est en train
+     d'écrire. Or chaque boutique a le sien, plus la vue globale : un
+     patron qui en tient quatre occupe cinq instantanés, et celui qu'il
+     regarde ne pèse qu'un cinquième du problème. Le message
+     « mémoire pleine » tombait alors qu'on avait déjà tout rogné —
+     jusqu'à ZÉRO ligne d'historique — sur le seul qui ne gênait pas.
+
+     On évince donc les instantanés des boutiques qu'on ne regarde PAS.
+     Ils se reconstruisent tout seuls au prochain passage sur ces
+     boutiques, avec le réseau : on ne perd rien d'irremplaçable, alors
+     qu'un hors-ligne périmé sur la boutique OUVERTE se paie à la
+     caisse, sans réseau, au mauvais moment. */
+  try {
+    const miens = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(PREFIXE) && k !== cle(scope)) miens.push(k);
+    }
+    for (const k of miens) {
+      try { localStorage.removeItem(k); } catch { /* ignorer */ }
+      if (essayer(0)) return true;
+    }
+  } catch { /* stockage refusé : rien de plus à tenter */ }
+
+  return false;
 };
 
 export const lireCache = (scope) => {
