@@ -93,7 +93,7 @@ export const rendreAuStock = async (id, qte, essais = 5) => {
 // Extrait d'App.jsx : aucune dépendance à React, donc testable isolément.
 // Renvoie { ok: true } ou { ok: false, err: "message lisible" }.
 export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = null) => {
-  const { action, nom, quantite, prixVente, prixAchat, montantDepense, isCredit, client, avance, modePaiement = "especes", clientPhone = "", paiements = null } = donnees;
+  const { action, nom, quantite, prixVente, prixAchat, montantDepense, isCredit, client, avance, modePaiement = "especes", clientPhone = "", paiements = null, natureEntree = null } = donnees;
   const uid = boutiqueId;
   // date_iso = jour auquel l'opération compte (modifiable à la saisie)
   // heure    = instant réel de la saisie, jamais retouché : c'est la trace
@@ -273,6 +273,11 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
     // Rejeu : l'entrée de stock est déjà passée, on ne l'ajoute pas deux fois.
     log.texte = `🟢 Reçu +${quantite}x ${nom}`;
     log.montant = (prixVente || 0) * quantite;
+    /* La nature voyage AUSSI dans le rejeu. Une entrée saisie hors
+       ligne, payée en espèces, perdrait sinon sa trace d'argent au
+       moment où la synchronisation la rejoue — et le commerçant
+       chercherait le soir d'où vient le trou dans sa caisse. */
+    if (natureEntree) log.details_facture = natureEntree;
 
   } else {
     /* DEUXIÈME VERROU, CÔTÉ ÉCRITURE. Borner dans l'écran ne suffit
@@ -334,6 +339,14 @@ export const ecrireOperation = async (donnees, boutiqueId, monNom = "", opId = n
     noterEtape(opId, "stock");
     log.texte = `🟢 Reçu +${quantite}x ${nom}`;
     log.montant = pv * quantite;
+    /* DE QUELLE NATURE EST CETTE ENTRÉE — 28 décembre 2026.
+       Ajustement, achat payé, achat à crédit. Construit par
+       entreeStock.js, qui porte le raisonnement. Ici on se contente de
+       le ranger : cette fonction ne doit pas savoir ce qu'est une
+       dette. L'absence de nature reste permise — toutes les entrées
+       déjà enregistrées n'en ont pas, et on n'invente pas un achat
+       là où l'information n'a jamais été saisie. */
+    if (natureEntree) log.details_facture = natureEntree;
   }
 
   // DERNIÈRE ÉCRITURE, et la plus importante : sans elle, l'opération

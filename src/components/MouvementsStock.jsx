@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { C, fmt, heure, todayISO , styleCarte} from "../theme";
+import { C, fmt, heure, todayISO , styleCarte, MODES_PAIEMENT } from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
@@ -10,6 +10,11 @@ import CatalogueArticles from "./CatalogueArticles";
 // Principe repris des logiciels de gestion : saisie guidée (motif obligatoire),
 // rappel du stock disponible en direct, et les 30 derniers mouvements affichés
 // juste en dessous du formulaire.
+
+import {
+  NATURES, NATURE_DEFAUT, valider as validerNature, detailsEntree,
+  lignePaiement, ligneDette,
+} from "../entreeStock";
 
 export const MOTIFS_SORTIE = [
   { id: "casse", label: "Casse" },
@@ -62,6 +67,14 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
   const [prixVente, setPrixVente] = useState("");
   const [fournisseurId, setFournisseurId] = useState("");
   const [unite, setUnite] = useState("piece");
+  /* LA NATURE DE L'ENTRÉE — 28 décembre 2026.
+     Une entrée n'écrivait aucune trace d'argent : le commerçant qui
+     venait de sortir 450 000 F de son tiroir n'avait nulle part où le
+     dire, et sa clôture du soir lui annonçait un manque. */
+  const [nature, setNature] = useState(NATURE_DEFAUT);
+  const [montantAchat, setMontantAchat] = useState("");
+  const [modeReglement, setModeReglement] = useState("especes");
+  const [reference, setReference] = useState("");
   const [enCours, setEnCours] = useState(false);
 
   const qte = parseInt(quantite) || 0;
@@ -82,6 +95,7 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
   const reset = () => {
     setProduitSel(null); setNouveauNom(""); setQuantite("1"); setNote("");
     setPrixAchat(""); setPrixVente(""); setFournisseurId(""); setUnite("piece");
+    setNature(NATURE_DEFAUT); setMontantAchat(""); setModeReglement("especes"); setReference("");
   };
 
   // ---- SORTIE : on trace d'abord, on décrémente ensuite ----
@@ -119,16 +133,63 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
     const nom = produitSel ? produitSel.nom : nouveauNom.trim();
     if (!nom) { onStatut("⚠️ Choisis ou nomme un produit."); return; }
     if (qteReelle <= 0) { onStatut("⚠️ Quantité invalide."); return; }
+
+    /* ON REFUSE AVANT D'ÉCRIRE, JAMAIS APRÈS. Une entrée à crédit sans
+       fournisseur laisserait une dette que personne ne peut réclamer ;
+       un achat à 0 F ferait croire à une marchandise gratuite. */
+    const montant = parseInt(montantAchat) || 0;
+    const ctrl = validerNature({ nature, fournisseurId: fournisseurId || null, montant });
+    if (!ctrl.ok) { onStatut(`⚠️ ${ctrl.err}`); return; }
+
+    const fourn = fournisseurs.find((f) => f.id === fournisseurId);
+    const details = detailsEntree({
+      nature, article: nom, quantite: qteReelle, montant,
+      mode: modeReglement, reference,
+      fournisseurNom: fourn?.nom || "", fournisseurId: fournisseurId || null,
+    });
+
     setEnCours(true);
     const { ok, err } = await ecrireOperation({
       action: "ajout", nom, quantite: qteReelle,
       prixAchat: parseInt(prixAchat) || 0, prixVente: parseInt(prixVente) || 0,
       montantDepense: 0, isCredit: false, client: "", avance: 0,
       modePaiement: "especes", clientPhone: "", fournisseurId: fournisseurId || null,
+      natureEntree: details,
     }, boutiqueId, monNom);
+    if (!ok) { setEnCours(false); onStatut(`❌ ${err}`); return; }
+
+    /* LA MARCHANDISE EST ENTRÉE. L'ARGENT SE TRACE ENSUITE, et son
+       échec ne doit pas faire croire que l'entrée a raté : le stock a
+       déjà bougé. On le dit distinctement, pour que le commerçant sache
+       exactement ce qui manque et puisse le rattraper à la main. */
+    let avertissement = "";
+
+    const paiement = lignePaiement({
+      nature, montant, mode: modeReglement, article: nom, quantite: qteReelle,
+      fournisseurNom: fourn?.nom || "", reference,
+    });
+    if (paiement) {
+      const { error } = await supabase.from("historique").insert({
+        ...paiement, boutique_id: boutiqueId, heure: heure(),
+        date_iso: todayISO(), vendeur_nom: monNom,
+      });
+      if (error) avertissement = " ⚠️ MAIS la sortie d'argent n'a pas été enregistrée : saisis-la en dépense fournisseur.";
+    }
+
+    const dette = ligneDette({
+      nature, montant, fournisseurId: fournisseurId || null,
+      fournisseurNom: fourn?.nom || "", article: nom, quantite: qteReelle,
+      reference, boutiqueId, monNom,
+    });
+    if (dette) {
+      const { error } = await supabase.from("dettes_fournisseurs").insert({ ...dette, date: todayISO() });
+      if (error) avertissement = " ⚠️ MAIS la dette fournisseur n'a pas été enregistrée : saisis-la dans l'écran Fournisseurs.";
+    }
+
     setEnCours(false);
-    if (!ok) { onStatut(`❌ ${err}`); return; }
-    onStatut(`✅ Entrée enregistrée : +${qteReelle}x ${nom}`);
+    const quoi = nature === "paye" ? ` · payé ${fmt(montant)}`
+      : nature === "credit" ? ` · à crédit ${fmt(montant)}` : "";
+    onStatut(`✅ Entrée enregistrée : +${qteReelle}x ${nom}${quoi}${avertissement}`);
     reset();
     onRefresh();
   };
@@ -269,11 +330,74 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
               <div><label style={lbl}>PRIX D'ACHAT</label><input type="number" inputMode="numeric" value={prixAchat} onChange={e => setPrixAchat(e.target.value)} placeholder="0" style={inp} /></div>
               <div><label style={lbl}>PRIX DE VENTE</label><input type="number" inputMode="numeric" value={prixVente} onChange={e => setPrixVente(e.target.value)} placeholder="0" style={inp} /></div>
             </div>
-            <label style={{ ...lbl, marginTop: 10 }}><Icone nom="fournisseurs" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />FOURNISSEUR</label>
+            <label style={{ ...lbl, marginTop: 10 }}><Icone nom="fournisseurs" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />FOURNISSEUR{nature === "credit" ? " *" : ""}</label>
             <select value={fournisseurId} onChange={e => setFournisseurId(e.target.value)} style={{ ...inp, width: "100%" }}>
               <option value="">— Aucun / inconnu —</option>
               {fournisseurs.map(f => <option key={f.id} value={f.id}>{f.nom}</option>)}
             </select>
+
+            {/* ─── CETTE MARCHANDISE, TU L'AS PAYÉE OU TU L'AS PRISE ? ───
+
+                Demandé le 28 décembre 2026. La question se pose ICI,
+                au moment de la saisie, parce qu'elle ne se rattrape
+                pas : plus tard, rien ne permet de deviner si une
+                entrée était un achat ou une correction de comptage.
+
+                L'ajustement reste le choix de départ — on ne
+                transforme pas en sortie d'argent une saisie faite
+                sans y penser. */}
+            <label style={{ ...lbl, marginTop: 12 }}>CETTE MARCHANDISE</label>
+            <div style={{ display: "flex", gap: 6 }}>
+              {NATURES.map((n) => (
+                <button key={n.id} type="button" onClick={() => setNature(n.id)}
+                  style={{
+                    flex: 1, padding: "10px 4px", borderRadius: 8, fontSize: 13, fontWeight: "bold",
+                    cursor: "pointer",
+                    border: `1.5px solid ${nature === n.id ? C.green : C.border}`,
+                    background: nature === n.id ? C.green : C.surface,
+                    color: nature === n.id ? C.bg : C.text,
+                  }}>{n.label}</button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11, color: C.muted, marginTop: 5 }}>
+              {NATURES.find((n) => n.id === nature)?.aide}
+            </div>
+
+            {nature !== "ajustement" && (
+              <>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
+                  <div>
+                    <label style={lbl}>{nature === "paye" ? "MONTANT PAYÉ" : "MONTANT DÛ"}</label>
+                    <input type="number" inputMode="numeric" value={montantAchat}
+                      onChange={e => setMontantAchat(e.target.value)}
+                      placeholder={String((parseInt(prixAchat) || 0) * qteReelle || 0)} style={inp} />
+                  </div>
+                  <div>
+                    {/* Le numéro du bon remis par le fournisseur. C'est
+                        lui qui transforme une somme en justificatif :
+                        sans référence, on a un chiffre sans preuve. */}
+                    <label style={lbl}>N° DU BON</label>
+                    <input value={reference} onChange={e => setReference(e.target.value)}
+                      placeholder="facultatif" style={inp} />
+                  </div>
+                </div>
+                {nature === "paye" && (
+                  <>
+                    <label style={{ ...lbl, marginTop: 10 }}>PAYÉ PAR</label>
+                    <select value={modeReglement} onChange={e => setModeReglement(e.target.value)} style={{ ...inp, width: "100%" }}>
+                      {/* Une somme réglée par Wave ne sort pas du tiroir :
+                          les confondre ramènerait le faux écart de caisse. */}
+                      {MODES_PAIEMENT.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                    </select>
+                  </>
+                )}
+                {nature === "credit" && !fournisseurId && (
+                  <div style={{ fontSize: 12, color: C.yellow, marginTop: 8, fontWeight: "bold" }}>
+                    Choisis le fournisseur : une dette sans créancier ne se réclame pas.
+                  </div>
+                )}
+              </>
+            )}
           </>
         )}
 
