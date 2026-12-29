@@ -9,6 +9,10 @@ import { msgErreur } from "../erreurs";
 // Gestion des employés d'une boutique + caisse par vendeur
 export default function Equipe({ boutiqueActive, proprietaireId, historique, onStatut }) {
   const [membres, setMembres] = useState([]);
+  /* Une fiche sans user_id est une invitation que personne n'a encore
+     réclamée : l'employé n'a pas créé son compte, ou l'a créé avec un
+     autre email. Dans les deux cas il ne voit RIEN de la boutique. */
+  const enAttente = membres.filter((m) => !m.user_id).length;
   const [email, setEmail] = useState("");
   const [nom, setNom] = useState("");
   const [tel, setTel] = useState("");
@@ -221,7 +225,39 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
 
       {/* LISTE DES EMPLOYÉS */}
       <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
-        <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="equipe" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />ÉQUIPE ({membres.length})</div>
+        {/* LE COMPTE, ET SURTOUT CE QUI N'EST PAS ENCORE ARRIVÉ.
+
+            L'affaire de Duékoué, décembre 2026 : une invitation posée
+            sur la mauvaise boutique n'a jamais été réclamée. Personne
+            ne l'a vu — pas parce que l'information manquait, mais
+            parce qu'elle était écrite en petit gris, collée au numéro
+            de téléphone. Le gérant a fini par créer sa propre boutique
+            et y charger 487 articles.
+
+            Un chiffre qu'on ne regarde pas ne protège de rien. Celui
+            des invitations en attente est donc sorti de la ligne et
+            mis en couleur, à l'endroit où l'œil tombe. */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+          <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11 }}>
+            <Icone nom="equipe" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />ÉQUIPE ({membres.length})
+          </div>
+          {enAttente > 0 && (
+            <span style={{
+              fontSize: 11, fontWeight: "bold", color: C.yellow,
+              border: `1px solid ${C.yellow}`, borderRadius: 6, padding: "2px 8px",
+            }}>
+              {enAttente} invitation{enAttente > 1 ? "s" : ""} jamais réclamée{enAttente > 1 ? "s" : ""}
+            </span>
+          )}
+        </div>
+        {enAttente > 0 && (
+          <div style={{ fontSize: 11, color: C.muted, marginBottom: 10, lineHeight: 1.45 }}>
+            Tant qu'une invitation n'est pas réclamée, la personne ne voit
+            rien de cette boutique. Si elle dit travailler dedans, vérifie
+            son email ci-dessous — c'est avec celui-là qu'elle doit créer
+            son compte.
+          </div>
+        )}
         {membres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun employé sur cette boutique.</div>}
         {membres.map(m => (edition === m.id ? (
           /* FICHE EN COURS DE MODIFICATION — elle remplace la ligne, pour
@@ -323,7 +359,14 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
                 <div style={{ color: C.text, fontSize: 13, fontWeight: "bold", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.nom}</div>
                 <div style={{ color: C.muted, fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   <span style={{ color: m.role === "gerant" ? C.purple : C.blue, fontWeight: 600 }}>{m.role}</span>
-                  {m.telephone ? ` · ${m.telephone}` : ""} · {m.user_id ? "actif" : "en attente"}
+                  {m.telephone ? ` · ${m.telephone}` : ""}
+                  {m.user_id ? (
+                    <span> · actif</span>
+                  ) : (
+                    /* En couleur et en gras : la même information en gris
+                       est passée inaperçue pendant trois jours. */
+                    <span style={{ color: C.yellow, fontWeight: "bold" }}> · jamais connecté</span>
+                  )}
                 </div>
               </div>
             </div>
