@@ -533,6 +533,36 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
             <span style={{ display: "flex", alignItems: "center", gap: ESP.sm }}><Icone nom="aide" taille={16} couleur={C.muted} />Aide &amp; FAQ</span>
             <Icone nom="fleche" taille={16} couleur={C.muted} />
           </a>
+
+          {/* CE QUE L'ÉDITEUR VOIT — 29 décembre 2026.
+
+              Gollam compte désormais les ouvertures d'écran, pour savoir
+              quelles parties servent et lesquelles restent fermées. Ça se
+              dit. Mesurer l'usage de quelqu'un sans le lui annoncer, c'est
+              exactement ce qu'il ne faut pas faire : le jour où il le
+              découvre, il ne croit plus rien du reste.
+
+              Et le dire protège l'éditeur autant que le commerçant — à la
+              question « qu'est-ce que vous voyez de ma boutique ? », la
+              réponse est déjà écrite, avant qu'on la pose. */}
+          <div style={{ padding: "12px", background: C.surface2, borderRadius: R.petit, marginBottom: ESP.sm }}>
+            <div style={{ display: "flex", alignItems: "center", gap: ESP.sm, color: C.text, fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+              <Icone nom="aide" taille={16} couleur={C.muted} />Ce que l'éditeur de Gollam voit
+            </div>
+            <div style={{ color: C.muted, fontSize: 12, lineHeight: 1.5 }}>
+              Gollam compte le nombre de fois que chaque écran est ouvert, par
+              boutique et par jour. Ça sert à savoir quelles parties de
+              l'application servent, et lesquelles restent fermées.
+              <br /><br />
+              <strong style={{ color: C.text }}>Ce qui n'est jamais enregistré :</strong> vos
+              ventes, vos montants, vos marges, vos articles, vos clients et
+              leurs dettes. Ni l'heure, ni qui a ouvert l'écran — le compteur
+              ne distingue pas les personnes d'une même boutique.
+              <br /><br />
+              L'éditeur ne peut pas ouvrir votre boutique ni lire vos
+              rapports. Pour toute question : 07 69 69 14 15.
+            </div>
+          </div>
           {/* THÈME */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 12px", background: C.surface2, borderRadius: R.petit, marginBottom: ESP.sm }}>
             <span style={{ display: "flex", alignItems: "center", gap: ESP.sm, color: C.text, fontSize: 13 }}><Icone nom="theme" taille={16} couleur={C.muted} />Thème</span>

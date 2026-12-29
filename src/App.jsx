@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { supabase, protegerStockageLocal } from "./supabase";
+import { noterEcran } from "./usage";
 import { fusionnerParTel } from "./clients";
 import { construireSauvegarde, messageSauvegarde } from "./sauvegarde";
 import { lireTout } from "./pagination";
@@ -161,6 +162,17 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem("gollam_dernier_onglet", onglet); } catch { /* mode privé */ }
   }, [onglet]);
+
+  /* QUELS ÉCRANS SERVENT — 29 décembre 2026.
+     Un compteur par boutique et par jour, sans heure et sans personne
+     (migration 75), annoncé en clair dans l'écran Crédits. Volontairement
+     sans `await` : un compteur de statistiques n'a pas le droit de
+     retarder une vente, ni d'afficher une erreur. S'il rate, il rate en
+     silence. */
+  useEffect(() => {
+    if (!boutiqueActive?.id || !onglet) return;
+    noterEcran(boutiqueActive.id, onglet);
+  }, [onglet, boutiqueActive?.id]);
   // Une ref, pas une dépendance : l'écoute des messages ne doit pas se
   // réabonner à chaque changement d'onglet.
   const ongletRef = useRef(onglet);
