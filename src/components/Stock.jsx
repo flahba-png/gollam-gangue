@@ -650,7 +650,7 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                   onChange={e => setNouveau(n => ({ ...n, seuilGros: e.target.value }))}
                   placeholder="À partir de (qté)" style={inputStyle} />
               </div>
-              <div style={{ fontSize: 10, color: C.muted }}>
+              <div style={{ fontSize: 11, color: C.muted }}>
                 Laissés vides, ces tarifs n'existent pas — ils ne tombent jamais à zéro.
               </div>
 
