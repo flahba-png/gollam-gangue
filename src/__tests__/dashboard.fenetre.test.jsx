@@ -139,21 +139,48 @@ describe("l'écran d'accueil suit une fenêtre de temps", () => {
   });
 });
 
-describe("les deux réglages de temps restent distincts", () => {
-  it("LE BLOC COMPARÉ GARDE SON PROPRE RÉGLAGE ET LE DIT", () => {
-    /* Ses bornes sont relatives — « les 7 derniers jours » contre « les 7
-       d'avant ». Sur « ce mois » ou « depuis le début », il n'y a pas de
-       période précédente de même longueur, et la flèche mentirait. */
+/* ════════════════════════════════════════════════════════════
+   UN SEUL RÉGLAGE DE TEMPS — 29 décembre 2026.
+
+   « Dans l'accueil je vois le filtrage par date 2 fois. »
+
+   Il avait raison : l'écran portait DEUX rangées de périodes, dont
+   trois libellés identiques au mot près. Ces deux gardes-ci
+   défendaient ce choix — elles exigeaient que le second réglage
+   existe et garde son propre état. Le patron l'a tranché ; elles
+   défendent maintenant l'inverse, et c'est le genre de garde qu'il
+   faut savoir retourner plutôt que supprimer.
+
+   CE QUI AVAIT RETENU LA FUSION reste vrai et reste gardé : les deux
+   jeux de bornes ne se correspondaient pas, et la flèche se serait
+   mise à mentir. On ne les rapproche donc pas — on n'en garde qu'un,
+   et la comparaison se calcule sur les bornes EXACTES de l'affichage.
+   ════════════════════════════════════════════════════════════ */
+describe("il n'y a plus qu'un seul réglage de temps", () => {
+  it("le bloc d'évolution ne porte plus ses propres boutons", () => {
     vi.useFakeTimers(); vi.setSystemTime(LE_25);
     poser();
-    expect(screen.getByText(/COMPARÉ À LA PÉRIODE PRÉCÉDENTE/i)).toBeTruthy();
+    expect(screen.getByText(/ÉVOLUTION/i)).toBeTruthy();
+    // L'ancien titre disait qu'on pouvait régler ce bloc : il ne le
+    // dit plus, parce que ce n'est plus vrai.
+    expect(screen.queryByText(/COMPARÉ À LA PÉRIODE PRÉCÉDENTE/i)).toBeNull();
     vi.useRealTimers();
   });
 
-  it("le code garde les deux états séparés", () => {
+  it("le second état a disparu du code", () => {
     const s = readFileSync("src/components/Dashboard.jsx", "utf8");
     expect(s).toMatch(/const \[fenetre, setFenetre\] = useState\("jour"\)/);
-    expect(s).toMatch(/const \[periode, setPeriode\] = useState\("mois"\)/);
+    expect(s).not.toMatch(/setPeriode/);
+  });
+
+  it("LA FLÈCHE NE PEUT PLUS MENTIR : elle porte les bornes affichées", () => {
+    /* Le cœur de la correction. « Ce mois » du 1er au 29 se compare aux
+       29 jours d'avant, pas à un mois théorique de 30. Si la
+       comparaison repartait d'un jeu de bornes à elle, l'écran
+       afficherait une période et comparerait l'autre. */
+    const s = readFileSync("src/components/Dashboard.jsx", "utf8");
+    expect(s).toMatch(/indicateursSurBornes\(historique, bornes\)/);
+    expect(s).not.toMatch(/indicateursPeriode/);
   });
 
   it("LA FENÊTRE EST DANS LES DÉPENDANCES DE CE QU'ELLE COMMANDE", () => {

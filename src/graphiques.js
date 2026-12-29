@@ -346,3 +346,71 @@ export const etatStock = (produits = []) => {
     ].filter(x => x.valeur > 0),
   };
 };
+
+/* ═══════════════════════════════════════════════════════════════
+   COMPARER LA PÉRIODE AFFICHÉE, ET PAS UNE AUTRE — 29 déc. 2026.
+
+   « Dans l'accueil je vois le filtrage par date 2 fois. » Il avait
+   raison : l'écran portait deux rangées de périodes dont trois
+   libellés étaient identiques au mot près — « Aujourd'hui »,
+   « 7 derniers jours », « 30 derniers jours ». L'une disait ce qu'on
+   montre, l'autre à quoi on compare.
+
+   On avait tenté de s'en sortir en les intitulant mieux. Ça n'a pas
+   suffi : deux réglages de temps sur un écran restent deux réglages,
+   quoi qu'on écrive au-dessus. La seconde rangée disparaît.
+
+   CE QUI AVAIT RETENU LA FUSION, et qui est traité ici : les deux jeux
+   de bornes ne se correspondaient pas, et la flèche de comparaison se
+   serait mise à mentir. On ne rapproche donc pas deux jeux — on n'en
+   garde qu'un. La comparaison se calcule sur les bornes EXACTES de
+   l'affichage, et sur la fenêtre de même longueur qui la précède.
+   « Ce mois » du 1er au 29 se compare aux 29 jours d'avant, pas à
+   un mois théorique de 30 jours.
+   ═══════════════════════════════════════════════════════════════ */
+
+const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/* La fenêtre de même longueur juste avant celle-ci. Renvoie `null`
+   quand il n'y a pas de bornes — « depuis le début » n'a pas d'avant,
+   et inventer une comparaison serait pire que ne pas en montrer. */
+export const fenetrePrecedente = ({ debut, fin } = {}) => {
+  if (!debut || !fin) return null;
+  const d0 = new Date(`${debut}T12:00:00`);
+  const d1 = new Date(`${fin}T12:00:00`);
+  if (Number.isNaN(d0.getTime()) || Number.isNaN(d1.getTime())) return null;
+  const jours = Math.round((d1 - d0) / 86400000) + 1;
+  if (jours <= 0) return null;
+  const finAvant = new Date(d0); finAvant.setDate(finAvant.getDate() - 1);
+  const debutAvant = new Date(d0); debutAvant.setDate(debutAvant.getDate() - jours);
+  return { debut: isoDe(debutAvant), fin: isoDe(finAvant), jours };
+};
+
+/* On filtre sur `date_iso`, la date MÉTIER, exactement comme la liste
+   et les totaux de l'écran. Une ligne sans date métier est écartée :
+   la compter d'office la ferait apparaître dans deux périodes à la
+   fois, et les totaux ne s'additionneraient plus. */
+const dansBornes = (h, { debut, fin }) => {
+  const d = h?.date_iso || "";
+  if (!d) return false;
+  if (debut && d < debut) return false;
+  if (fin && d > fin) return false;
+  return true;
+};
+
+export const indicateursSurBornes = (historique = [], bornes = {}) => {
+  const prec = fenetrePrecedente(bornes);
+  const act = indicateursBruts(historique.filter((h) => dansBornes(h, bornes)));
+  if (!prec) {
+    // Pas de période précédente : on donne les valeurs, sans flèche.
+    const seul = {};
+    Object.keys(act).forEach((k) => { seul[k] = { valeur: act[k], avant: null, variation: null }; });
+    return { indic: seul, jours: null };
+  }
+  const avant = indicateursBruts(historique.filter((h) => dansBornes(h, prec)));
+  const sortie = {};
+  Object.keys(act).forEach((k) => {
+    sortie[k] = { valeur: act[k], avant: avant[k], variation: variation(act[k], avant[k]) };
+  });
+  return { indic: sortie, jours: prec.jours };
+};

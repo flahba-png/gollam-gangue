@@ -50,14 +50,20 @@ const poser = (props = {}) => render(
 const basculer = (libelle) => {
   /* ON VISE LA RANGÉE « COMPARER », PAS « AFFICHER » — 25 déc. 2026.
 
-     L'écran porte depuis ce jour deux rangées de périodes : l'une dit ce
-     qu'on montre, l'autre à quoi on compare. Trois libellés sont
+     L'écran portait deux rangées de périodes dont trois libellés étaient
      identiques au mot près. Chercher par le texte visible trouvait la
-     première venue — et ce test réglait la mauvaise. Chaque bouton
-     annonce maintenant son rôle, et c'est sur cette annonce qu'on
-     s'appuie. */
+     première venue, et ce test réglait la mauvaise ; chaque bouton
+     annonçait donc son rôle.
+
+     29 DÉCEMBRE 2026 — « dans l'accueil je vois le filtrage par date
+     2 fois ». La seconde rangée est partie : la comparaison suit
+     l'affichage. Il n'y a plus de « Comparer : », et plus d'ambiguïté
+     à lever — mais on garde l'annonce comme repère, parce qu'un test
+     qui vise un libellé visible se rebrise au premier changement de
+     mot. */
   const bouton = [...document.querySelectorAll("button")]
-    .find(b => b.getAttribute("aria-label") === `Comparer : ${libelle}`);
+    .find(b => b.getAttribute("aria-label") === `Afficher : ${libelle}`);
+  expect(bouton, `bouton « Afficher : ${libelle} » introuvable`).toBeTruthy();
   fireEvent.click(bouton);
 };
 
@@ -103,12 +109,31 @@ describe("Les indicateurs de la période", () => {
     expect(ca.textContent).toMatch(/-50 %/);
   });
 
-  it("ET LE FILTRE COMMANDE TOUT", () => {
+  it("ET LE FILTRE COMMANDE TOUT, LA COMPARAISON COMPRISE", () => {
+    /* 29 décembre 2026 — depuis qu'il n'y a plus qu'un réglage, la
+       comparaison porte sur les bornes EXACTEMENT affichées. C'est ce
+       qui empêche la flèche de parler d'une période que l'écran ne
+       montre pas. On vérifie donc que le nombre de jours comparés SUIT
+       le filtre, au lieu de viser un chiffre figé : « cette année » ne
+       fait pas 365 jours le 25 décembre, et un test qui l'exigeait
+       mentait sur ce que l'écran promet. */
     poser();
-    basculer("Aujourd'hui");
-    expect(screen.getByText(/Comparé aux 1 jour\(s\) d'avant/i)).toBeTruthy();
-    basculer("12 derniers mois");
-    expect(screen.getByText(/Comparé aux 365 jour\(s\) d'avant/i)).toBeTruthy();
+    basculer("un seul jour");
+    expect(screen.getByText(/comparé aux 1 jour\(s\) d'avant/i)).toBeTruthy();
+
+    basculer("7 derniers jours");
+    expect(screen.getByText(/comparé aux 7 jour\(s\) d'avant/i)).toBeTruthy();
+
+    basculer("30 derniers jours");
+    expect(screen.getByText(/comparé aux 30 jour\(s\) d'avant/i)).toBeTruthy();
+  });
+
+  it("et « depuis le début » ne compare rien plutôt que de mentir", () => {
+    /* Sans période d'avant, une flèche serait inventée. On l'écrit au
+       lieu d'afficher un pourcentage sorti de nulle part. */
+    poser();
+    basculer("Depuis le début");
+    expect(screen.getByText(/n'a pas de veille/i)).toBeTruthy();
   });
 
   it("deux achats de la même cliente font UNE cliente", () => {
@@ -172,13 +197,13 @@ describe("LE MÊME CHIFFRE NE S'AFFICHE PAS DEUX FOIS", () => {
        jour où une deuxième rangée de périodes est apparue sur cet écran :
        deux réglages peuvent coexister s'ils disent chacun ce qu'ils
        font. */
-    expect(screen.getByText("COMPARÉ À LA PÉRIODE PRÉCÉDENTE")).toBeTruthy();
+    expect(screen.getByText("ÉVOLUTION")).toBeTruthy();
   });
 
   it("le total des ventes du jour ne double plus le bloc de période", () => {
     poser();
     /* Filtre sur « Aujourd'hui » : c'est là que le doublon se voyait. */
-    basculer("Aujourd'hui");
+    basculer("un seul jour");
     const bloc = screen.getByLabelText("Indicateurs de la période");
     const dansLeBloc = within(bloc).getAllByText(/Total des ventes/i).length;
     const dansLaPage = screen.getAllByText(/Total des ventes/i).length;

@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { C, fmt, MODES_PAIEMENT, todayISO, isoVersFr, ageEnJours, SEUIL_RETARD, repartitionPaiement, R, OMBRE, TAILLES, styleCarte as carte } from "../theme";
 import { t } from "../i18n";
 import { Icone, Pastille } from "../icones";
-import { PERIODES, indicateursPeriode, etatStock } from "../graphiques";
+import { indicateursSurBornes, etatStock } from "../graphiques";
 import { BORNES, bornesDe, dansPeriode } from "../resultat";
 
 /* LA FLÈCHE DE VARIATION.
@@ -90,8 +90,6 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
      mentir. Le bloc a donc été renommé « COMPARÉ À LA PÉRIODE
      PRÉCÉDENTE » : deux réglages peuvent vivre ensemble s'ils disent
      chacun ce qu'ils font. */
-  const [periode, setPeriode] = useState("mois");
-  const indic = useMemo(() => indicateursPeriode(historique, periode), [historique, periode]);
   const stock = useMemo(() => etatStock(produits || []), [produits]);
 
   const creancesEnRetard = useMemo(
@@ -137,6 +135,16 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
     () => (surUnSeulJour ? { debut: dateSel, fin: dateSel } : bornesDe(fenetre)),
     [surUnSeulJour, dateSel, fenetre]
   );
+
+  /* UN SEUL RÉGLAGE DE TEMPS — 29 décembre 2026.
+     « Dans l'accueil je vois le filtrage par date 2 fois. » C'était vrai :
+     deux rangées de périodes, dont trois libellés identiques au mot près.
+     La seconde est partie, et la comparaison se calcule sur les bornes
+     EXACTES de l'affichage — « ce mois » du 1er au 29 se compare aux
+     29 jours d'avant, pas à un mois théorique de 30. La flèche ne peut
+     donc plus parler d'une période que l'écran ne montre pas. */
+  const { indic, jours: joursCompares } = useMemo(
+    () => indicateursSurBornes(historique, bornes), [historique, bornes]);
 
   /* Le mot qui suit les chiffres : « du jour », « ce jour-là », ou le nom
      de la période. Il est écrit à six endroits de cet écran, et six
@@ -334,25 +342,15 @@ export default function Dashboard({ kpi, historique, credits, produits, dettesFo
         <div style={{ ...carte(), padding: 14, marginBottom: 12 }}>
           <div style={{ fontSize: TAILLES.petit, color: C.muted, fontWeight: 700,
             letterSpacing: 0.5, marginBottom: 10 }}>
-            COMPARÉ À LA PÉRIODE PRÉCÉDENTE
+            ÉVOLUTION
           </div>
-          <div style={{ display: "flex", gap: 5, marginBottom: 12, flexWrap: "wrap" }}>
-            {Object.entries(PERIODES).map(([cle, p]) => (
-              <button key={cle} onClick={() => setPeriode(cle)}
-                aria-pressed={periode === cle}
-                aria-label={`Comparer : ${p.label}`}
-                style={{ flex: "1 1 68px", padding: "7px 5px", fontSize: 11, borderRadius: 8,
-                  cursor: "pointer",
-                  border: `1px solid ${periode === cle ? C.green : C.border}`,
-                  background: periode === cle ? C.vertClair : "transparent",
-                  color: periode === cle ? C.green : C.muted,
-                  fontWeight: periode === cle ? 700 : 400 }}>
-                {p.label}
-              </button>
-            ))}
-          </div>
+          {/* PLUS DE BOUTONS ICI. La période comparée est celle qu'on
+              affiche ; la seule chose à dire est sur quoi porte la
+              flèche, et on le dit en toutes lettres. */}
           <div style={{ fontSize: TAILLES.petit, color: C.muted, marginBottom: 10 }}>
-            Comparé aux {PERIODES[periode].jours} jour(s) d&apos;avant.
+            {joursCompares
+              ? <>{titrePeriode.toLowerCase().charAt(0).toUpperCase() + titrePeriode.toLowerCase().slice(1)}, comparé aux {joursCompares} jour(s) d&apos;avant.</>
+              : <>Aucune période d&apos;avant à comparer : « depuis le début » n&apos;a pas de veille.</>}
           </div>
           <div aria-label="Indicateurs de la période"
             style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
