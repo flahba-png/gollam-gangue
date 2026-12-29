@@ -137,7 +137,22 @@ export const TYPE_PAIEMENT_FOURNISSEUR = "paiement_fournisseur";
    clôture, l'ajouter ici le compterait deux fois. */
 export const TYPES_SORTIE = ["depense", TYPE_PAIEMENT_FOURNISSEUR];
 
-export const estSortie = (h) => TYPES_SORTIE.includes(h?.type);
+/* UNE LIGNE ANNULÉE NE SORT PLUS D'ARGENT — 28 décembre 2026.
+
+   Quand on annule une entrée de stock payée, son règlement fournisseur
+   n'est PAS supprimé : on lui pose `annule` et il cesse d'être compté.
+   La ligne reste dans le journal, visible, marquée.
+
+   Supprimer aurait été plus simple, et c'est pour ça qu'on ne le fait
+   pas : un journal dont les lignes disparaissent ne prouve plus rien,
+   et c'est ce journal qui sert à expliquer un écart de caisse trois
+   semaines plus tard. Voir annulerEntree.js.
+
+   Le contrôle est ici, dans la définition d'une sortie, et pas dans
+   chacun des écrans qui la somment — le projet a déjà payé le prix
+   d'un même chiffre calculé à deux endroits. */
+export const estSortie = (h) =>
+  TYPES_SORTIE.includes(h?.type) && !h?.details_facture?.annule;
 
 /* CE QUI EST SORTI, PAR MODE DE PAIEMENT.
 

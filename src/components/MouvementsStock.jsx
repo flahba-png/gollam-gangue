@@ -13,8 +13,11 @@ import CatalogueArticles from "./CatalogueArticles";
 
 import {
   NATURES, NATURE_DEFAUT, valider as validerNature, detailsEntree,
-  lignePaiement, ligneDette,
+  lignePaiement, ligneDette, badgeNature,
 } from "../entreeStock";
+import {
+  peutAnnuler, ligneAnnulation, marqueAnnulation, dejaAnnulee,
+} from "../annulerEntree";
 
 export const MOTIFS_SORTIE = [
   { id: "casse", label: "Casse" },
@@ -191,6 +194,53 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
       : nature === "credit" ? ` · à crédit ${fmt(montant)}` : "";
     onStatut(`✅ Entrée enregistrée : +${qteReelle}x ${nom}${quoi}${avertissement}`);
     reset();
+    onRefresh();
+  };
+
+  /* ─── ANNULER UNE ENTRÉE ───
+     On vérifie AVANT d'écrire, et on écrit dans l'ordre qui laisse le
+     moins de dégâts si quelque chose rate en route : le stock d'abord
+     (c'est lui qui compte pour vendre), la trace ensuite, l'argent en
+     dernier. Un échec sur l'argent se dit, il ne s'avale pas. */
+  const annulerUneEntree = async (h) => {
+    const prod = produits.find((p) => p.nom === (h.details_facture?.article || "")
+      || (h.texte || "").includes(p.nom));
+    const ctrl = peutAnnuler({ entree: h, produit: prod, dette: null });
+    if (!ctrl.ok) { onStatut(`⚠️ ${ctrl.err}`); return; }
+
+    const article = prod?.nom || h.details_facture?.article || "";
+    if (!window.confirm(`Annuler cette entrée ? ${ctrl.qte} ${article} seront retirés du stock.`)) return;
+
+    setEnCours(true);
+
+    const { error: errStock } = await supabase.from("produits")
+      .update({ stock: Math.max(0, (prod.stock || 0) - ctrl.qte) }).eq("id", prod.id);
+    if (errStock) { setEnCours(false); onStatut(msgErreur(errStock, "L'annulation")); return; }
+
+    let avertissement = "";
+    const { error: errTrace } = await supabase.from("historique").insert({
+      ...ligneAnnulation({ entree: h, qte: ctrl.qte, article, boutiqueId, monNom }),
+      heure: heure(), date_iso: todayISO(),
+    });
+    if (errTrace) avertissement = " ⚠️ Le stock est corrigé, MAIS l'annulation n'a pas laissé de trace dans le journal.";
+
+    /* La ligne d'origine est marquée, jamais supprimée : un journal dont
+       les lignes disparaissent ne prouve plus rien. */
+    await supabase.from("historique")
+      .update({ details_facture: marqueAnnulation(h, monNom) }).eq("id", h.id);
+
+    if (ctrl.nature === "credit") {
+      /* La dette n'a plus d'objet puisque la marchandise repart. On ne
+         l'efface que parce qu'aucun acompte n'a été versé — la garde
+         l'a vérifié juste avant. */
+      const { error } = await supabase.from("dettes_fournisseurs").delete()
+        .eq("boutique_id", boutiqueId).eq("total", h.details_facture?.montant || -1)
+        .eq("paye", 0).eq("fournisseur_id", h.details_facture?.fournisseur_id || "");
+      if (error) avertissement += " ⚠️ La dette fournisseur reste ouverte : retire-la dans l'écran Fournisseurs.";
+    }
+
+    setEnCours(false);
+    onStatut(`✅ Entrée annulée : −${ctrl.qte}x ${article}${avertissement}`);
     onRefresh();
   };
 
@@ -437,6 +487,43 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
                 <span style={{ color: C.red, fontSize: 12, fontWeight: "bold", flexShrink: 0 }}>−{fmt(h.details_facture.valeur)}</span>
               )}
             </div>
+
+            {/* ─── CE QU'ON LIT SANS OUVRIR ───
+                Payé, à crédit, ou simple ajustement. Un badge qu'il
+                faut déplier ne sert à personne derrière un comptoir. */}
+            {!estSortie && (
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 5, flexWrap: "wrap" }}>
+                {(() => {
+                  const b = badgeNature(h.details_facture, fmt);
+                  const teinte = b.ton === "sortie" ? C.red : b.ton === "dette" ? C.yellow : C.muted;
+                  return (
+                    <span style={{
+                      fontSize: 11, fontWeight: "bold", color: teinte,
+                      border: `1px solid ${teinte}`, borderRadius: 6, padding: "2px 7px",
+                      opacity: dejaAnnulee(h) ? 0.45 : 1,
+                      textDecoration: dejaAnnulee(h) ? "line-through" : "none",
+                    }}>{b.texte}</span>
+                  );
+                })()}
+                {h.details_facture?.reference && (
+                  <span style={{ fontSize: 11, color: C.muted }}>bon {h.details_facture.reference}</span>
+                )}
+                {dejaAnnulee(h) ? (
+                  <span style={{ fontSize: 11, color: C.muted, fontStyle: "italic" }}>annulée</span>
+                ) : (
+                  /* ANNULER — demandé le 28 déc. 2026. Sans ce bouton, une
+                     faute de frappe se corrigeait par une fausse « sortie »,
+                     et l'inventaire cherchait ensuite des pièces qui
+                     n'étaient jamais sorties. */
+                  <button type="button" disabled={enCours} onClick={() => annulerUneEntree(h)}
+                    style={{
+                      marginLeft: "auto", fontSize: 11, fontWeight: "bold",
+                      padding: "4px 9px", borderRadius: 6, cursor: enCours ? "not-allowed" : "pointer",
+                      background: "transparent", color: C.red, border: `1px solid ${C.border}`,
+                    }}>Annuler</button>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </div>
