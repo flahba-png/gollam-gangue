@@ -92,6 +92,22 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
      photo intégré (un `Blob` sorti d'une toile). `compresserPhoto`
      accepte les deux. En les faisant se rejoindre ici, il n'y a qu'une
      façon de traiter une photo — donc un seul endroit où se tromper. */
+  /* VERS QUELLE FICHE PART LA PHOTO — 28 décembre 2026.
+
+     Demandé : la photo dès la création, pas seulement derrière le
+     crayon. Le traitement, lui, ne se dédouble PAS : `compresserPhoto`
+     reste l'unique façon de fabriquer les deux tailles, et seule la
+     destination change. Deux traitements auraient dérivé au premier
+     réglage de qualité.
+
+     L'appareil photo INTÉGRÉ est partagé lui aussi, et c'est
+     essentiel : `capture="environment"` lance l'application caméra du
+     téléphone, Android tue Gollam pour lui laisser la mémoire, et la
+     photo n'a nulle part où revenir au retour — « ça rouvre
+     l'application et puis ça prend pas », 27 décembre 2026. La
+     création ne devait surtout pas rouvrir cette porte. */
+  const [photoVers, setPhotoVers] = useState("edition");
+
   const traiterPhoto = async (f) => {
     if (!f) return;
     try {
@@ -102,7 +118,8 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
         compresserPhoto(f),
         compresserPhoto(f, VIGNETTE_PX, VIGNETTE_Q),
       ]);
-      setEditData(x => ({ ...x, photo: d, photo_min: mini }));
+      if (photoVers === "creation") setNouveau(x => ({ ...x, photo: d, photo_min: mini }));
+      else setEditData(x => ({ ...x, photo: d, photo_min: mini }));
     } catch {
       onStatut && onStatut("❌ Photo illisible. Reprends-la, ou choisis-en une dans la galerie.");
     }
@@ -212,7 +229,13 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
   // La vignette d'abord : c'est elle qui sert aux listes. On retombe sur la
   // photo pleine pour les articles d'avant les vignettes.
   const vignetteDe = (p) => p.photo_min || vignettes[p.id] || photoDe(p);
-  const [nouveau, setNouveau] = useState({ nom: "", marque: "", categorie: "", prixAchat: "", prixVente: "", stock: "" });
+  const [nouveau, setNouveau] = useState(NOUVEAU_VIDE);
+  /* LES DÉTAILS SE DÉPLIENT, ILS NE S'IMPOSENT PAS.
+     Le catalogue se saisit souvent debout, entre deux clients : nom,
+     prix, quantité, suivant. Dérouler dix-huit champs devant quelqu'un
+     qui en veut quatre lui coûterait chaque jour ce qu'il gagne une
+     fois. Tout est là, rien n'encombre. */
+  const [detailsOuverts, setDetailsOuverts] = useState(false);
 
   const creerProduit = async () => {
     const nom = (nouveau.nom || "").trim();
@@ -240,19 +263,60 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
       return;
     }
     setSauvegarde(true);
+    /* TOUT CE QUE LA FICHE SAIT PORTER, DÈS LA CRÉATION.
+       Demandé le 28 décembre 2026 : « dans stock nouveau produit on
+       doit pouvoir mettre toutes les informations du produit ».
+
+       La création n'écrivait que six champs sur dix-huit. Le reste —
+       tarifs de gros, seuils, code-barres, référence OEM — n'existait
+       que derrière le crayon, sur une fiche qu'il fallait rouvrir
+       article par article. Un commerçant qui saisit son catalogue le
+       faisait donc deux fois.
+
+       Les clés sont CELLES DE LA FICHE DE MODIFICATION, à la lettre :
+       deux écrans qui nomment différemment la même colonne finissent
+       par en écrire deux versions. */
+    const nb = (v, parDefaut = 0) => {
+      const n = parseInt(v);
+      return Number.isFinite(n) ? n : parDefaut;
+    };
+    const txt = (v) => (String(v || "").trim() || null);
     const { error } = await supabase.from("produits").insert({
       boutique_id: boutiqueId, nom,
-      marque: (nouveau.marque || "").trim() || null,
-      categorie: (nouveau.categorie || "").trim() || null,
-      prix_achat: parseInt(nouveau.prixAchat) || 0,
-      prix_vente: parseInt(nouveau.prixVente) || 0,
-      stock: parseInt(nouveau.stock) || 0,
+      marque: txt(nouveau.marque),
+      categorie: txt(nouveau.categorie),
+      prix_achat: nb(nouveau.prixAchat),
+      prix_vente: nb(nouveau.prixVente),
+      stock: nb(nouveau.stock),
+      /* Le seuil d'alerte vaut 2 par défaut partout ailleurs
+         (`p.seuil_alerte ?? 2`) : l'écrire ici évite qu'un article
+         créé se comporte autrement qu'un article importé. */
+      seuil_alerte: nb(nouveau.seuil, 2),
+      fournisseur_id: nouveau.fournisseurId || null,
+      code_barre: txt(nouveau.codeBarre),
+      reference_oem: txt(nouveau.refOem),
+      compatibilite: txt(nouveau.compat),
+      frais_unitaire: nb(nouveau.frais),
+      unites_par_carton: nb(nouveau.carton, 1) || 1,
+      /* Les tarifs de gros restent VIDES s'ils ne sont pas saisis, et
+         surtout pas à zéro : un prix de gros à 0 F se vendrait à zéro. */
+      prix_demi_gros: nouveau.prixDemiGros === "" ? null : nb(nouveau.prixDemiGros),
+      prix_gros: nouveau.prixGros === "" ? null : nb(nouveau.prixGros),
+      seuil_demi_gros: nouveau.seuilDemiGros === "" ? null : nb(nouveau.seuilDemiGros, 3),
+      seuil_gros: nouveau.seuilGros === "" ? null : nb(nouveau.seuilGros),
+      tranche_id: nouveau.trancheId || null,
+      /* Les deux tailles, fabriquées au moment du choix par le même
+         `compresserPhoto` que la fiche de modification. La vignette est
+         la seule assez légère pour être chargée par centaines dans la
+         grille de vente ; la grande sert la fiche et l'affiche. */
+      photo: nouveau.photo || null,
+      photo_min: nouveau.photo_min || null,
     });
     setSauvegarde(false);
     if (error) { onStatut && onStatut(msgErreur(error, "La création")); return; }
-    setNouveau({ nom: "", categorie: "", prixAchat: "", prixVente: "", stock: "" });
+    setNouveau(NOUVEAU_VIDE);
     setCreation(false);
-    onStatut && onStatut(`« ${nom} » ajouté au catalogue. Touche le crayon pour la photo et les tarifs gros.`);
+    onStatut && onStatut(`« ${nom} » ajouté au catalogue.`);
     onRefresh();
   };
 
@@ -557,8 +621,105 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
             <input type="number" inputMode="numeric" value={nouveau.prixVente} onChange={e => setNouveau(n => ({ ...n, prixVente: e.target.value }))} placeholder="Vente" style={inputStyle} />
             <input type="number" inputMode="numeric" value={nouveau.stock} onChange={e => setNouveau(n => ({ ...n, stock: e.target.value }))} placeholder="Stock" style={inputStyle} />
           </div>
+          {/* ─── TOUT LE RESTE DE LA FICHE, REPLIÉ ───
+              Demandé le 28 décembre 2026. Avant, seuls six champs sur
+              dix-huit se saisissaient ici : le reste n'existait que
+              derrière le crayon, article par article. Celui qui entre
+              son catalogue le faisait donc deux fois. */}
+          <button type="button" onClick={() => setDetailsOuverts(o => !o)}
+            style={{ width: "100%", padding: "9px 10px", marginBottom: 8, background: "transparent",
+              color: C.muted, border: `1px dashed ${C.border}`, borderRadius: 8,
+              cursor: "pointer", fontSize: 12, fontWeight: 600, textAlign: "left" }}>
+            {detailsOuverts ? "▾ Masquer les détails" : "▸ Plus de détails (gros, seuils, code-barres…)"}
+          </button>
+
+          {detailsOuverts && (
+            <div style={{ display: "grid", gap: 6, marginBottom: 10 }}>
+              <div style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>Tarifs de gros</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                <input type="number" inputMode="numeric" value={nouveau.prixDemiGros}
+                  onChange={e => setNouveau(n => ({ ...n, prixDemiGros: e.target.value }))}
+                  placeholder="Prix demi-gros" style={inputStyle} />
+                <input type="number" inputMode="numeric" value={nouveau.seuilDemiGros}
+                  onChange={e => setNouveau(n => ({ ...n, seuilDemiGros: e.target.value }))}
+                  placeholder="À partir de (qté)" style={inputStyle} />
+                <input type="number" inputMode="numeric" value={nouveau.prixGros}
+                  onChange={e => setNouveau(n => ({ ...n, prixGros: e.target.value }))}
+                  placeholder="Prix gros" style={inputStyle} />
+                <input type="number" inputMode="numeric" value={nouveau.seuilGros}
+                  onChange={e => setNouveau(n => ({ ...n, seuilGros: e.target.value }))}
+                  placeholder="À partir de (qté)" style={inputStyle} />
+              </div>
+              <div style={{ fontSize: 10, color: C.muted }}>
+                Laissés vides, ces tarifs n'existent pas — ils ne tombent jamais à zéro.
+              </div>
+
+              <div style={{ fontSize: 11, color: C.muted, fontWeight: 600, marginTop: 4 }}>Alerte et conditionnement</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
+                <input type="number" inputMode="numeric" value={nouveau.seuil}
+                  onChange={e => setNouveau(n => ({ ...n, seuil: e.target.value }))}
+                  placeholder="Alerte (déf. 2)" style={inputStyle} />
+                <input type="number" inputMode="numeric" value={nouveau.carton}
+                  onChange={e => setNouveau(n => ({ ...n, carton: e.target.value }))}
+                  placeholder="Unités/carton" style={inputStyle} />
+                <input type="number" inputMode="numeric" value={nouveau.frais}
+                  onChange={e => setNouveau(n => ({ ...n, frais: e.target.value }))}
+                  placeholder="Frais/unité" style={inputStyle} />
+              </div>
+
+              <div style={{ fontSize: 11, color: C.muted, fontWeight: 600, marginTop: 4 }}>Identification</div>
+              <input value={nouveau.codeBarre} onChange={e => setNouveau(n => ({ ...n, codeBarre: e.target.value }))}
+                placeholder="Code-barres" style={inputStyle} />
+              <input value={nouveau.refOem} onChange={e => setNouveau(n => ({ ...n, refOem: e.target.value }))}
+                placeholder="Référence OEM" style={inputStyle} />
+              <input value={nouveau.compat} onChange={e => setNouveau(n => ({ ...n, compat: e.target.value }))}
+                placeholder="Compatibilité (ex: APSONIC AP125, HAOJUE HJ125)" style={inputStyle} />
+
+              <div style={{ fontSize: 11, color: C.muted, fontWeight: 600, marginTop: 4 }}>Provenance</div>
+              <select value={nouveau.fournisseurId}
+                onChange={e => setNouveau(n => ({ ...n, fournisseurId: e.target.value }))}
+                style={inputStyle}>
+                <option value="">— Fournisseur inconnu —</option>
+                {fournisseurs.map(f => <option key={f.id} value={f.id}>{f.nom}</option>)}
+              </select>
+              {tranches.length > 0 && (
+                <select value={nouveau.trancheId}
+                  onChange={e => setNouveau(n => ({ ...n, trancheId: e.target.value }))}
+                  style={inputStyle}>
+                  <option value="">— Aucune tranche de prix —</option>
+                  {tranches.map(t => <option key={t.id} value={t.id}>{t.nom}</option>)}
+                </select>
+              )}
+
+              <div style={{ fontSize: 11, color: C.muted, fontWeight: 600, marginTop: 4 }}>Photo</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ width: 48, height: 48, borderRadius: 8, background: "var(--surface2)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 }}>
+                  {nouveau.photo
+                    ? <img src={nouveau.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    : <span style={{ color: C.muted, display: "flex" }}><Icone nom="stock" taille={20} /></span>}
+                </div>
+                <div style={{ display: "flex", gap: 6, flex: 1, minWidth: 0 }}>
+                  {/* L'appareil photo INTÉGRÉ, le même que la fiche : on ne
+                      sort pas de l'application, donc Android n'a rien à tuer. */}
+                  <button type="button" onClick={() => { setPhotoVers("creation"); setCameraOuverte(true); }}
+                    style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flex: 1, minWidth: 0, padding: "10px 0", background: C.blue + "18", color: C.blue, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                    <Icone nom="photo" taille={14} />Appareil photo
+                  </button>
+                  <button type="button" onClick={() => { setPhotoVers("creation"); refGalerie.current?.click(); }}
+                    style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flex: 1, minWidth: 0, padding: "10px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                    <Icone nom="stock" taille={14} />Galerie
+                  </button>
+                </div>
+                {nouveau.photo && (
+                  <button type="button" onClick={() => setNouveau(x => ({ ...x, photo: "", photo_min: "" }))}
+                    style={{ padding: "9px 12px", background: C.red + "18", color: C.red, border: `1px solid ${C.red}44`, borderRadius: 8, fontSize: 12, cursor: "pointer" }}>Retirer</button>
+                )}
+              </div>
+            </div>
+          )}
+
           <div style={{ display: "flex", gap: 6 }}>
-            <button onClick={() => setCreation(false)}
+            <button onClick={() => { setCreation(false); setDetailsOuverts(false); }}
               style={{ padding: "10px 14px", background: C.surface2, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 8, cursor: "pointer", fontSize: 13 }}>Annuler</button>
             <button onClick={creerProduit} disabled={sauvegarde}
               style={{ flex: 1, padding: 10, background: sauvegarde ? C.muted : C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 14, cursor: "pointer" }}>
@@ -851,11 +1012,11 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
                   <div style={{ display: "flex", gap: 6, flex: 1, minWidth: 0 }}>
                     <input ref={refGalerie} type="file" accept="image/*"
                       style={{ display: "none" }} onChange={recevoirPhoto} />
-                    <button type="button" onClick={() => setCameraOuverte(true)}
+                    <button type="button" onClick={() => { setPhotoVers("edition"); setCameraOuverte(true); }}
                       style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flex: 1, minWidth: 0, padding: "10px 0", background: C.blue + "18", color: C.blue, border: "none", borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                       <Icone nom="photo" taille={14} />Appareil photo
                     </button>
-                    <button type="button" onClick={() => refGalerie.current?.click()}
+                    <button type="button" onClick={() => { setPhotoVers("edition"); refGalerie.current?.click(); }}
                       style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flex: 1, minWidth: 0, padding: "10px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: R.petit, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                       <Icone nom="stock" taille={14} />Galerie
                     </button>
@@ -1030,6 +1191,17 @@ export default function Stock({ produits, boutiqueId, boutique, onRefresh, fourn
     </div>
   );
 }
+
+/* L'état de départ du formulaire de création. Les clés sont celles de
+   la fiche de modification : deux écrans qui nomment différemment la
+   même colonne finissent par en écrire deux versions. */
+const NOUVEAU_VIDE = {
+  nom: "", marque: "", categorie: "", prixAchat: "", prixVente: "", stock: "",
+  seuil: "", fournisseurId: "", codeBarre: "", refOem: "", compat: "",
+  frais: "", carton: "", prixDemiGros: "", prixGros: "",
+  seuilDemiGros: "", seuilGros: "", trancheId: "",
+  photo: "", photo_min: "",
+};
 
 const inputStyle = {
   padding: "8px 10px",
