@@ -581,7 +581,17 @@ export default function App() {
         .is("user_id", null).ilike("email", echapperLike(session.user.email));
 
       // 2. Mes adhésions (en tant qu'employé)
-      const { data: membres } = await supabase.from("membres").select("*").eq("user_id", session.user.id);
+      /* UN ACCÈS RETIRÉ FAIT DISPARAÎTRE LA BOUTIQUE, PAS SON CONTENU.
+         Sans ce filtre, un employé désactivé verrait encore la boutique
+         dans sa liste, l'ouvrirait, et tomberait sur un écran vide — la
+         politique de sécurité lui refusant les données. C'est le défaut
+         exact qui a coûté trois jours à Duékoué : l'écran vide ne dit
+         jamais pourquoi il est vide.
+
+         Le refus lui-même n'est pas ici : il est dans
+         `gollam_mes_appartenances()` (migration 74). Cette ligne-ci rend
+         le refus LISIBLE, elle ne le crée pas. */
+      const { data: membres } = await supabase.from("membres").select("*").eq("user_id", session.user.id).neq("actif", false);
       setMesMembres(membres || []);
 
       // 3. Boutiques possédées

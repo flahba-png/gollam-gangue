@@ -145,8 +145,40 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
     charger();
   };
 
+  /* DÉSACTIVER, C'EST RETIRER L'ACCÈS SANS EFFACER LE TRAVAIL.
+     Migration 73 et 74, 28-29 décembre 2026.
+
+     Retirer un employé voulait dire supprimer sa fiche. Or l'historique
+     ne garde que `vendeur_nom`, en texte : un vendeur qui part emporte
+     la preuve de ce qu'il a vendu, et plus personne ne peut vérifier
+     une caisse d'il y a trois mois.
+
+     La serrure n'est pas ici. Elle est dans `gollam_mes_appartenances()`,
+     qui ne rend plus les boutiques d'un membre désactivé (migration 74) :
+     sans elle, ce bouton ne serait qu'un rideau et l'accès direct à
+     l'API resterait ouvert. */
+  const basculerActif = async (m) => {
+    const vers = !(m.actif !== false);
+    const question = vers
+      ? `Rendre l'accès à ${m.nom} ?`
+      : `Retirer l'accès de ${m.nom} ?\n\nSa fiche et ses ventes restent. Il ne pourra plus entrer dans la boutique.`;
+    if (!confirm(question)) return;
+    const { error } = await supabase.from("membres").update({ actif: vers }).eq("id", m.id);
+    if (error) {
+      onStatut(`❌ Rien n'a changé pour ${m.nom} (${error.message}).${vers ? "" : " Il garde son accès."}`);
+      return;
+    }
+    onStatut(vers
+      ? `✅ ${m.nom} peut de nouveau entrer dans la boutique.`
+      : `🔒 ${m.nom} n'a plus accès. Sa fiche et ses ventes sont gardées.`);
+    charger();
+  };
+
   const retirer = async (m) => {
-    if (!confirm(`Retirer ${m.nom} de cette boutique ?`)) return;
+    /* On propose d'abord la porte sans dégât. La suppression reste
+       possible — c'est la sienne, ses données — mais elle ne doit plus
+       être le geste par défaut pour un employé qui part. */
+    if (!confirm(`Supprimer DÉFINITIVEMENT la fiche de ${m.nom} ?\n\nSes ventes perdront leur lien avec lui : une caisse ancienne ne pourra plus être vérifiée.\n\nPour un employé qui part, utilise plutôt le cadenas — il retire l'accès et garde tout.`)) return;
     const { error } = await supabase.from("membres").delete().eq("id", m.id);
     if (error) { onStatut(`❌ ${m.nom} n'a PAS été retiré (${error.message}). Il garde son accès à la boutique.`); return; }
     onStatut(`${m.nom} retiré.`);
@@ -360,7 +392,14 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
                 <div style={{ color: C.muted, fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   <span style={{ color: m.role === "gerant" ? C.purple : C.blue, fontWeight: 600 }}>{m.role}</span>
                   {m.telephone ? ` · ${m.telephone}` : ""}
-                  {m.user_id ? (
+                  {m.actif === false ? (
+                    /* Le plus fort des trois états : cette personne est
+                       dans la liste mais ne peut pas entrer. Le dire en
+                       rouge évite qu'on cherche pourquoi « son écran est
+                       vide » — c'est exactement ce qui a coûté trois
+                       jours à Duékoué. */
+                    <span style={{ color: C.red, fontWeight: "bold" }}> · accès retiré</span>
+                  ) : m.user_id ? (
                     <span> · actif</span>
                   ) : (
                     /* En couleur et en gras : la même information en gris
@@ -379,7 +418,13 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
               )}
                             <button aria-label={`Modifier la fiche de ${m.nom}`} title="Modifier le nom, le rôle et les accès" onClick={() => ouvrirEdition(m)}
                 style={{ background: C.blue + "22", color: C.blue, border: `1px solid ${C.blue}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="modifier" taille={16} /></button>
-              <button aria-label="Retirer ce membre de la boutique" title="Retirer ce membre de la boutique" onClick={() => retirer(m)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
+              <button aria-label={m.actif === false ? `Rendre l'accès à ${m.nom}` : `Retirer l'accès de ${m.nom}`}
+                title={m.actif === false ? "Rendre l'accès — sa fiche n'a jamais été effacée" : "Retirer l'accès sans effacer sa fiche ni ses ventes"}
+                onClick={() => basculerActif(m)}
+                style={{ background: (m.actif === false ? C.green : C.yellow) + "22", color: m.actif === false ? C.green : C.yellow, border: `1px solid ${m.actif === false ? C.green : C.yellow}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}>
+                {m.actif === false ? "🔓" : "🔒"}
+              </button>
+              <button aria-label="Supprimer définitivement la fiche" title="Supprimer définitivement la fiche et le lien avec ses ventes" onClick={() => retirer(m)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 8px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
             </div>
           </div>
         )))}
