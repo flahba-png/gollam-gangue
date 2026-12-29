@@ -36,10 +36,30 @@ describe("on ne sort plus de l'application pour photographier", () => {
   });
 
   it("les deux écrans ouvrent l'appareil photo intégré", () => {
-    expect(STOCK).toMatch(/onClick=\{\(\) => setCameraOuverte\(true\)\}/);
-    expect(SUIVI).toMatch(/onClick=\{\(\) => setCameraOuverte\(true\)\}/);
+    /* ON VISE CE QUE FAIT LE BOUTON, PAS COMMENT IL EST ÉCRIT.
+
+       Cette garde exigeait le texte exact
+       `onClick={() => setCameraOuverte(true)}`. Le 28 décembre 2026,
+       la création de produit a reçu sa propre photo : le bouton a dû
+       dire AUSSI vers quelle fiche part l'image, et la garde est
+       tombée alors que rien de ce qu'elle protège n'avait bougé.
+
+       C'est la deuxième fois cette semaine qu'un garde-fou se brise
+       sur une correction juste parce qu'il visait la lettre. Un
+       garde-fou qui crie à tort finit désactivé — et le jour où il
+       aurait eu raison, il ne sera plus là. */
+    expect(STOCK).toMatch(/onClick=\{[^}]*setCameraOuverte\(true\)/);
+    expect(SUIVI).toMatch(/onClick=\{[^}]*setCameraOuverte\(true\)/);
     expect(STOCK).toMatch(/<PhotoCamera/);
     expect(SUIVI).toMatch(/<PhotoCamera/);
+  });
+
+  it("la création photographie aussi, et vers SA fiche", () => {
+    /* Deux écrans partagent le même appareil photo intégré : sans
+       cible, photographier pendant une création puis ouvrir une fiche
+       enverrait l'image au mauvais article. */
+    expect(STOCK).toMatch(/setPhotoVers\("creation"\); setCameraOuverte\(true\)/);
+    expect(STOCK).toMatch(/setPhotoVers\("edition"\); setCameraOuverte\(true\)/);
   });
 
   it("la galerie garde son sélecteur : elle n'a jamais posé de problème", () => {
