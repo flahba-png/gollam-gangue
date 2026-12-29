@@ -16,7 +16,7 @@ import {
   lignePaiement, ligneDette, badgeNature,
 } from "../entreeStock";
 import {
-  peutAnnuler, ligneAnnulation, marqueAnnulation, dejaAnnulee,
+  peutAnnuler, dejaAnnulee, executerAnnulation, produitDeLEntree,
 } from "../annulerEntree";
 
 export const MOTIFS_SORTIE = [
@@ -202,9 +202,13 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
      moins de dégâts si quelque chose rate en route : le stock d'abord
      (c'est lui qui compte pour vendre), la trace ensuite, l'argent en
      dernier. Un échec sur l'argent se dit, il ne s'avale pas. */
+  /* L'EXÉCUTION EST PARTAGÉE (annulerEntree.js) — 29 déc. 2026.
+     La fiche d'une ligne du journal ouvre la même annulation. La
+     recopier aurait créé deux versions d'une opération qui touche au
+     stock, au journal ET à l'argent ; deux versions dérivent toujours,
+     et celle qu'on oublie est celle qui laisse un stock faux. */
   const annulerUneEntree = async (h) => {
-    const prod = produits.find((p) => p.nom === (h.details_facture?.article || "")
-      || (h.texte || "").includes(p.nom));
+    const prod = produitDeLEntree(h, produits);
     const ctrl = peutAnnuler({ entree: h, produit: prod, dette: null });
     if (!ctrl.ok) { onStatut(`⚠️ ${ctrl.err}`); return; }
 
@@ -212,36 +216,13 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
     if (!window.confirm(`Annuler cette entrée ? ${ctrl.qte} ${article} seront retirés du stock.`)) return;
 
     setEnCours(true);
-
-    const { error: errStock } = await supabase.from("produits")
-      .update({ stock: Math.max(0, (prod.stock || 0) - ctrl.qte) }).eq("id", prod.id);
-    if (errStock) { setEnCours(false); onStatut(msgErreur(errStock, "L'annulation")); return; }
-
-    let avertissement = "";
-    const { error: errTrace } = await supabase.from("historique").insert({
-      ...ligneAnnulation({ entree: h, qte: ctrl.qte, article, boutiqueId, monNom }),
-      heure: heure(), date_iso: todayISO(),
+    const r = await executerAnnulation({
+      supabase, entree: h, produit: prod, boutiqueId, monNom,
+      heure, todayISO, msgErreur,
     });
-    if (errTrace) avertissement = " ⚠️ Le stock est corrigé, MAIS l'annulation n'a pas laissé de trace dans le journal.";
-
-    /* La ligne d'origine est marquée, jamais supprimée : un journal dont
-       les lignes disparaissent ne prouve plus rien. */
-    await supabase.from("historique")
-      .update({ details_facture: marqueAnnulation(h, monNom) }).eq("id", h.id);
-
-    if (ctrl.nature === "credit") {
-      /* La dette n'a plus d'objet puisque la marchandise repart. On ne
-         l'efface que parce qu'aucun acompte n'a été versé — la garde
-         l'a vérifié juste avant. */
-      const { error } = await supabase.from("dettes_fournisseurs").delete()
-        .eq("boutique_id", boutiqueId).eq("total", h.details_facture?.montant || -1)
-        .eq("paye", 0).eq("fournisseur_id", h.details_facture?.fournisseur_id || "");
-      if (error) avertissement += " ⚠️ La dette fournisseur reste ouverte : retire-la dans l'écran Fournisseurs.";
-    }
-
     setEnCours(false);
-    onStatut(`✅ Entrée annulée : −${ctrl.qte}x ${article}${avertissement}`);
-    onRefresh();
+    onStatut(r.message);
+    if (r.ok) onRefresh();
   };
 
   const couleur = estSortie ? C.red : C.green;

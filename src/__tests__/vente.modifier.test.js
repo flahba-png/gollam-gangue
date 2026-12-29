@@ -7,6 +7,13 @@ const lire = (p) => fs.readFileSync(path.resolve(process.cwd(), p), "utf-8");
 const APP = lire("src/App.jsx");
 const HISTO = lire("src/components/Historique.jsx");
 const PANNEAU = lire("src/components/ModifierVente.jsx");
+/* 29 décembre 2026 : les actions d'une ligne du journal ont quitté la
+   grappe de cinq icônes de 11 px pour une fiche qui les nomme. Ces
+   gardes visaient le FICHIER où le bouton se trouvait ; elles visent
+   maintenant l'endroit où le comportement vit. C'est la quatrième fois
+   cette semaine qu'un garde-fou se brise sur un déplacement correct —
+   et un garde-fou qui crie à tort finit désactivé. */
+const FICHE = lire("src/components/FicheOperation.jsx");
 
 /* ════════════════════════════════════════════════════════════════
    LE BOUTON DE MODIFICATION DES VENTES — 27 décembre 2026.
@@ -19,17 +26,25 @@ const PANNEAU = lire("src/components/ModifierVente.jsx");
    ════════════════════════════════════════════════════════════════ */
 
 describe("le bouton est là, et au bon endroit", () => {
-  it("l'historique propose de corriger une vente", () => {
-    expect(HISTO).toMatch(/onModifier\(h\)/);
-    expect(HISTO).toMatch(/Corriger cette vente/);
+  it("une ligne du journal mène à la correction", () => {
+    // L'historique ouvre la fiche, la fiche porte l'action.
+    expect(HISTO).toMatch(/onModifier=\{onModifier\}/);
+    expect(FICHE).toMatch(/Corriger cette vente/);
+    expect(FICHE).toMatch(/onClick=\{fait\(onModifier\)\}/);
   });
 
   it("corriger passe avant supprimer", () => {
-    expect(HISTO.indexOf("Corriger cette vente")).toBeLessThan(HISTO.indexOf('title={h.type === "retour"'));
+    /* Corriger garde la trace, supprimer l'efface. Pour une vente mal
+       saisie, corriger est presque toujours le bon geste : il doit
+       tomber sous le doigt en premier. */
+    expect(FICHE.indexOf("Corriger cette vente"))
+      .toBeLessThan(FICHE.indexOf("Supprimer cette ligne"));
   });
 
-  it("seules les ventes avec des lignes sont corrigeables", () => {
-    expect(HISTO).toMatch(/h\.type === "vente" && \(h\.details_facture\?\.lignes \|\| \[\]\)\.length > 0/);
+  it("une vente sans détail ne se corrige pas, et la fiche dit pourquoi", () => {
+    /* La garde ne disparaît pas, elle devient lisible : au lieu d'un
+       bouton absent qu'on cherche, une ligne qui explique. */
+    expect(FICHE).toMatch(/lignes\.length === 0 \? "Cette vente n'a pas de détail à corriger\."/);
   });
 
   it("le droit est le même que pour supprimer : patron et gérants", () => {

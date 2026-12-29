@@ -4,6 +4,10 @@ import { estSortie } from "../caisse";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { EtatVide } from "./Etats";
+import FicheOperation from "./FicheOperation";
+import { heure, todayISO } from "../theme";
+import { msgErreur } from "../erreurs";
+import { executerAnnulation, produitDeLEntree } from "../annulerEntree";
 
 const exporterCSV = (historique) => {
   const lignes = [
@@ -21,7 +25,34 @@ const exporterCSV = (historique) => {
   URL.revokeObjectURL(url);
 };
 
-export default function Historique({ historique, boutiqueId, onRefresh, onImprimer, onWhatsApp, onRetour, voirBenefice = true, peutRetourner = true, peutModifier = false, onSupprimer, onModifier, joursCharges = 0, toutCharge = false, onToutCharger, onStatut }) {
+export default function Historique({ historique, produits = [], boutiqueId, onRefresh, onImprimer, onWhatsApp, onRetour, voirBenefice = true, peutRetourner = true, peutModifier = false, onSupprimer, onModifier, joursCharges = 0, toutCharge = false, onToutCharger, onStatut, monNom = "" }) {
+  /* LA FICHE D'UNE OPÉRATION — 29 décembre 2026, demandé par le patron :
+     « quand on voit l'information, on clique dessus et puis ça ouvre
+     l'écran où se trouvent les modifications, annulation, retour,
+     imprimer, relance message. »
+
+     Avant, chaque ligne portait jusqu'à cinq boutons-icônes de 11 px
+     collés les uns aux autres. Intouchables sur un téléphone, et muets :
+     personne ne savait lequel faisait quoi. Et une entrée de stock
+     n'offrait QUE « supprimer », alors que son annulation existait. */
+  const [fiche, setFiche] = useState(null);
+
+  /* L'annulation passe par `executerAnnulation`, exactement comme dans
+     l'écran « Entrées de stock ». Deux versions d'une opération qui
+     touche au stock, au journal ET à l'argent dérivent toujours — et
+     celle qu'on oublie est celle qui laisse un stock faux. */
+  const annulerEntree = async (h) => {
+    const prod = produitDeLEntree(h, produits);
+    const qte = Number(h?.details_facture?.quantite) || 0;
+    const quoi = prod?.nom || h?.details_facture?.article || "cet article";
+    if (!window.confirm(`Annuler cette entrée ?${qte ? ` ${qte} ${quoi} seront retirés du stock.` : ""}`)) return;
+    const r = await executerAnnulation({
+      supabase, entree: h, produit: prod, boutiqueId, monNom,
+      heure, todayISO, msgErreur,
+    });
+    onStatut && onStatut(r.message);
+    if (r.ok) onRefresh && onRefresh();
+  };
   const [filtreDate, setFiltreDate] = useState("");
   const [filtreType, setFiltreType] = useState("tous");
   const [showReset, setShowReset] = useState(false);
@@ -191,30 +222,15 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
                   {voirBenefice && h.type === "vente" && h.benefice_etabli > 0 && (
                     <span style={{ color: C.yellow, fontSize: 11 }} title="marge">+{fmt(h.benefice_etabli)}</span>
                   )}
-                  {h.type === "vente" && (
-                    <>
-                      <button aria-label="Envoyer le reçu par WhatsApp" title="Envoyer le reçu par WhatsApp" onClick={() => onWhatsApp(h)} style={{ background: "#25D36622", color: "#25D366", border: "1px solid #25D36644", padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="whatsapp" taille={16} /></button>
-                      <button aria-label="Imprimer le reçu" title="Imprimer le reçu" onClick={() => onImprimer(h)} style={{ background: C.green + "22", color: C.green, border: `1px solid ${C.green}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="imprimer" taille={16} /></button>
-                      {peutRetour && peutRetourner && onRetour && (
-                        <button onClick={() => retourId === h.id ? setRetourId(null) : ouvrirRetour(h)} style={{ background: C.red + "22", color: C.red, border: `1px solid ${C.red}44`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}>↩️</button>
-                      )}
-                    </>
-                  )}
-                  {/* CORRIGER PLUTÔT QUE SUPPRIMER.
-
-                      Le bouton de correction passe AVANT celui de suppression,
-                      et il est vert quand l'autre est rouge : pour une vente
-                      mal saisie, corriger est presque toujours le bon geste.
-                      Supprimer efface la trace ; corriger la garde. */}
-                  {peutModifier && onModifier && h.type === "vente" && (h.details_facture?.lignes || []).length > 0 && (
-                    <button onClick={() => onModifier(h)} title="Corriger cette vente"
-                      style={{ background: C.green + "18", color: C.green, border: `1px solid ${C.green}33`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="modifier" taille={16} /></button>
-                  )}
-                  {peutModifier && onSupprimer && (
-                    <button onClick={() => setSupprId(supprId === h.id ? null : h.id)}
-                      title={h.type === "retour" ? "Annuler ce retour" : "Supprimer ce mouvement"}
-                      style={{ background: C.red + "18", color: C.red, border: `1px solid ${C.red}33`, padding: "2px 6px", borderRadius: 4, fontSize: 11, cursor: "pointer" }}><Icone nom="supprimer" taille={16} /></button>
-                  )}
+                  {/* UN SEUL REPÈRE, ET LA LIGNE ENTIÈRE S'OUVRE.
+                      Les cinq icônes de 11 px sont parties dans la fiche,
+                      où elles ont enfin un nom et 44 px de haut. */}
+                  <button type="button" aria-label={`Ouvrir la fiche de cette opération du ${h.date_iso}`}
+                    onClick={() => setFiche(h)}
+                    style={{ background: "transparent", border: "none", color: C.muted,
+                      padding: "2px 4px", cursor: "pointer", display: "flex", flexShrink: 0 }}>
+                    <Icone nom="fleche" taille={16} />
+                  </button>
                 </div>
               </div>
 
@@ -350,6 +366,25 @@ export default function Historique({ historique, boutiqueId, onRefresh, onImprim
           </div>
         )}
       </div>
+
+      {fiche && (
+        <FicheOperation
+          operation={fiche}
+          produits={produits}
+          peutModifier={peutModifier}
+          peutRetourner={peutRetourner}
+          voirBenefice={voirBenefice}
+          onFermer={() => setFiche(null)}
+          onImprimer={onImprimer}
+          onWhatsApp={onWhatsApp}
+          /* Le retour rouvre le panneau de retour déjà en place dans la
+             liste : la fiche se ferme, l'ancien chemin reprend la main. */
+          onRetour={(h) => ouvrirRetour(h)}
+          onModifier={onModifier}
+          onSupprimer={(h) => setSupprId(h.id)}
+          onAnnulerEntree={annulerEntree}
+        />
+      )}
     </div>
   );
 }

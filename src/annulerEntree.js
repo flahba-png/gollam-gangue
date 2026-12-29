@@ -137,3 +137,73 @@ export const effetsArgent = ({ nature, paiementId = null, detteId = null } = {})
      vérifié avant. */
   supprimerDette: nature === "credit" ? detteId : null,
 });
+
+/* ═══════════════════════════════════════════════════════════════
+   L'EXÉCUTION, PARTAGÉE PAR LES DEUX ÉCRANS — 29 décembre 2026.
+
+   Jusqu'ici l'annulation ne vivait que dans l'écran « Entrées de
+   stock ». En l'ouvrant aussi depuis la fiche d'une ligne du journal,
+   la recopier aurait créé deux versions d'une opération qui touche au
+   stock, au journal ET à l'argent. Deux versions dérivent toujours, et
+   celle qu'on oublie est celle qui laisse un stock faux.
+
+   L'ORDRE DES QUATRE GESTES N'EST PAS LIBRE :
+
+   1. le stock d'abord — c'est le seul qui compte vraiment pour le
+      commerçant, et s'il échoue on s'arrête sans avoir rien sali ;
+   2. la trace ensuite — si elle manque, le stock est juste mais le
+      journal est muet : on le DIT au lieu de le taire ;
+   3. la ligne d'origine est MARQUÉE, jamais supprimée — un journal dont
+      les lignes disparaissent ne prouve plus rien ;
+   4. l'argent en dernier, et seulement pour une entrée à crédit.
+
+   Chaque échec après le premier geste est signalé en toutes lettres
+   plutôt qu'avalé : un commerçant prévenu corrige en deux minutes,
+   un commerçant qui ignore le trou le découvre à l'inventaire.
+   ═══════════════════════════════════════════════════════════════ */
+export const executerAnnulation = async ({
+  supabase, entree, produit, boutiqueId, monNom,
+  heure, todayISO, msgErreur, motif = null,
+}) => {
+  const ctrl = peutAnnuler({ entree, produit, dette: null });
+  if (!ctrl.ok) return { ok: false, message: `⚠️ ${ctrl.err}` };
+
+  const article = produit?.nom || entree.details_facture?.article || "";
+
+  // 1. LE STOCK
+  const { error: errStock } = await supabase.from("produits")
+    .update({ stock: Math.max(0, (produit.stock || 0) - ctrl.qte) }).eq("id", produit.id);
+  if (errStock) return { ok: false, message: msgErreur(errStock, "L'annulation") };
+
+  let avertissement = "";
+
+  // 2. LA TRACE
+  const { error: errTrace } = await supabase.from("historique").insert({
+    ...ligneAnnulation({ entree, qte: ctrl.qte, article, boutiqueId, monNom, motif }),
+    heure: heure(), date_iso: todayISO(),
+  });
+  if (errTrace) avertissement = " ⚠️ Le stock est corrigé, MAIS l'annulation n'a pas laissé de trace dans le journal.";
+
+  // 3. LA MARQUE SUR LA LIGNE D'ORIGINE
+  await supabase.from("historique")
+    .update({ details_facture: marqueAnnulation(entree, monNom) }).eq("id", entree.id);
+
+  // 4. L'ARGENT
+  if (ctrl.nature === "credit") {
+    const { error } = await supabase.from("dettes_fournisseurs").delete()
+      .eq("boutique_id", boutiqueId).eq("total", entree.details_facture?.montant || -1)
+      .eq("paye", 0).eq("fournisseur_id", entree.details_facture?.fournisseur_id || "");
+    if (error) avertissement += " ⚠️ La dette fournisseur reste ouverte : retire-la dans l'écran Fournisseurs.";
+  }
+
+  return { ok: true, qte: ctrl.qte, article, message: `✅ Entrée annulée : −${ctrl.qte}x ${article}${avertissement}` };
+};
+
+/* Retrouver l'article d'une entrée. Le journal garde le nom en texte,
+   pas l'identifiant : on cherche donc par le nom exact d'abord, et
+   seulement à défaut dans le texte de la ligne. L'ordre compte depuis
+   qu'un même nom peut porter deux marques (28 déc. 2026). */
+export const produitDeLEntree = (entree, produits = []) =>
+  produits.find((p) => p.nom === (entree?.details_facture?.article || ""))
+  || produits.find((p) => p.nom && String(entree?.texte || "").includes(p.nom))
+  || null;
