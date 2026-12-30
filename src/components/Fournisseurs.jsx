@@ -3,7 +3,7 @@ import { C, today, envoyerWhatsApp, appeler, styleCarte, R, TAILLES } from "../t
 import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
 import { Icone } from "../icones";
 import { t } from "../i18n";
-import { aReassortir, seuilDe } from "../reassort";
+import { aReassortir, seuilDe, listeACommander, messageACommander } from "../reassort";
 import { supabase } from "../supabase";
 import { trouverArticleParNom, raisonIntrouvable } from "../articleParNom";
 
@@ -66,6 +66,45 @@ export default function Fournisseurs({ produits, boutiqueActive, boutiqueIds = n
   }, [produits]);
 
   const qteDe = (p) => qtes[p.id] ?? Math.max(seuilDe(p) * 2, 1);
+
+  /* ─── LA LISTE COMPLÈTE, FOURNISSEUR OU PAS ───
+     30 décembre 2026. Le bouton par fournisseur ne s'affiche que pour
+     les articles qui en ont un ; les autres n'avaient aucun moyen de
+     sortir de l'écran. Celui-ci les prend tous.
+
+     On n'enregistre RIEN dans `commandes` : sans fournisseur, il n'y a
+     personne à qui réclamer la livraison, et une commande fantôme
+     viendrait demander qu'on la marque reçue — donc entrer du stock
+     que personne n'a livré. C'est une liste de courses, pas une
+     commande. */
+  const envoyerLaListe = async () => {
+    const lignes = listeACommander(produits, qtes);
+    if (!lignes.length) { onStatut("Aucun article sous le seuil. Rien à commander."); return; }
+
+    const msg = messageACommander(lignes, boutique?.nom, today());
+    const bon = {
+      titre: "LISTE À COMMANDER",
+      labelDestinataire: "POUR",
+      date: today(),
+      client: "—",
+      client_phone: "",
+      lignes: lignes.map(l => ({
+        nom: l.marque ? `${l.nom} (${l.marque})` : l.nom,
+        qte: l.quantite,
+        pu: l.prix_achat,
+      })),
+      total_ht: 0, total_ttc: 0,
+      /* Pas de prix sur une liste de courses : ce sont les prix d'achat
+         de la dernière fois, et les afficher ferait croire à un devis
+         que personne n'a confirmé. */
+      avecPrix: false,
+    };
+    /* Sans numéro, WhatsApp ouvre le choix du destinataire : c'est
+       voulu, la liste peut partir à n'importe qui — un fournisseur non
+       enregistré, un transporteur, ou soi-même pour l'avoir au marché. */
+    const partage = await partagerDocumentImage(bon, boutiqueActive, msg, onStatut);
+    if (partage === PAS_DE_PARTAGE) envoyerWhatsApp("", msg);
+  };
 
   const commander = async (fId, liste) => {
     const lignes = liste.map(p => ({ nom: p.nom, quantite: parseInt(qteDe(p)) || 1, prix_achat: p.prix_achat || 0 }));
@@ -157,6 +196,7 @@ export default function Fournisseurs({ produits, boutiqueActive, boutiqueIds = n
   };
 
   const cles = Object.keys(reassort);
+  const nbACommander = useMemo(() => listeACommander(produits, qtes).length, [produits, qtes]);
 
   return (
     <div style={{ padding: "0 12px 12px" }}>
@@ -195,6 +235,23 @@ export default function Fournisseurs({ produits, boutiqueActive, boutiqueIds = n
         {cles.length === 0 ? (
           <div style={{ color: C.green, fontSize: 12, fontStyle: "italic" }}><Icone nom="valide" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Aucun produit sous le seuil. Stock OK.</div>
         ) : (
+          <>
+          {/* EN HAUT, et non en bas : c'est le geste le plus courant, et il
+              doit être visible sans faire défiler trente articles. */}
+          <button onClick={envoyerLaListe}
+            style={{ width: "100%", marginBottom: 12, padding: "10px 0", background: C.green, color: C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
+            <Icone nom="whatsapp" taille={15} style={{ verticalAlign: -2, marginRight: 6 }} />
+            Envoyer la liste complète ({nbACommander})
+          </button>
+          <div style={{ fontSize: 11, color: C.muted, marginBottom: 12, lineHeight: 1.4 }}>
+            Tous les articles à racheter, avec leurs quantités — même ceux qui
+            n&apos;ont pas de fournisseur. Les ruptures sont marquées. Ce n&apos;est pas
+            une commande : rien n&apos;est enregistré, tu peux l&apos;envoyer à qui tu veux
+            ou la garder pour le marché.
+          </div>
+          </>
+        )}
+        {cles.length > 0 && (
           cles.map(fId => (
             <div key={fId} style={{ marginBottom: 14 }}>
               <div style={{ color: fId === "sans" ? C.muted : C.blue, fontSize: 12, fontWeight: "bold", marginBottom: 6 }}>
