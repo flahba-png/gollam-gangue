@@ -9,6 +9,7 @@ import { bonDeTransfert, messageTransfert } from "../bonTransfert";
 import { envoyerWhatsApp } from "../theme";
 import ProduitSelect from "./ProduitSelect";
 import { lignesDuGroupe } from "../catalogue";
+import ChoixLigne from "./ChoixLigne";
 
 // Enregistre un mouvement de stock dans l'historique d'un lieu.
 // `details` = { sens, produit_nom, qte } pour permettre une réintégration
@@ -278,6 +279,7 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
                     {/* À l'arrivée, le bon sert à pointer ce qu'on reçoit
                         contre ce qui avait été annoncé au départ. */}
                     <button onClick={() => sortirLeBon(t)} title="Bon de transfert"
+                      aria-label={`Sortir le bon de transfert de ${t.quantite} ${t.produit_nom} vers ${nomLieu(t.dest_id)}`}
                       style={{ padding: "7px 10px", background: C.surface, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
                       <Icone nom="imprimer" taille={14} style={{ verticalAlign: -2 }} />
                     </button>
@@ -304,22 +306,9 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
               <ProduitSelect produits={transferables} value={produitId}
                 onSelect={choisirGroupe}
                 placeholder="Rechercher l'article à transférer…" />
-              {candidats.length > 1 && (
-                <div style={{ background: C.surface2, border: `1px solid ${C.yellow}55`, borderRadius: 8, padding: 10 }}>
-                  <div style={{ color: C.yellow, fontSize: 11, fontWeight: "bold", marginBottom: 6 }}>
-                    PLUSIEURS ARTICLES PORTENT CE NOM — lequel pars-tu transférer ?
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    {candidats.map(p => (
-                      <button key={p.id} onClick={() => { setProduitId(p.id); setCandidats([]); }}
-                        style={{ textAlign: "left", padding: "8px 10px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
-                        <b>{(p.marque || "").trim() || "Sans marque"}</b>
-                        <span style={{ color: C.muted }}> — stock {p.stock || 0}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <ChoixLigne lignes={candidats}
+                question="PLUSIEURS ARTICLES PORTENT CE NOM — lequel pars-tu transférer ?"
+                onChoisir={(p) => { setProduitId(p.id); setCandidats([]); }} />
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <input type="number" inputMode="numeric" min="1" value={quantite}
                   onChange={e => setQuantite(e.target.value)} placeholder="Quantité" style={selStyle} />
@@ -356,6 +345,7 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
                   {/* LE GESTE PRINCIPAL : on sort le bon au DÉPART, pour que
                       le transporteur l'ait en main. */}
                   <button onClick={() => sortirLeBon(t)} title="Bon de transfert"
+                      aria-label={`Sortir le bon de transfert de ${t.quantite} ${t.produit_nom} vers ${nomLieu(t.dest_id)}`}
                     style={{ padding: "5px 9px", background: C.surface2, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
                     <Icone nom="imprimer" taille={14} style={{ verticalAlign: -2 }} />
                   </button>

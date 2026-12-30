@@ -2,6 +2,9 @@ import { useState, useMemo } from "react";
 import { C, R, TAILLES, ESP, OMBRE, fmt, MODES_PAIEMENT, todayISO } from "../theme";
 import { Icone } from "../icones";
 import { cleLigne, deltaStock, recalculer, verifierModif, resumeModif } from "../modifVente";
+import { lignesDuGroupe } from "../catalogue";
+import ProduitSelect from "./ProduitSelect";
+import ChoixLigne from "./ChoixLigne";
 
 /* ══════════════════════════════════════════════════════════════════
    CORRIGER UNE VENTE DÉJÀ ENREGISTRÉE.
@@ -43,7 +46,14 @@ export default function ModifierVente({ vente, produits = [], jourCloture = fals
   const [avance, setAvance] = useState(etaitCredit ? Math.max(0, (d.total || 0) - (d.reste || 0)) : 0);
   const [mode, setMode] = useState(vente?.mode_paiement || "especes");
   const [dateIso, setDateIso] = useState(vente?.date_iso || todayISO());
-  const [ajout, setAjout] = useState("");
+  /* 30 décembre 2026 — `ajout` gardait un NOM d'article, et l'ajout
+     retrouvait la ligne par `find(x => x.nom === ajout)` : avec deux
+     articles de même nom sous des marques différentes, c'était toujours
+     la première qui entrait dans la vente, donc la première dont le
+     stock était décompté. Il garde maintenant la LIGNE elle-même. */
+  const [ajout, setAjout] = useState(null);
+  // Les lignes en concurrence, le temps que le patron tranche.
+  const [candidats, setCandidats] = useState([]);
   const [enCours, setEnCours] = useState(false);
 
   // Coût réel de chaque article, pour que la marge recalculée soit juste.
@@ -89,8 +99,21 @@ export default function ModifierVente({ vente, produits = [], jourCloture = fals
   const majLigne = (i, champName, valeur) =>
     setLignes(prev => prev.map((l, k) => (k === i ? { ...l, [champName]: valeur } : l)));
 
+  /* Le sélecteur regroupe par nom ; une vente corrigée décompte une
+     LIGNE. Tant que le nom couvre plusieurs lignes, rien n'est choisi —
+     sinon « Ajouter » partirait sur la première sans que la question
+     ait été vue. */
+  const choisirGroupe = (g) => {
+    setCandidats([]);
+    if (!g) { setAjout(null); return; }
+    const lignes = lignesDuGroupe(g, produits || []);
+    if (lignes.length <= 1) { setAjout(lignes[0] || g); return; }
+    setAjout(null);
+    setCandidats(lignes);
+  };
+
   const ajouterArticle = () => {
-    const p = (produits || []).find(x => x.nom === ajout);
+    const p = ajout;
     if (!p) return;
     setLignes(prev => {
       const cle = cleLigne({ produitId: p.id, nom: p.nom });
@@ -98,7 +121,8 @@ export default function ModifierVente({ vente, produits = [], jourCloture = fals
       if (i >= 0) return prev.map((l, k) => (k === i ? { ...l, qte: (parseInt(l.qte, 10) || 0) + 1 } : l));
       return [...prev, { produitId: p.id, nom: p.nom, qte: 1, pu: p.prix_vente || 0 }];
     });
-    setAjout("");
+    setAjout(null);
+    setCandidats([]);
   };
 
   const valider = async () => {
@@ -163,17 +187,19 @@ export default function ModifierVente({ vente, produits = [], jourCloture = fals
             ))}
 
             <div style={{ display: "flex", gap: ESP.sm, margin: `${ESP.sm}px 0 ${ESP.md}px` }}>
-              <select value={ajout} onChange={e => setAjout(e.target.value)} style={{ ...champ, flex: 1 }}>
-                <option value="">+ Ajouter un article…</option>
-                {(produits || []).map(p => (
-                  <option key={p.id} value={p.nom}>{p.nom} ({p.stock || 0} en stock)</option>
-                ))}
-              </select>
+              <div style={{ flex: 1 }}>
+                <ProduitSelect produits={produits || []} value={ajout?.id || ""}
+                  placeholder="+ Ajouter un article…"
+                  onSelect={choisirGroupe} />
+              </div>
               <button onClick={ajouterArticle} disabled={!ajout}
                 style={{ padding: "0 14px", background: ajout ? C.green : C.surface, color: ajout ? "#fff" : C.muted,
                   border: ajout ? "none" : `1px solid ${C.border}`, borderRadius: R.bouton, fontWeight: "bold",
                   fontSize: TAILLES.texte, cursor: ajout ? "pointer" : "not-allowed" }}>Ajouter</button>
             </div>
+            <ChoixLigne lignes={candidats}
+              question="PLUSIEURS ARTICLES PORTENT CE NOM — lequel ajoutes-tu ?"
+              onChoisir={(p) => { setAjout(p); setCandidats([]); }} />
 
             <label style={{ display: "block", fontSize: TAILLES.petit, color: C.muted, marginBottom: ESP.md }}>Remise sur la vente
               <input type="number" min="0" value={remise} onChange={e => setRemise(e.target.value)} style={champ} />
