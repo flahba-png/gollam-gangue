@@ -21,6 +21,8 @@ import { LIBELLE_DOC } from "./documents";
 const P = {
   fond: "#FFFFFF", texte: "#1A1A1A", vert: "#0A8A5E", trait: "#E4E4E4",
   muted: "#7A7A7A", entete: "#F3F3F3",
+  // Pour une mention qui doit être lue avant tout le reste (bon de transfert).
+  alerte: "#C0392B",
 };
 
 /* Le logo est une décoration : il ne doit JAMAIS empêcher une commande de
@@ -74,12 +76,32 @@ export const genererImageDocument = async (doc, boutique) => {
      commande sans prix laissait un grand vide en bas — la place des
      totaux, réservée alors qu'aucun n'est dessiné. */
   const avecTel = !!doc?.client_phone;
-  const HAUT = avecTel ? 330 : 300;        // en-tête + destinataire
+  /* MENTION ET PIED LIBRES — 30 décembre 2026, pour le bon de transfert.
+     Un bon de transfert doit crier qu'il n'est PAS une preuve de livraison
+     tant que la réception n'est pas validée, et son pied ne peut pas dire
+     « merci pour votre confiance » : il circule entre deux boutiques du
+     même patron, pas vers un client.
+
+     Déclarés ICI, avant `HAUT`, et non près du dessin : le tableau commence
+     à `HAUT`, donc il doit descendre avec la mention. Déclarés plus bas, la
+     hauteur était calculée sans eux et le tableau passait par-dessus le
+     texte. Les deux restent facultatifs : sans eux, rien ne change pour les
+     reçus, les bons de vente et les bons de commande. */
+  const mention = String(doc?.mention || "").trim();
+  const hMention = mention ? 52 : 0;
+  const HAUT = (avecTel ? 330 : 300) + hMention;  // en-tête + mention + destinataire
 
   const remise = doc?.remise || 0;
   const tva = doc?.taux_tva || 0;
   const avecPaiement = avecPrix && !!boutique?.infos_paiement;
   const hTotaux = avecPrix ? 80 + (remise > 0 ? 68 : 0) + (tva > 0 ? 68 : 0) : 0;
+  /* MENTION ET PIED LIBRES — 30 décembre 2026, pour le bon de transfert.
+     Un bon de transfert doit crier qu'il n'est PAS une preuve de livraison
+     tant que la réception n'est pas validée, et son pied ne peut pas dire
+     « merci pour votre confiance » : il circule entre deux boutiques du
+     même patron, pas vers un client.
+     Les deux sont facultatifs — sans eux, rien ne change pour les reçus,
+     les bons de vente et les bons de commande. */
   const BAS = hTotaux + (avecPaiement ? 44 : 0) + 90;
 
   const H = HAUT + 54 + lignes.length * H_LIGNE + (restantes > 0 ? H_LIGNE : 0) + BAS;
@@ -118,14 +140,24 @@ export const genererImageDocument = async (doc, boutique) => {
 
   ctx.fillStyle = P.vert; ctx.fillRect(50, 165, W - 100, 4);
 
+  /* En haut, en rouge, en gras : celui qui tient le papier doit le lire
+     avant d'avoir à le chercher. Une mention en bas de page serait vue
+     après coup, c'est-à-dire trop tard. */
+  if (mention) {
+    ctx.textAlign = "left"; ctx.fillStyle = P.alerte;
+    ctx.font = "bold 21px Arial";
+    ctx.fillText(tronque(ctx, mention, W - 100), 50, 192);
+  }
+
   // ---- Destinataire ----
+  const yDest = 210 + (mention ? 34 : 0);
   ctx.textAlign = "left"; ctx.fillStyle = P.muted; ctx.font = "bold 16px Arial";
-  ctx.fillText(doc?.labelDestinataire || "DESTINATAIRE", 50, 210);
+  ctx.fillText(doc?.labelDestinataire || "DESTINATAIRE", 50, yDest);
   ctx.fillStyle = P.texte; ctx.font = "bold 24px Arial";
-  ctx.fillText(tronque(ctx, doc?.client || "—", 480), 50, 242);
+  ctx.fillText(tronque(ctx, doc?.client || "—", 480), 50, yDest + 32);
   if (doc?.client_phone) {
     ctx.fillStyle = P.muted; ctx.font = "20px Arial";
-    ctx.fillText(String(doc.client_phone), 50, 270);
+    ctx.fillText(String(doc.client_phone), 50, yDest + 60);
   }
 
   // ---- Tableau ----
@@ -210,7 +242,9 @@ export const genererImageDocument = async (doc, boutique) => {
     ctx.fillText(tronque(ctx, `Paiement : ${boutique.infos_paiement}`, W - 120), 50, y);
   }
   ctx.textAlign = "center"; ctx.fillStyle = P.muted; ctx.font = "19px Arial";
-  ctx.fillText(tronque(ctx, `Merci pour votre confiance — ${boutique?.nom || "Gollam"}`, W - 120), W / 2, H - 40);
+  ctx.fillText(tronque(ctx,
+    doc?.piedNote || `Merci pour votre confiance — ${boutique?.nom || "Gollam"}`,
+    W - 120), W / 2, H - 40);
 
   return c;
 };

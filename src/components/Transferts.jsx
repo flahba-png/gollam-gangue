@@ -4,6 +4,9 @@ import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { trouverArticleParNom } from "../articleParNom";
+import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
+import { bonDeTransfert, messageTransfert } from "../bonTransfert";
+import { envoyerWhatsApp } from "../theme";
 
 // Enregistre un mouvement de stock dans l'historique d'un lieu.
 // `details` = { sens, produit_nom, qte } pour permettre une réintégration
@@ -94,6 +97,26 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
   };
 
   // Valider la réception : ajoute le stock à la destination
+  /* ─── LE BON DE TRANSFERT ───
+     30 décembre 2026. Le transfert était le seul mouvement de marchandise
+     sans papier. Celui qui transporte les cartons n'avait rien à montrer,
+     et rien à faire pointer à l'arrivée.
+
+     Le bon porte en rouge, en haut, l'état du transfert : tant que la
+     réception n'est pas validée, il atteste ce qui est PARTI, pas ce qui
+     est ARRIVÉ. Sans ça, le papier du départ se présenterait comme un
+     reçu — et on chercherait une marchandise que personne n'a validée.
+
+     Sans numéro WhatsApp : le bon peut aller au transporteur, au gérant
+     qui reçoit, ou rester sur le téléphone pour être imprimé. */
+  const sortirLeBon = async (tr) => {
+    const bon = bonDeTransfert(tr, nomLieu);
+    if (!bon) return;
+    const msg = messageTransfert(tr, nomLieu);
+    const partage = await partagerDocumentImage(bon, active, msg, onStatut);
+    if (partage === PAS_DE_PARTAGE) envoyerWhatsApp("", msg);
+  };
+
   const valider = async (t) => {
     /* ON NE CRÉE PAS UN ARTICLE PARCE QU'ON N'A PAS SU LE LIRE.
        Avant, une recherche ambiguë (deux articles du même nom à
@@ -216,6 +239,12 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
                     {" · "}{t.date_envoi}
                   </div>
                   {!vueGlobale && <div style={{ display: "flex", gap: 8 }}>
+                    {/* À l'arrivée, le bon sert à pointer ce qu'on reçoit
+                        contre ce qui avait été annoncé au départ. */}
+                    <button onClick={() => sortirLeBon(t)} title="Bon de transfert"
+                      style={{ padding: "7px 10px", background: C.surface, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
+                      <Icone nom="imprimer" taille={14} style={{ verticalAlign: -2 }} />
+                    </button>
                     <button onClick={() => valider(t)}
                       style={{ flex: 1, padding: "7px 0", background: C.green, color: C.bg, border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer", fontSize: 12 }}>
                       <Icone nom="valide" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />
@@ -273,7 +302,15 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
                     {vueGlobale && <>{nomLieu(t.source_id)} </>}→ {nomLieu(t.dest_id)} · {t.date_envoi}
                   </div>
                 </div>
-                {badge(t.statut)}
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {badge(t.statut)}
+                  {/* LE GESTE PRINCIPAL : on sort le bon au DÉPART, pour que
+                      le transporteur l'ait en main. */}
+                  <button onClick={() => sortirLeBon(t)} title="Bon de transfert"
+                    style={{ padding: "5px 9px", background: C.surface2, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
+                    <Icone nom="imprimer" taille={14} style={{ verticalAlign: -2 }} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
