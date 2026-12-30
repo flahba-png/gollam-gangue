@@ -70,8 +70,23 @@ describe("une dette soldée reste inscrite", () => {
   });
 
   it("le carnet de crédits n'affiche que les dettes encore ouvertes", () => {
+    /* 30 DÉCEMBRE 2026 — cette garde visait l'expression exacte du
+       filtre, écrite à l'époque dans Credits.jsx. Elle s'est brisée le
+       jour où la règle a déménagé dans `src/dettes.js` pour que la
+       pastille de l'onglet la partage : la pastille comptait les fiches
+       brutes et ne redescendait jamais quand un client réglait.
+
+       La règle n'a pas changé, son adresse si. On garde donc ce qui
+       compte — le carnet lit la liste des dettes ouvertes, et cette
+       liste a UNE seule définition — au lieu de la façon de l'écrire.
+       Une garde qui crie à tort sur une correction juste finit
+       désactivée, et c'est la cinquième fois cette semaine. */
     expect(CREDITS).toMatch(/toutesLesFiches/);
-    expect(CREDITS).toMatch(/filter\(c => \(c\.reste_a_payer \|\| 0\) > 0\)/);
+    expect(CREDITS).toMatch(/dettesOuvertes\(toutesLesFiches\)/);
+    expect(CREDITS).toMatch(/from "\.\.\/dettes"/);
+    // La définition vit à un seul endroit, et elle écarte bien les soldées.
+    expect(lire("src/dettes.js"))
+      .toMatch(/Number\(fiche\?\.reste_a_payer \|\| 0\) > 0/);
   });
 });
 

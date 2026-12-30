@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { C, fmt, heure, todayISO, isoVersFr, envoyerWhatsApp, ageEnJours, SEUIL_RETARD, R, TAILLES } from "../theme";
+import { dettesOuvertes } from "../dettes";
 import { dateMetier } from "../operations";
 import { EtatVide } from "./Etats";
 import { Icone } from "../icones";
@@ -30,10 +31,11 @@ export default function Credits({ credits: toutesLesFiches, kpi, boutiqueId, onR
      Client. Mais le carnet de crédits, lui, répond à une seule question —
      « qui me doit encore de l'argent ? » — et une liste de dettes soldées
      n'y a rien à faire. On les écarte ici, et nulle part ailleurs. */
-  const credits = useMemo(
-    () => (toutesLesFiches || []).filter(c => (c.reste_a_payer || 0) > 0),
-    [toutesLesFiches]
-  );
+  /* 30 déc. 2026 — ce filtre vivait ici seul, et la pastille de l'onglet
+     comptait les fiches brutes de son côté : elle ne redescendait donc
+     jamais quand un client réglait. La règle est maintenant dans
+     `src/dettes.js`, et les deux la lisent au même endroit. */
+  const credits = useMemo(() => dettesOuvertes(toutesLesFiches), [toutesLesFiches]);
   // VISAGES DES DÉBITEURS
   //
   // C'est l'écran où l'argent fuit : trente à cinquante personnes qui doivent,

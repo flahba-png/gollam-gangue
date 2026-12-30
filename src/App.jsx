@@ -58,6 +58,10 @@ import { nouvelIdOperation, nettoyerVieillesEtapes } from "./idempotence";
 import { estPanneReseau } from "./reseau";
 import { sauverCache, lireCache, ageCache } from "./cache";
 import { compterReassort } from "./reassort";
+/* La pastille Crédits compte les dettes OUVERTES, jamais les fiches :
+   une dette soldée reste au carnet comme dossier du client. Même
+   définition que l'écran, pour qu'elles ne divergent pas. */
+import { compterDettesOuvertes } from "./dettes";
 import { msgErreur } from "./erreurs";
 import { synchroniserFilets, tailleFilet } from "./fallback";
 import { ecrireOperation, choisirCreditAAnnuler, corrigerStocksComptes, retirerDuStock, rendreAuStock } from "./operations";
@@ -2135,7 +2139,7 @@ export default function App() {
     { id: "tranches", title: "Tranches de prix" },
     { id: "taxes", title: "Taxes" },
     { id: "factures_fourn", title: "Factures fournisseurs" },
-    { id: "credits", title: t("credits"), badge: credits.length },
+    { id: "credits", title: t("credits"), badge: compterDettesOuvertes(credits) },
     { id: "documents", title: t("documents") },
     { id: "chat", title: "Clients & Messages", badge: msgNonLus },
     { id: "equipe", title: t("equipe") },
@@ -2157,7 +2161,7 @@ export default function App() {
     perms.stock_modifier && { id: "stock", title: t("stock") },
     perms.stock_modifier && { id: "entrees", title: "Entrées de stock" },
     perms.stock_modifier && { id: "sorties", title: "Ajustements" },
-    perms.credit_accorder && { id: "credits", title: t("credits"), badge: credits.length },
+    perms.credit_accorder && { id: "credits", title: t("credits"), badge: compterDettesOuvertes(credits) },
     perms.documents_emettre && { id: "documents", title: t("documents") },
     { id: "chat", title: t("chat"), badge: msgNonLus },
     perms.caisse_voir && { id: "caisse", title: t("caisse") },
