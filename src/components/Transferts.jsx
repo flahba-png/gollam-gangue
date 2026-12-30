@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { C, today, heure, todayISO , styleCarte} from "../theme";
 import { Icone } from "../icones";
 import { t } from "../i18n";
@@ -7,6 +7,8 @@ import { trouverArticleParNom } from "../articleParNom";
 import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
 import { bonDeTransfert, messageTransfert } from "../bonTransfert";
 import { envoyerWhatsApp } from "../theme";
+import ProduitSelect from "./ProduitSelect";
+import { lignesDuGroupe } from "../catalogue";
 
 // Enregistre un mouvement de stock dans l'historique d'un lieu.
 // `details` = { sens, produit_nom, qte } pour permettre une réintégration
@@ -30,9 +32,40 @@ const logMouvement = (boutiqueId, texte, details = null) =>
    réceptionner se fait dans celle qui reçoit. */
 export default function Transferts({ produits = [], boutiques = [], active, proprietaireId, transferts = [], vueGlobale = false, onRefresh, onStatut }) {
   const [produitId, setProduitId] = useState("");
+  /* Quand un nom couvre plusieurs lignes (même nom, marques différentes),
+     on garde les candidates le temps que le patron tranche. */
+  const [candidats, setCandidats] = useState([]);
   const [destId, setDestId] = useState("");
   const [quantite, setQuantite] = useState("1");
   const [enCours, setEnCours] = useState(false);
+
+  /* ─── CHOISIR L'ARTICLE À TRANSFÉRER ───
+     30 décembre 2026. « Quand on veut choisir les articles, c'est
+     l'ancienne manière qui sort, la liste déroulante. Or on a passé de là. »
+
+     C'était vrai : cet écran gardait un <select> avec tous les articles,
+     impossible à parcourir au-delà de quelques dizaines de références, et
+     dont deux lignes de même nom s'affichaient à l'identique. Il porte
+     maintenant le même sélecteur que la vente et le stock — recherche,
+     voix, photos.
+
+     MAIS ce sélecteur regroupe par NOM, et un transfert retire du stock à
+     une LIGNE. Prendre la première ferait partir l'huile Total quand le
+     patron voulait l'Elf. Quand le nom couvre plusieurs lignes, on lui
+     demande laquelle — on ne devine pas. */
+  const transferables = useMemo(
+    () => (produits || []).filter(p => (p.stock || 0) > 0), [produits]);
+
+  const choisirGroupe = (g) => {
+    setCandidats([]);
+    if (!g) { setProduitId(""); return; }
+    const lignes = lignesDuGroupe(g, transferables);
+    if (lignes.length <= 1) { setProduitId(lignes[0]?.id || g.id || ""); return; }
+    /* Plusieurs marques sous le même nom : rien n'est choisi tant qu'il
+       n'a pas tranché. */
+    setProduitId("");
+    setCandidats(lignes);
+  };
 
   const autresLieux = boutiques.filter(b => b.id !== active?.id);
   const produitSel = produits.find(p => String(p.id) === String(produitId));
@@ -91,6 +124,9 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
     const { error: errJournal } = await logMouvement(active.id, `📤 Sortie ${qte}x ${produitSel.nom} → ${nomLieu(destId)}`, { sens: "sortie", produit_nom: produitSel.nom, qte });
     setEnCours(false);
     setProduitId(""); setDestId(""); setQuantite("1");
+    // Sinon le panneau « plusieurs marques » du transfert précédent
+    // resterait ouvert au-dessus d'un formulaire vide.
+    setCandidats([]);
     onStatut(`✅ Transfert envoyé vers ${nomLieu(destId)} (en attente de réception).`
       + (errJournal ? " ⚠️ Il n'apparaîtra pas dans l'historique : la ligne du journal n'a pas pu être écrite." : ""));
     onRefresh();
@@ -265,12 +301,25 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
           {!vueGlobale && <div style={{ ...styleCarte(), padding: 14, marginBottom: 12 }}>
             <div style={{ color: C.muted, fontWeight: "bold", fontSize: 11, marginBottom: 10 }}><Icone nom="transferts" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />{t("envoyer_transfert").toUpperCase()}</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <select value={produitId} onChange={e => setProduitId(e.target.value)} style={selStyle}>
-                <option value="">— Produit à transférer —</option>
-                {produits.filter(p => (p.stock || 0) > 0).map(p => (
-                  <option key={p.id} value={p.id}>{p.nom} (stock: {p.stock})</option>
-                ))}
-              </select>
+              <ProduitSelect produits={transferables} value={produitId}
+                onSelect={choisirGroupe}
+                placeholder="Rechercher l'article à transférer…" />
+              {candidats.length > 1 && (
+                <div style={{ background: C.surface2, border: `1px solid ${C.yellow}55`, borderRadius: 8, padding: 10 }}>
+                  <div style={{ color: C.yellow, fontSize: 11, fontWeight: "bold", marginBottom: 6 }}>
+                    PLUSIEURS ARTICLES PORTENT CE NOM — lequel pars-tu transférer ?
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {candidats.map(p => (
+                      <button key={p.id} onClick={() => { setProduitId(p.id); setCandidats([]); }}
+                        style={{ textAlign: "left", padding: "8px 10px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
+                        <b>{(p.marque || "").trim() || "Sans marque"}</b>
+                        <span style={{ color: C.muted }}> — stock {p.stock || 0}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <input type="number" inputMode="numeric" min="1" value={quantite}
                   onChange={e => setQuantite(e.target.value)} placeholder="Quantité" style={selStyle} />

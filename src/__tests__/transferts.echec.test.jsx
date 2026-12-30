@@ -44,14 +44,39 @@ const rendre = (transferts = []) => {
 
 const dire = (onStatut) => onStatut.mock.calls.map(c => c[0]).join(" | ");
 
+/* CHOISIR L'ARTICLE — 30 décembre 2026.
+
+   Ces tests pilotaient le <select> de l'écran. Il a été remplacé par le
+   sélecteur de recherche commun à la vente et au stock : « c'est
+   l'ancienne manière qui sort, la liste déroulante, or on a passé de
+   là ».
+
+   Ce qu'ils vérifient — qu'un transfert raté soit annoncé, et que la
+   marchandise ne disparaisse jamais en silence — n'a pas changé d'un
+   mot. Seul le geste pour désigner l'article a changé, et c'est tout
+   ce qu'on adapte ici. */
+const choisirLArticle = async (nom) => {
+  const champ = document.querySelector('input[type="text"], input:not([type])');
+  await userEvent.click(champ);
+  await userEvent.type(champ, nom.slice(0, 5));
+  const option = await waitFor(() => {
+    const b = [...document.querySelectorAll("div, button, li")]
+      .filter(x => x.textContent && x.textContent.includes(nom))
+      .pop();
+    if (!b) throw new Error(`« ${nom} » introuvable dans le sélecteur`);
+    return b;
+  });
+  await userEvent.click(option);
+};
+
 beforeEach(() => { tableQuiEchoue = null; });
 
 describe("Transferts : la marchandise ne doit jamais disparaître en silence", () => {
   it("prévient quand le transfert ne peut pas être créé après la sortie du stock", async () => {
     tableQuiEchoue = "transferts";
     const { onStatut } = rendre();
-    const [prod, dest] = document.querySelectorAll("select");
-    await userEvent.selectOptions(prod, "p1");
+    await choisirLArticle("PATIN CD110");
+    const [dest] = document.querySelectorAll("select");
     await userEvent.selectOptions(dest, "b2");
     await userEvent.click([...document.querySelectorAll("button")].find(b => /Envoyer le transfert/.test(b.textContent)));
     await waitFor(() => expect(onStatut).toHaveBeenCalled());
@@ -75,8 +100,8 @@ describe("Transferts : la marchandise ne doit jamais disparaître en silence", (
 
   it("annonce la réussite quand tout s'écrit", async () => {
     const { onStatut } = rendre();
-    const [prod, dest] = document.querySelectorAll("select");
-    await userEvent.selectOptions(prod, "p1");
+    await choisirLArticle("PATIN CD110");
+    const [dest] = document.querySelectorAll("select");
     await userEvent.selectOptions(dest, "b2");
     await userEvent.click([...document.querySelectorAll("button")].find(b => /Envoyer le transfert/.test(b.textContent)));
     await waitFor(() => expect(onStatut).toHaveBeenCalled());

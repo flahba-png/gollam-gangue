@@ -115,6 +115,49 @@ export const marquesDe = (groupes = []) => {
     .sort((a, b) => a.nom.localeCompare(b.nom));
 };
 
+/* ════════════════════════════════════════════════════════════
+   LES LIGNES QUE CACHE UN NOM — 30 décembre 2026
+
+   `grouperProduits` regroupe par NOM SEUL : deux articles qui portent
+   le même nom sous des marques différentes deviennent une seule
+   entrée, dont l'`id` est celui de la PREMIÈRE ligne rencontrée.
+
+   Pour choisir ce qu'on vend, c'est sans conséquence — le stock total
+   est juste et la caisse retrouve la bonne ligne ensuite. Pour un
+   TRANSFERT, ça ne l'est pas : on retire du stock à une ligne précise.
+   Prendre la première ferait sortir l'huile Total alors que le patron
+   voulait envoyer l'Elf, et les deux stocks seraient faux.
+
+   « N'oublie pas, y'a des articles qui peuvent porter le même nom mais
+   de marque différente. » Il l'avait dit, et l'écran de réception
+   refuse déjà un transfert ambigu pour cette raison. Côté départ, on
+   ne devine pas non plus : on demande.
+   ════════════════════════════════════════════════════════════ */
+
+/* Toutes les lignes réelles derrière un groupe, dans la liste fournie.
+
+   On repart de `produits` et non des `ids` du groupe : la liste passée
+   peut être plus étroite que celle qui a servi à grouper — par exemple
+   les seuls articles en stock, les seuls transférables. Un `id` du
+   groupe qui n'est plus dans la liste ne doit pas réapparaître. */
+export const lignesDuGroupe = (groupe, produits = []) => {
+  if (!groupe) return [];
+  const ids = new Set(groupe.ids || [groupe.id]);
+  return (produits || []).filter(p => ids.has(p.id));
+};
+
+/* Vrai quand le nom seul ne suffit pas à désigner une ligne. */
+export const nomAmbigu = (groupe, produits = []) =>
+  lignesDuGroupe(groupe, produits).length > 1;
+
+/* Comment nommer une ligne quand il faut les départager. La marque
+   d'abord, puisque c'est elle qui les distingue ; le stock ensuite,
+   parce que c'est lui qu'on s'apprête à déplacer. */
+export const etiquetteLigne = (p) => {
+  const marque = (p?.marque || "").trim();
+  return `${marque || "sans marque"} — stock ${p?.stock || 0}`;
+};
+
 /* Garder une seule marque. Chaîne vide = toutes. */
 export const garderMarque = (groupes = [], marque = "") =>
   !marque ? groupes
