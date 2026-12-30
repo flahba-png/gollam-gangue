@@ -62,6 +62,10 @@ import { compterReassort } from "./reassort";
    une dette soldée reste au carnet comme dossier du client. Même
    définition que l'écran, pour qu'elles ne divergent pas. */
 import { compterDettesOuvertes } from "./dettes";
+/* La pastille des transferts pose la MÊME question que l'écran, et la
+   question change avec la vue : sur une boutique « ce qui m'attend »,
+   sur toutes « ce qui attend quelque part ». */
+import { compterReceptionsEnAttente } from "./transferts";
 import { msgErreur } from "./erreurs";
 import { synchroniserFilets, tailleFilet } from "./fallback";
 import { ecrireOperation, choisirCreditAAnnuler, corrigerStocksComptes, retirerDuStock, rendreAuStock } from "./operations";
@@ -1117,8 +1121,12 @@ export default function App() {
          marchandise qu'il a rapportée n'existe nulle part — elle est sur
          l'étagère, absente du stock. L'écart ne se découvre qu'à
          l'inventaire, des semaines plus tard, sans cause visible. */
+      /* 30 déc. 2026 — l'addition partait du stock lu à l'affichage : une
+         vente enregistrée entre-temps était écrasée, et la marchandise
+         rendue effaçait celle qui venait de sortir. `rendreAuStock` relit
+         et verrouille, donc les deux gestes s'additionnent. */
       const { error: eStock } = prod
-        ? await supabase.from("produits").update({ stock: (prod.stock || 0) + l.qte }).eq("id", prod.id)
+        ? await rendreAuStock(prod.id, l.qte).then(r => ({ error: r.ok ? null : { message: r.err } }))
         : await supabase.from("produits").insert({ boutique_id: uid, nom: l.nom, prix_achat: 0, prix_vente: l.pu || 0, stock: l.qte });
       if (eStock) retourRates.push(`« ${l.nom} » : ${eStock.message}`);
       refundBrut += (l.pu || 0) * l.qte;
@@ -1504,7 +1512,9 @@ export default function App() {
           if (pourquoi) stockRates.push(pourquoi);
           else {
             const p = r.produit;
-            const { error: e } = await supabase.from("produits").update({ stock: (p.stock || 0) + (l.qte || 0) }).eq("id", p.id);
+            // Même protection : on rend la quantité, on ne réécrit pas un total.
+            const rendu = await rendreAuStock(p.id, l.qte || 0);
+            const e = rendu.ok ? null : { message: rendu.err };
             if (e) stockRates.push(`« ${l.nom} » : ${e.message}`);
           }
         }
@@ -2112,7 +2122,8 @@ export default function App() {
      jamais se trancher contre lui par défaut. */
   const fonctionVerrouillee = boutiquesChargees && VERROU_ONGLET[onglet] && !ouvert(VERROU_ONGLET[onglet])
     ? VERROU_ONGLET[onglet] : null;
-  const recepAttente = transferts.filter(t => t.dest_id === boutiqueActive?.id && t.statut === "en_attente").length;
+  const recepAttente = compterReceptionsEnAttente(transferts,
+    { boutiqueId: boutiqueActive?.id, vueGlobale });
 
   // Tout est calculé à partir de ce qui est déjà en mémoire : pas de requête,
   // et la cloche reste juste hors connexion.

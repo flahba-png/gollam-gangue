@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { C, fmt, todayISO, styleCarte } from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
+import { rendreAuStock } from "../operations";
 import CatalogueArticles from "./CatalogueArticles";
 import { msgErreur } from "../erreurs";
 import { estIndisponible, estLocal, lireLocal, ajouterLocal, majLocal, fusionnerLocal } from "../fallback";
@@ -125,8 +126,14 @@ export default function BonsCommande({ produits, vignettes = {}, avecVoix, charg
           rates.push(raisonIntrouvable(r, l.nom)); entre = 0;
         } else {
           const prod = r.produit;
+          /* 30 déc. 2026 — l'addition se perdait si une vente passait entre la
+             lecture et l'écriture. Le stock passe par le chemin verrouillé ; le
+             prix d'achat, lui, n'est pas un compteur : on peut l'écrire à part. */
           const { error: eStock } = prod
-            ? await supabase.from("produits").update({ stock: (prod.stock || 0) + recu, ...(l.prix ? { prix_achat: l.prix } : {}) }).eq("id", prod.id)
+            ? await rendreAuStock(prod.id, recu).then(async (r) => {
+                if (r.ok && l.prix) await supabase.from("produits").update({ prix_achat: l.prix }).eq("id", prod.id);
+                return { error: r.ok ? null : { message: r.err } };
+              })
             : await supabase.from("produits").insert({ boutique_id: boutiqueId, nom: l.nom, prix_achat: l.prix || 0, prix_vente: 0, stock: recu });
           if (eStock) { rates.push(`« ${l.nom} » : ${eStock.message}`); entre = 0; }
         }

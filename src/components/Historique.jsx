@@ -357,11 +357,59 @@ export default function Historique({ historique, produits = [], boutiqueId, onRe
             Effacer tout l'historique
           </button>
         ) : (
-          <div style={{ background: C.surface, padding: 12, borderRadius: 8, border: `1px solid ${C.red}` }}>
-            <div style={{ color: C.red, fontSize: 12, marginBottom: 8 }}><Icone nom="alerte" taille={13} style={{ verticalAlign: -2, marginRight: 5 }} />Confirmer la suppression de tout l'historique ?</div>
+          /* 30 DÉCEMBRE 2026 — REVUE DE COHÉRENCE.
+
+             C'était l'action la plus destructrice de l'application et la
+             moins protégée : un clic, « Confirmer la suppression de tout
+             l'historique ? », un bouton rouge. Pour comparaison, retirer
+             UN SEUL employé affichait quatre lignes d'explications.
+
+             Ce qui manquait n'était pas un clic de plus — c'était de dire
+             ce qui se passe. Trois faits, et chacun a sa raison d'être ici :
+
+             COMBIEN. « Tout l'historique » ne veut rien dire ; « 1 840
+             opérations » arrête la main.
+
+             LE STOCK NE BOUGE PAS. C'est le piège vicieux : après coup, le
+             stock montre 12 sacs qu'aucune opération n'explique. Les
+             livres ne retombent plus jamais juste, et personne ne
+             comprendra pourquoi six mois plus tard.
+
+             AUCUNE SAUVEGARDE. Supabase en gratuit n'en fait pas. Il le
+             sait, mais pas à cet instant précis — et c'est le seul
+             instant où ça compte. */
+          <div style={{ background: C.surface, padding: 12, borderRadius: 8, border: `2px solid ${C.red}`, textAlign: "left" }}>
+            <div style={{ color: C.red, fontSize: 13, fontWeight: "bold", marginBottom: 8 }}>
+              <Icone nom="alerte" taille={14} style={{ verticalAlign: -2, marginRight: 5 }} />
+              Effacer {histoFiltre.length === historique.length ? "" : "TOUT "}l&apos;historique de cette boutique ?
+            </div>
+            <div style={{ color: C.text, fontSize: 12, lineHeight: 1.5, marginBottom: 10 }}>
+              <b>{historique.length} opération(s)</b> vont être supprimées définitivement.
+              {filtreDate || filtreType !== "tous"
+                ? <> Le filtre affiché ne protège rien : <b>tout</b> part, pas seulement ce que tu vois.</>
+                : null}
+              <div style={{ marginTop: 8, color: C.yellow }}>
+                <b>Le stock ne sera pas corrigé.</b> Après coup, tes articles garderont
+                les quantités d&apos;aujourd&apos;hui sans aucune opération pour les expliquer :
+                tes livres ne retomberont plus jamais juste.
+              </div>
+              <div style={{ marginTop: 8, color: C.muted }}>
+                C&apos;est définitif et il n&apos;y a aucune sauvegarde automatique.
+                Si tu veux garder une trace, ferme ceci et exporte d&apos;abord.
+              </div>
+            </div>
             <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-              <button onClick={resetDonnees} style={{ background: C.red, color: "#fff", border: "none", padding: "6px 16px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>Confirmer</button>
-              <button onClick={() => setShowReset(false)} style={{ background: C.surface2, color: C.text, border: `1px solid ${C.border}`, padding: "6px 16px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>Annuler</button>
+              {/* Le bouton porte le nombre : on ne clique pas « Confirmer »,
+                  on clique « effacer 1 840 opérations ». */}
+              <button onClick={resetDonnees}
+                aria-label={`Effacer définitivement les ${historique.length} opérations de cette boutique`}
+                style={{ background: C.red, color: "#fff", border: "none", padding: "8px 14px", borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+                Effacer les {historique.length} opérations
+              </button>
+              <button onClick={() => setShowReset(false)}
+                style={{ background: C.surface2, color: C.text, border: `1px solid ${C.border}`, padding: "8px 16px", borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+                Garder
+              </button>
             </div>
           </div>
         )}

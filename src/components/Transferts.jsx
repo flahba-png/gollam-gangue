@@ -10,6 +10,11 @@ import { envoyerWhatsApp } from "../theme";
 import ProduitSelect from "./ProduitSelect";
 import { lignesDuGroupe } from "../catalogue";
 import ChoixLigne from "./ChoixLigne";
+import { receptionsEnAttente } from "../transferts";
+/* Les mêmes écritures protégées que la vente : elles relisent le stock
+   et verrouillent la ligne pendant qu'elles écrivent. Voir le long
+   commentaire de `envoyer` ci-dessous. */
+import { retirerDuStock, rendreAuStock } from "../operations";
 
 // Enregistre un mouvement de stock dans l'historique d'un lieu.
 // `details` = { sens, produit_nom, qte } pour permettre une réintégration
@@ -76,9 +81,13 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
   // Transferts concernant la boutique active
   /* En global : tout ce qui attend, et tout ce qui a circulé — quelle que
      soit la boutique. Sinon, le point de vue d'une boutique précise. */
-  const recusEnAttente = vueGlobale
-    ? transferts.filter(t => t.statut === "en_attente")
-    : transferts.filter(t => t.dest_id === active?.id && t.statut === "en_attente");
+  /* 30 déc. 2026 — ce filtre vivait ici, et la pastille de l'onglet
+     comptait de son côté sans regarder la vue : en vue globale, l'écran
+     listait les transferts de toutes les boutiques pendant que la cloche
+     n'en comptait qu'une. De la marchandise dormait sans alerte. La
+     règle est maintenant dans `src/transferts.js`, lue par les deux. */
+  const recusEnAttente = receptionsEnAttente(transferts,
+    { boutiqueId: active?.id, vueGlobale });
   const envoyes = vueGlobale
     ? transferts.slice(0, 20)
     : transferts.filter(t => t.source_id === active?.id).slice(0, 10);
@@ -91,13 +100,26 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
     if (qte > (produitSel.stock || 0)) { onStatut(`⚠️ Stock insuffisant (${produitSel.stock} u).`); return; }
 
     setEnCours(true);
-    // Le stock sort de la boutique source AVANT que le transfert existe. Si
-    // l'un des deux rate sans qu'on le dise, la marchandise disparaît : sortie
-    // d'ici, jamais arrivée là-bas, et aucune ligne pour l'expliquer.
-    const { error: errSortie } = await supabase.from("produits").update({ stock: produitSel.stock - qte }).eq("id", produitSel.id);
-    if (errSortie) {
+    /* Le stock sort de la boutique source AVANT que le transfert existe. Si
+       l'un des deux rate sans qu'on le dise, la marchandise disparaît : sortie
+       d'ici, jamais arrivée là-bas, et aucune ligne pour l'expliquer.
+
+       30 DÉCEMBRE 2026 — DEUX TÉLÉPHONES SUR LE MÊME ARTICLE.
+       Cette ligne écrivait `produitSel.stock - qte`, à partir du stock lu au
+       moment de l'affichage. Dans ses trois boutiques vivantes il y a deux à
+       trois employés : si un vendeur vend le même article pendant que le
+       patron le transfère, la seconde écriture écrase la première et le
+       stock devient faux — sans un mot.
+
+       `retirerDuStock` est le chemin que la vente utilise depuis toujours :
+       il RELIT le stock, refuse s'il manque, et n'écrit que si la ligne n'a
+       pas bougé entre-temps (`.eq("stock", actuel)`), avec cinq tentatives.
+       Le contrôle de quantité au-dessus reste : il répond tout de suite, sur
+       ce que le patron voit, au lieu d'attendre un aller-retour. */
+    const sortie = await retirerDuStock(produitSel.id, qte);
+    if (!sortie.ok) {
       setEnCours(false);
-      onStatut(`❌ Le transfert n'a pas pu partir (${errSortie.message}). Rien n'a changé, recommence.`);
+      onStatut(`❌ Le transfert n'a pas pu partir (${sortie.err}). Rien n'a changé, recommence.`);
       return;
     }
     const { error: errTransfert } = await supabase.from("transferts").insert({
@@ -114,9 +136,14 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
       date_envoi: today(),
     });
     if (errTransfert) {
-      // On remet le stock comme on l'a trouvé : sans ça, les articles
-      // seraient sortis du stock sans aucun transfert pour le justifier.
-      await supabase.from("produits").update({ stock: produitSel.stock }).eq("id", produitSel.id);
+      /* On remet le stock comme on l'a trouvé : sans ça, les articles
+         seraient sortis du stock sans aucun transfert pour le justifier.
+
+         On REND la quantité au lieu de réécrire la valeur d'avant : si une
+         vente est passée entre les deux, réécrire `produitSel.stock`
+         ressusciterait les unités vendues. On défait notre geste, pas celui
+         des autres. */
+      await rendreAuStock(produitSel.id, qte);
       setEnCours(false);
       onStatut(`❌ Le transfert n'a pas pu être créé (${errTransfert.message}). Le stock a été remis comme avant.`);
       onRefresh();
@@ -172,14 +199,23 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
     }
     const existant = recherche.produit;
 
-    const { error: errEntree } = existant
-      ? await supabase.from("produits").update({ stock: (existant.stock || 0) + t.quantite }).eq("id", existant.id)
-      : await supabase.from("produits").insert({
-          boutique_id: t.dest_id, nom: t.produit_nom,
-          prix_achat: t.prix_achat, prix_vente: t.prix_vente, stock: t.quantite,
-        });
-    if (errEntree) {
-      onStatut(`❌ Le stock n'a pas pu être ajouté (${errEntree.message}). Le transfert reste en attente, réessaie.`);
+    /* Une addition ne peut pas passer sous zéro, mais elle peut se PERDRE :
+       écrite à partir du stock lu à l'affichage, elle efface la vente que
+       le vendeur vient d'enregistrer. `rendreAuStock` relit et verrouille,
+       donc les deux gestes s'additionnent au lieu de s'écraser. */
+    let errEntreeMsg = null;
+    if (existant) {
+      const entree = await rendreAuStock(existant.id, t.quantite);
+      if (!entree.ok) errEntreeMsg = entree.err;
+    } else {
+      const { error } = await supabase.from("produits").insert({
+        boutique_id: t.dest_id, nom: t.produit_nom,
+        prix_achat: t.prix_achat, prix_vente: t.prix_vente, stock: t.quantite,
+      });
+      if (error) errEntreeMsg = error.message;
+    }
+    if (errEntreeMsg) {
+      onStatut(`❌ Le stock n'a pas pu être ajouté (${errEntreeMsg}). Le transfert reste en attente, réessaie.`);
       return;
     }
     // Si ce marquage rate, le transfert resterait « en attente » alors que le
@@ -211,12 +247,19 @@ export default function Transferts({ produits = [], boutiques = [], active, prop
       return;
     }
     const source = rechercheSource.produit;
-    const { error: errRetour } = source
-      ? await supabase.from("produits").update({ stock: (source.stock || 0) + t.quantite }).eq("id", source.id)
-      : await supabase.from("produits").insert({
-          boutique_id: t.source_id, nom: t.produit_nom,
-          prix_achat: t.prix_achat, prix_vente: t.prix_vente, stock: t.quantite,
-        });
+    // Même protection qu'à la réception : on ajoute, on n'écrase pas.
+    let errRetourMsg = null;
+    if (source) {
+      const retour = await rendreAuStock(source.id, t.quantite);
+      if (!retour.ok) errRetourMsg = retour.err;
+    } else {
+      const { error } = await supabase.from("produits").insert({
+        boutique_id: t.source_id, nom: t.produit_nom,
+        prix_achat: t.prix_achat, prix_vente: t.prix_vente, stock: t.quantite,
+      });
+      if (error) errRetourMsg = error.message;
+    }
+    const errRetour = errRetourMsg ? { message: errRetourMsg } : null;
     if (errRetour) {
       onStatut(`❌ Le stock n'a pas pu être rendu à l'expéditeur (${errRetour.message}). Le transfert reste en attente, réessaie.`);
       return;

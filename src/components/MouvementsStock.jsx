@@ -3,7 +3,7 @@ import { C, fmt, heure, todayISO , styleCarte, MODES_PAIEMENT } from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
-import { ecrireOperation } from "../operations";
+import { ecrireOperation, retirerDuStock } from "../operations";
 import CatalogueArticles from "./CatalogueArticles";
 
 // Écrans dédiés Entrée / Sortie de stock.
@@ -122,7 +122,12 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
     if (error) ({ error } = await supabase.from("historique").insert({ ...ligne, type: "inventaire" }));
     if (error) { setEnCours(false); onStatut(msgErreur(error, "La sortie")); return; }
 
-    const { error: err2 } = await supabase.from("produits").update({ stock: stockActuel - qteReelle }).eq("id", produitSel.id);
+    /* 30 déc. 2026 — écrivait `stockActuel - qteReelle` à partir du stock
+       lu à l'affichage : une vente passée entre-temps était écrasée. Même
+       chemin protégé que la vente — relecture, refus si le stock manque,
+       écriture seulement si la ligne n'a pas bougé. */
+    const retrait = await retirerDuStock(produitSel.id, qteReelle);
+    const err2 = retrait.ok ? null : { message: retrait.err };
     setEnCours(false);
     if (err2) { onStatut(msgErreur(err2, "La mise à jour du stock")); return; }
 

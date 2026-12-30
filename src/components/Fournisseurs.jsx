@@ -5,6 +5,7 @@ import { Icone } from "../icones";
 import { t } from "../i18n";
 import { aReassortir, seuilDe, listeACommander, messageACommander } from "../reassort";
 import { supabase } from "../supabase";
+import { rendreAuStock } from "../operations";
 import { trouverArticleParNom, raisonIntrouvable } from "../articleParNom";
 
 export default function Fournisseurs({ produits, boutiqueActive, boutiqueIds = null, nomsBoutiques = {}, onRefresh, onStatut, boutique }) {
@@ -169,7 +170,13 @@ export default function Fournisseurs({ produits, boutiqueActive, boutiqueIds = n
       if (r.erreur || r.plusieurs) { rates.push(raisonIntrouvable(r, l.nom)); continue; }
       const existant = r.produit;
       const { error } = existant
-        ? await supabase.from("produits").update({ stock: (existant.stock || 0) + l.quantite }).eq("id", existant.id)
+        ? await (async () => {
+          /* Une addition ne passe pas sous zéro, mais elle se PERD : écrite
+             depuis le stock lu à l'affichage, elle efface la vente que le
+             vendeur vient d'enregistrer. On relit et on verrouille. */
+          const r = await rendreAuStock(existant.id, l.quantite);
+          return { error: r.ok ? null : { message: r.err } };
+        })()
         : await supabase.from("produits").insert({ boutique_id: boutiqueActive.id, nom: l.nom, prix_achat: l.prix_achat || 0, prix_vente: 0, stock: l.quantite });
       if (error) rates.push(`« ${l.nom} » : ${error.message}`);
     }

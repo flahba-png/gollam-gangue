@@ -34,8 +34,21 @@ vi.mock("../supabase", () => ({
                           then: (r) => Promise.resolve({ error: null }).then(r) });
       b.update = (row) => {
         if (table === "bons_commande") etat.majBon.push(row);
+        /* 30 DÉCEMBRE 2026 — `data` est maintenant renseigné.
+
+           La réception du stock passe par `rendreAuStock`, qui n'écrit que
+           si la ligne n'a pas bougé : `.update(...).eq("stock", actuel)
+           .select("id")`. En vraie base, PostgREST renvoie alors la ligne
+           modifiée ; la maquette ne renvoyait que `{ error: null }`, sans
+           `data`. Le verrou en concluait « rien écrit », réessayait cinq
+           fois et abandonnait sur « stock très sollicité ».
+
+           C'était la maquette qui mentait, pas le code. On lui fait donc
+           rendre ce que rend la vraie base — sinon le prochain qui touche à
+           cet écran croira avoir cassé la réception. */
         const rep = table === "produits" && etat.echecStock
-          ? { error: { message: "réseau coupé" } } : { error: null };
+          ? { data: null, error: { message: "réseau coupé" } }
+          : { data: table === "produits" ? [{ id: "p1" }] : [], error: null };
         const u = { eq: () => u, in: () => u, select: async () => rep,
                     then: (r) => Promise.resolve(rep).then(r) };
         return u;
