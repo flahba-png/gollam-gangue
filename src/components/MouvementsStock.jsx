@@ -1,9 +1,11 @@
 import { useState, useMemo } from "react";
-import { C, fmt, heure, todayISO , styleCarte, MODES_PAIEMENT } from "../theme";
+import { C, fmt, heure, todayISO, today, envoyerWhatsApp, styleCarte, MODES_PAIEMENT } from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { msgErreur } from "../erreurs";
 import { ecrireOperation, retirerDuStock } from "../operations";
+import { bonDeSortie, messageSortie } from "../bons";
+import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
 import CatalogueArticles from "./CatalogueArticles";
 
 // Écrans dédiés Entrée / Sortie de stock.
@@ -42,6 +44,12 @@ export const MOTIFS_SORTIE = [
 export default function MouvementsStock({ mode = "sortie", produits, vignettes = {}, avecVoix, chargerVoix, historique = [], boutiqueId, vueGlobale = false, nomsBoutiques = {}, fournisseurs = [], monNom, onRefresh, onStatut }) {
   const estSortie = mode === "sortie";
   const [produitSel, setProduitSel] = useState(null);
+  /* La dernière sortie enregistrée, gardée pour en sortir le papier.
+     On ne l'imprime pas d'office : beaucoup de sorties sont de la casse
+     constatée seul, et une feuille à chaque fois serait du bruit. Le
+     bouton n'apparaît qu'après coup, quand il y a quelque chose à
+     justifier. */
+  const [derniereSortie, setDerniereSortie] = useState(null);
   const [nouveauNom, setNouveauNom] = useState("");
 
   /* ON CHOISIT SON ARTICLE AVEC LES PHOTOS, ICI AUSSI.
@@ -131,9 +139,35 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
     setEnCours(false);
     if (err2) { onStatut(msgErreur(err2, "La mise à jour du stock")); return; }
 
+    setDerniereSortie({
+      article: produitSel.nom, marque: produitSel.marque || "",
+      quantite: qteReelle, motif: motifLabel, note: note.trim(),
+      date: today(), vendeur: monNom || "",
+    });
     onStatut(`✅ Sortie enregistrée : ${qteReelle}x ${produitSel.nom} (${motifLabel}) · valeur ${fmt(valeur)}`);
     reset();
     onRefresh();
+  };
+
+  /* ─── LE BON DE SORTIE ───
+     30 décembre 2026, revue de cohérence. La vente a son bon, le
+     transfert aussi depuis ce soir ; une sortie de stock n'avait rien.
+     C'est pourtant le mouvement qu'il faut le plus pouvoir justifier :
+     de la marchandise part sans qu'un franc entre. Un patron qui
+     découvre l'écart six mois plus tard n'a rien à opposer, et un
+     employé honnête n'a rien pour se couvrir.
+
+     L'écran ne reçoit pas l'objet boutique, seulement son identifiant et
+     la table des noms : on reconstitue le minimum dont le document a
+     besoin plutôt que d'ajouter une prop à toute la chaîne. */
+  const sortirLeBon = async () => {
+    if (!derniereSortie) return;
+    const bon = bonDeSortie(derniereSortie);
+    if (!bon) return;
+    const laBoutique = { nom: nomsBoutiques?.[boutiqueId] || "Ma boutique" };
+    const msg = messageSortie({ ...derniereSortie, boutiqueNom: laBoutique.nom });
+    const partage = await partagerDocumentImage(bon, laBoutique, msg, onStatut);
+    if (partage === PAS_DE_PARTAGE) envoyerWhatsApp("", msg);
   };
 
   // ---- ENTRÉE : on réutilise la logique de réception existante ----
@@ -441,6 +475,25 @@ export default function MouvementsStock({ mode = "sortie", produits, vignettes =
           style={{ width: "100%", padding: 13, marginTop: 14, background: (enCours || trop) ? C.muted : couleur, color: estSortie ? "#fff" : C.bg, border: "none", borderRadius: 8, fontWeight: "bold", fontSize: 15, cursor: (enCours || trop) ? "not-allowed" : "pointer" }}>
           {enCours ? "..." : estSortie ? "Valider la sortie" : "Valider l'entrée"}
         </button>
+
+        {/* APRÈS COUP, ET SEULEMENT APRÈS. Beaucoup de sorties sont de la
+            casse constatée seul : proposer une feuille avant même d'avoir
+            validé serait du bruit. Une fois la sortie enregistrée, le bouton
+            apparaît pour celle-là. */}
+        {estSortie && derniereSortie && (
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${C.border}` }}>
+            <button onClick={sortirLeBon}
+              aria-label={`Sortir le bon de sortie de ${derniereSortie.quantite} ${derniereSortie.article} pour motif ${derniereSortie.motif}`}
+              style={{ width: "100%", padding: 10, background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
+              <Icone nom="imprimer" taille={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+              Bon de sortie — {derniereSortie.quantite}x {derniereSortie.article}
+            </button>
+            <div style={{ fontSize: 11, color: C.muted, marginTop: 6, lineHeight: 1.4 }}>
+              Justificatif de la dernière sortie : ce qui est parti, pourquoi, et
+              par qui. Sans prix — la valeur de la perte reste au journal.
+            </div>
+          </div>
+        )}
       </div>}
 
       {vueGlobale && (

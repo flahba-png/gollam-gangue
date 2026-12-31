@@ -73,7 +73,10 @@ export default function InstallPrompt() {
             Installer
           </button>
         )}
-        <button onClick={fermer}
+        {/* Un bouton qui n'est qu'une icône ne dit rien à un lecteur
+            d'écran, et rien non plus à qui ne reconnaît pas la croix. Le
+            dernier des douze trouvés lors de la revue. */}
+        <button onClick={fermer} aria-label="Fermer la proposition d'installation" title="Fermer"
           style={{ background: "transparent", color: C.muted, border: "none", fontSize: 18, cursor: "pointer", padding: "0 4px" }}><Icone nom="fermer" taille={16} /></button>
       </div>
     </div>

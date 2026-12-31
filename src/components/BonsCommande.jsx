@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { C, fmt, todayISO, styleCarte } from "../theme";
+import { C, fmt, today, todayISO, styleCarte, envoyerWhatsApp } from "../theme";
 import { Icone } from "../icones";
 import { supabase } from "../supabase";
 import { rendreAuStock } from "../operations";
+import { bonDeCommande, messageCommande } from "../bons";
+import { partagerDocumentImage, PAS_DE_PARTAGE } from "../imageDocument";
 import CatalogueArticles from "./CatalogueArticles";
 import { msgErreur } from "../erreurs";
 import { estIndisponible, estLocal, lireLocal, ajouterLocal, majLocal, fusionnerLocal } from "../fallback";
@@ -156,6 +158,35 @@ export default function BonsCommande({ produits, vignettes = {}, avecVoix, charg
       : "✅ Réception enregistrée, stock mis à jour.");
     onRefresh && onRefresh();
     charger();
+  };
+
+  /* ─── SORTIR LE BON ───
+     30 décembre 2026, revue de cohérence. Cet écran enregistrait la
+     commande et ne savait pas la sortir : le fournisseur ne recevait
+     donc rien, alors que l'écran Réassort, lui, envoyait les siennes.
+     Deux chemins pour commander, un seul avec un papier.
+
+     AVEC LES PRIX, contrairement aux bons de transfert et de sortie. Un
+     bon de commande est un engagement : le fournisseur connaît déjà ses
+     propres prix, et le patron a besoin de voir à quoi il s'engage. Ce
+     sont des prix d'achat, donc aucune marge n'est exposée. */
+  const sortirLeBon = async (b) => {
+    const bon = bonDeCommande({
+      lignes: b.lignes || [],
+      fournisseurNom: b.fournisseur_nom || "",
+      fournisseurTel: b.fournisseur_tel || "",
+      date: b.date || today(),
+      numero: b.id,
+      statut: b.statut === "recu" ? "recue" : b.statut,
+    });
+    if (!bon) { onStatut && onStatut("⚠️ Cette commande n'a aucune ligne."); return; }
+    const laBoutique = { nom: nomsBoutiques?.[String(b.boutique_id)] || "Ma boutique" };
+    const msg = messageCommande({
+      lignes: b.lignes || [], fournisseurNom: b.fournisseur_nom || "",
+      boutiqueNom: laBoutique.nom, date: b.date || today(),
+    });
+    const partage = await partagerDocumentImage(bon, laBoutique, msg, onStatut);
+    if (partage === PAS_DE_PARTAGE) envoyerWhatsApp(b.fournisseur_tel || "", msg);
   };
 
   const badge = (s) => {
@@ -328,7 +359,16 @@ export default function BonsCommande({ produits, vignettes = {}, avecVoix, charg
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ color: C.green, fontWeight: "bold", fontSize: 13 }}>{fmt(b.montant)}</div>
-                <div style={{ marginTop: 3 }}>{badge(b.statut)}</div>
+                <div style={{ marginTop: 3, display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
+                  {badge(b.statut)}
+                  {/* Le papier, même pour une commande déjà reçue : le bon dit
+                      alors qu'elle est entrée au stock, et il sert de trace. */}
+                  <button onClick={() => sortirLeBon(b)}
+                    aria-label={`Sortir le bon de commande de ${b.fournisseur_nom || "ce fournisseur"} du ${b.date}`}
+                    style={{ padding: "4px 8px", background: C.surface2, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
+                    <Icone nom="imprimer" taille={13} style={{ verticalAlign: -2 }} />
+                  </button>
+                </div>
               </div>
             </div>
             {b.statut !== "recu" && (

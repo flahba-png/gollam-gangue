@@ -181,10 +181,33 @@ describe("l'écriture est reconnaissable depuis l'accueil", () => {
 
   it("alors qu'une vente ordinaire, elle, rend toujours le stock", () => {
     /* Le garde ne doit pas avoir désactivé le cas normal : la boucle qui
-       ré-ajoute le stock est toujours là. */
+       ré-ajoute le stock est toujours là.
+
+       30 DÉCEMBRE 2026 — CETTE GARDE VISAIT LA LETTRE. Elle attendait
+       l'écriture directe `stock: (p.stock || 0) + (l.qte || 0)`. La revue
+       de cohérence l'a remplacée par `rendreAuStock`, qui relit le stock
+       et n'écrit que si la ligne n'a pas bougé : sans ça, une vente
+       passée sur un autre téléphone entre-temps était écrasée.
+
+       Le comportement défendu n'a pas changé d'un pouce — l'annulation
+       rend bien la quantité. C'est la garde qui désignait un moyen
+       plutôt qu'un résultat. Elle vise maintenant le résultat : une
+       quantité rendue, article par article, dans cette boucle-là. */
     const s = appjsx();
     const i = s.indexOf("const vientDunDocument");
-    expect(s.slice(i, i + 600)).toMatch(/stock: \(p\.stock \|\| 0\) \+ \(l\.qte \|\| 0\)/);
+    const bloc = s.slice(i, i + 900);
+    expect(bloc).toMatch(/rendreAuStock\(p\.id, l\.qte \|\| 0\)/);
+    // Et l'échec est rapporté, pas avalé.
+    expect(bloc).toMatch(/stockRates\.push/);
+  });
+
+  it("et elle REND la quantité au lieu de réécrire un total", () => {
+    /* La nuance qui compte. Réécrire `stock = ancien + qte` repose sur
+       la valeur lue à l'affichage : si une vente est passée depuis, elle
+       est effacée. On défait son propre geste, pas celui des autres. */
+    const s = appjsx();
+    const i = s.indexOf("const vientDunDocument");
+    expect(s.slice(i, i + 900)).not.toMatch(/stock: \(p\.stock \|\| 0\) \+/);
   });
 
   it("aucune dette n'est visée non plus : le type ne dit pas « Crédit »", () => {
