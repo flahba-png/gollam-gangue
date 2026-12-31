@@ -7,6 +7,9 @@ import { useBloquerFond } from "../defilement";
 import { LANGUES_DISPO } from "../i18n";
 import BoutiqueSwitcher from "./BoutiqueSwitcher";
 import { msgErreur } from "../erreurs";
+import { messageSignalement, versionServie, modeAffichage } from "../signalement";
+import { ADMIN_WHATSAPP } from "../config";
+import { envoyerWhatsApp } from "../theme";
 
 // Un bloc de réglages : pastille + titre cliquable, contenu replié par défaut.
 // On ne déroule que ce qu'on vient chercher : l'écran tient sur une hauteur.
@@ -40,7 +43,7 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   devise = "XOF", onDevise,
   pays = "CI", onPays,
   boutiques = [], boutiqueActive, vueGlobale, proprietaireId, estPatron, peutVoirToutes = false, peutCreerBoutique = false, onSelectBoutique, onGlobale, onBoutiqueCreated, onBoutiqueUpdated, onBoutiqueSupprimee , onCreerCode, onRetirerCode, codePose = false,
-  comptesAppareil = [], onChangerPersonne}) {
+  comptesAppareil = [], onChangerPersonne, ecranActuel = ""}) {
   // LES CHAMPS FICHIER PASSENT PAR UNE RÉFÉRENCE, PAS PAR UN LABEL.
   //
   // Même cause que l'appareil photo du stock, corrigé le 14 décembre 2026 :
@@ -55,6 +58,19 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
   const refRestaure = useRef(null);
   // Tant que ce panneau est ouvert, la page du fond ne défile plus.
   useBloquerFond(true);
+
+  /* ─── LE MESSAGE DE SIGNALEMENT ───
+     On ne l'envoie pas : on ouvre WhatsApp avec le texte pré-rempli, et
+     c'est le commerçant qui appuie sur envoyer après l'avoir relu. Rien
+     ne part dans son dos. */
+  const signalerUnProbleme = () => {
+    envoyerWhatsApp(ADMIN_WHATSAPP, messageSignalement({
+      ecran: ecranActuel,
+      boutiqueId: boutiqueActive?.id,
+      version: versionServie(),
+      mode: modeAffichage(),
+    }));
+  };
   const [notifs, setNotifs] = useState(autorisationNotifs());
   const [logoEnCours, setLogoEnCours] = useState(false);
   // Ordinateur : deux colonnes, comme le reste de l'app (même seuil que App.jsx)
@@ -562,6 +578,43 @@ export default function Compte({ email, onClose, onLogout, onStatut, onExport, o
               L'éditeur ne peut pas ouvrir votre boutique ni lire vos
               rapports. Pour toute question : 07 69 69 14 15.
             </div>
+          </div>
+
+          {/* ─── SIGNALER UN PROBLÈME — 31 décembre 2026 ───
+
+              Le support était un numéro écrit ici. Un défaut arrivait donc
+              par appel, en mots, sans contexte : quel écran, quelle
+              boutique, et surtout QUELLE VERSION.
+
+              Cette dernière est la plus coûteuse. La PWA télécharge à la
+              première ouverture et sert à la deuxième : un commerçant qui
+              n'a pas rouvert deux fois signale un défaut DÉJÀ CORRIGÉ, et
+              on cherche un bug qui n'existe plus.
+
+              Le bouton ne fait qu'ouvrir WhatsApp avec le message
+              pré-rempli. Rien n'est envoyé sans que le commerçant appuie
+              lui-même sur envoyer, et il voit tout ce qui part. */}
+          <div style={{ ...styleCarte, padding: 12, marginBottom: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: ESP.sm, marginBottom: 8 }}>
+              <Icone nom="aide" taille={15} />
+              <span style={{ color: C.text, fontSize: 13, fontWeight: "bold" }}>Signaler un problème</span>
+            </div>
+            <div style={{ color: C.muted, fontSize: 12, lineHeight: 1.5, marginBottom: 10 }}>
+              Quelque chose ne marche pas comme tu l'attends ? Appuie ici :
+              WhatsApp s'ouvre avec l'écran, la version et le numéro de ta
+              boutique déjà écrits. Tu n'as plus qu'à raconter ce que tu as vu.
+              <br /><br />
+              <strong style={{ color: C.text }}>Ce qui part :</strong> le nom de
+              l'écran, la version de l'application et les 8 premiers caractères
+              de l'identifiant de ta boutique. <strong style={{ color: C.text }}>Jamais</strong> tes
+              ventes, tes montants, tes articles, tes clients ni leurs dettes.
+              Tu relis le message avant de l'envoyer.
+            </div>
+            <button onClick={signalerUnProbleme}
+              aria-label="Signaler un problème par WhatsApp, avec l'écran et la version déjà remplis"
+              style={{ width: "100%", padding: "10px 0", background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: R.petit, fontWeight: "bold", fontSize: 13, cursor: "pointer" }}>
+              Signaler un problème
+            </button>
           </div>
           {/* THÈME */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 12px", background: C.surface2, borderRadius: R.petit, marginBottom: ESP.sm }}>

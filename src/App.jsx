@@ -2454,8 +2454,11 @@ export default function App() {
         </Suspense>
       )}
 
+      {/* `onglet` garde l'écran du dessous : Compte est un panneau par-dessus,
+          pas un onglet. Le signalement nomme donc bien l'écran où le
+          commerçant a vu le problème, et non « Mon profil ». */}
       {compteOuvert && (
-        <Compte email={session.user.email} onClose={() => setCompteOuvert(false)}
+        <Compte email={session.user.email} onClose={() => setCompteOuvert(false)} ecranActuel={onglet}
           codePose={verrouPose()}
           onCreerCode={verrouPossible() ? () => { setCompteOuvert(false); setCreationCode(true); } : null}
           onRetirerCode={() => {
