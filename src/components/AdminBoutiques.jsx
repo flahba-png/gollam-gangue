@@ -36,6 +36,7 @@
    Ce qui est montré n'a pas bougé d'un chiffre. C'est la peau qui
    change. */
 import { useState, useMemo, useCallback, useRef, lazy, Suspense } from "react";
+import { morceau } from "../morceau";
 import { C, styleCarte as carte, DEGRADE, R, TAILLES, ESP, OMBRE,
          themeActuel, appeler, envoyerWhatsApp } from "../theme";
 import { BandeCompteurs } from "./Compteurs";
@@ -56,7 +57,7 @@ import { etalerVille } from "../etaler";
    au moment où l'on déplie la carte et pas avant. C'est la moitié du
    garde-fou ; l'autre moitié est dans `vite.config.js`, qui tient ce
    morceau hors du téléchargement hors-ligne. */
-const CarteTuiles = lazy(() => import("./CarteTuiles"));
+const CarteTuiles = lazy(morceau(() => import("./CarteTuiles"), "CarteTuiles"));
 
 /* Un rectangle de la bonne hauteur pendant que le fichier arrive.
    Sans lui, la page saute au moment où la carte apparaît. */

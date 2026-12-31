@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef, lazy, Suspense } from "react";
+import { morceau } from "../morceau";
 import { C, fmt, styleCarte, R, isoVersFr, ageEnJours } from "../theme";
 import { Icone } from "../icones";
 import PhotoCamera from "./PhotoCamera";
@@ -14,7 +15,7 @@ import EtiquetteVocale from "./EtiquetteVocale";
 import { estIndisponible } from "../fallback";
 import { msgErreur } from "../erreurs";
 import { EtatVide } from "./Etats";
-const ImportStock = lazy(() => import("./ImportStock"));
+const ImportStock = lazy(morceau(() => import("./ImportStock"), "ImportStock"));
 import { exporterStockExcel } from "../exportStock";
 
 // Au-delà de ce nombre de jours sans vente ni entrée, l'article est signalé :
