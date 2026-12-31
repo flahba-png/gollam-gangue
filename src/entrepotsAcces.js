@@ -84,6 +84,10 @@ export const lignesManquantes = ({
   for (const emp of membresBoutique) {
     const email = String(emp?.email || "").trim().toLowerCase();
     if (!email) continue;
+    /* UN ACCÈS COUPÉ NE S'OUVRE PAS AILLEURS. La liste se recharge juste
+       après le cadenas : sans cette ligne, couper un employé lui créait
+       aussitôt un accès actif à l'entrepôt. */
+    if (emp.actif === false) continue;
     for (const e of entrepots) {
       if (dejaLa.has(`${e.id}\u0000${email}`)) continue;
       const row = ligneAcces(emp, e.id, proprietaireId);

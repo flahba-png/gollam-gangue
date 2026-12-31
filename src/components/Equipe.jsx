@@ -5,10 +5,14 @@ import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { CATEGORIES_PERMS, PERMS_VENDEUR, PERMS_GERANT } from "../permissions";
 import { msgErreur } from "../erreurs";
-import { entrepotsDe, lignesManquantes } from "../entrepotsAcces";
+import { entrepotsDe, lignesManquantes, memeEmail } from "../entrepotsAcces";
+
+/* Une constante, pas `= []` dans la signature : un tableau neuf à chaque
+   rendu relancerait le chargement de l'équipe en boucle. */
+const AUCUNE_BOUTIQUE = [];
 
 // Gestion des employés d'une boutique + caisse par vendeur
-export default function Equipe({ boutiqueActive, proprietaireId, historique, boutiques = [], onStatut }) {
+export default function Equipe({ boutiqueActive, proprietaireId, historique, boutiques = AUCUNE_BOUTIQUE, onStatut }) {
   const [membres, setMembres] = useState([]);
   /* Une fiche sans user_id est une invitation que personne n'a encore
      réclamée : l'employé n'a pas créé son compte, ou l'a créé avec un
@@ -70,8 +74,12 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
      manque, donc on peut le rappeler à chaque ouverture sans doublon.
      Best-effort : si ça échoue (réseau), l'équipe reste lisible ; on
      réessaiera à la prochaine ouverture. */
-  const synchroniserEntrepots = React.useCallback(async (membresBoutique) => {
+  const synchroEnCours = React.useRef(Promise.resolve());
+  const poserAcces = React.useCallback(async (membresBoutique) => {
     if (!boutiqueActive) return;
+    /* La base réserve ces lignes au propriétaire (migration 54). Un gérant
+       ne les voit même pas : il croirait tout manquant à chaque visite. */
+    if (boutiqueActive.proprietaire_id && boutiqueActive.proprietaire_id !== proprietaireId) return;
     const entrepots = entrepotsDe(boutiqueActive.id, boutiques);
     if (!entrepots.length) return;
     const ids = entrepots.map((e) => e.id);
@@ -85,6 +93,37 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
     const { error } = await supabase.from("membres").insert(rows);
     if (error) onStatut?.("⚠️ Accès aux entrepôts non synchronisé (réseau ?). Réessai à la prochaine ouverture.");
   }, [boutiqueActive, boutiques, proprietaireId, onStatut]);
+
+  /* L'UNE APRÈS L'AUTRE. Deux synchros croisées liraient toutes deux
+     « rien » et poseraient chacune la ligne : la table n'a pas de
+     contrainte d'unicité pour l'empêcher. */
+  const synchroniserEntrepots = React.useCallback((membresBoutique) => {
+    synchroEnCours.current = synchroEnCours.current
+      .then(() => poserAcces(membresBoutique)).catch(() => {});
+    return synchroEnCours.current;
+  }, [poserAcces]);
+
+  /* CE QU'ON FAIT À UN EMPLOYÉ VAUT AUSSI POUR SES ENTREPÔTS.
+     Rend `null` si tout est passé, sinon la raison. On relit les lignes
+     touchées : la base peut refuser une écriture sans rendre d'erreur,
+     et un accès resté ouvert doit se dire. */
+  const surEntrepots = async (m, ecrire) => {
+    try {
+      // Une synchro en vol pourrait poser une ligne juste après notre lecture.
+      await synchroEnCours.current;
+      const ids = entrepotsDe(boutiqueActive?.id, boutiques).map((e) => e.id);
+      if (!ids.length) return null;
+      const { data, error } = await supabase.from("membres").select("id, email").in("boutique_id", ids);
+      if (error) return error.message;
+      const lignes = (data || []).filter((l) => memeEmail(l.email, m.email)).map((l) => l.id);
+      if (!lignes.length) return null;
+      const r = await ecrire(supabase.from("membres")).in("id", lignes).select("id");
+      if (r.error) return r.error.message;
+      return (r.data || []).length === lignes.length ? null : "refusé par la base";
+    } catch (e) {
+      return e?.message || "réseau coupé";
+    }
+  };
 
   const charger = React.useCallback(async () => {
     if (!boutiqueActive) return;
@@ -163,6 +202,13 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
     setEnCours(false);
     if (error) { onStatut(`❌ La fiche de ${m.nom} n'a PAS été modifiée (${error.message}). Rien n'a changé.`); return; }
 
+    const raison = await surEntrepots(m, (q) => q.update(champs));
+    if (raison) {
+      // La fiche reste ouverte : « Enregistrer » refait les deux.
+      onStatut(`⚠️ Fiche de ${nomNet} modifiée dans la boutique, mais PAS à l'entrepôt (${raison}). Il y garde ses anciens droits : enregistre de nouveau.`);
+      return;
+    }
+
     setEdition(null);
     /* ON DIT SI LE RÔLE A CHANGÉ. « Fiche mise à jour » sur une
        promotion en gérant serait trop discret pour ce que ça ouvre. */
@@ -190,10 +236,27 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
       ? `Rendre l'accès à ${m.nom} ?`
       : `Retirer l'accès de ${m.nom} ?\n\nSa fiche et ses ventes restent. Il ne pourra plus entrer dans la boutique.`;
     if (!confirm(question)) return;
+    /* POUR FERMER, L'ENTREPÔT D'ABORD. S'il résiste, on s'arrête : la
+       fiche reste « active » et le même bouton permet de recommencer. */
+    if (!vers) {
+      const raison = await surEntrepots(m, (q) => q.update({ actif: false }));
+      if (raison) {
+        onStatut(`❌ L'accès de ${m.nom} n'a PAS été retiré : l'entrepôt n'a pas pu être fermé (${raison}). Recommence.`);
+        return;
+      }
+    }
     const { error } = await supabase.from("membres").update({ actif: vers }).eq("id", m.id);
     if (error) {
-      onStatut(`❌ Rien n'a changé pour ${m.nom} (${error.message}).${vers ? "" : " Il garde son accès."}`);
+      onStatut(`❌ Rien n'a changé pour ${m.nom} dans la boutique (${error.message}).${vers ? "" : " Il y garde son accès : recommence."}`);
       return;
+    }
+    if (vers) {
+      const raison = await surEntrepots(m, (q) => q.update({ actif: true }));
+      if (raison) {
+        onStatut(`⚠️ ${m.nom} peut entrer dans la boutique, mais PAS à l'entrepôt (${raison}). Retire puis rends l'accès pour réessayer.`);
+        charger();
+        return;
+      }
     }
     onStatut(vers
       ? `✅ ${m.nom} peut de nouveau entrer dans la boutique.`
@@ -206,6 +269,12 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
        possible — c'est la sienne, ses données — mais elle ne doit plus
        être le geste par défaut pour un employé qui part. */
     if (!confirm(`Supprimer DÉFINITIVEMENT la fiche de ${m.nom} ?\n\nSes ventes perdront leur lien avec lui : une caisse ancienne ne pourra plus être vérifiée.\n\nPour un employé qui part, utilise plutôt le cadenas — il retire l'accès et garde tout.`)) return;
+    // L'entrepôt d'abord : la fiche partie, plus rien ne permettrait de recommencer.
+    const raison = await surEntrepots(m, (q) => q.delete());
+    if (raison) {
+      onStatut(`❌ ${m.nom} n'a PAS été retiré : son accès à l'entrepôt n'a pas pu être supprimé (${raison}). Recommence.`);
+      return;
+    }
     const { error } = await supabase.from("membres").delete().eq("id", m.id);
     if (error) { onStatut(`❌ ${m.nom} n'a PAS été retiré (${error.message}). Il garde son accès à la boutique.`); return; }
     onStatut(`${m.nom} retiré.`);
