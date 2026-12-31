@@ -5,9 +5,10 @@ import { t } from "../i18n";
 import { supabase } from "../supabase";
 import { CATEGORIES_PERMS, PERMS_VENDEUR, PERMS_GERANT } from "../permissions";
 import { msgErreur } from "../erreurs";
+import { entrepotsDe, lignesManquantes } from "../entrepotsAcces";
 
 // Gestion des employés d'une boutique + caisse par vendeur
-export default function Equipe({ boutiqueActive, proprietaireId, historique, onStatut }) {
+export default function Equipe({ boutiqueActive, proprietaireId, historique, boutiques = [], onStatut }) {
   const [membres, setMembres] = useState([]);
   /* Une fiche sans user_id est une invitation que personne n'a encore
      réclamée : l'employé n'a pas créé son compte, ou l'a créé avec un
@@ -61,13 +62,39 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, onS
   };
   const togglePerm = (id) => setPerms(p => ({ ...p, [id]: !p[id] }));
 
+  /* TOUS LES EMPLOYÉS DE LA BOUTIQUE ONT SES ENTREPÔTS.
+     31 décembre 2026. On s'assure que chaque employé de la boutique a
+     une ligne d'accès sur chacun de ses entrepôts. On le fait ici, et
+     non en changeant la sécurité de la base : la RLS reste intacte sur
+     les 21 boutiques en service. Idempotent — n'insère que ce qui
+     manque, donc on peut le rappeler à chaque ouverture sans doublon.
+     Best-effort : si ça échoue (réseau), l'équipe reste lisible ; on
+     réessaiera à la prochaine ouverture. */
+  const synchroniserEntrepots = React.useCallback(async (membresBoutique) => {
+    if (!boutiqueActive) return;
+    const entrepots = entrepotsDe(boutiqueActive.id, boutiques);
+    if (!entrepots.length) return;
+    const ids = entrepots.map((e) => e.id);
+    const { data: dejaLa, error: errLire } = await supabase
+      .from("membres").select("boutique_id, email").in("boutique_id", ids);
+    if (errLire) return;
+    const rows = lignesManquantes({
+      membresBoutique, entrepots, membresEntrepots: dejaLa || [], proprietaireId,
+    });
+    if (!rows.length) return;
+    const { error } = await supabase.from("membres").insert(rows);
+    if (error) onStatut?.("⚠️ Accès aux entrepôts non synchronisé (réseau ?). Réessai à la prochaine ouverture.");
+  }, [boutiqueActive, boutiques, proprietaireId, onStatut]);
+
   const charger = React.useCallback(async () => {
     if (!boutiqueActive) return;
     const { data, error } = await supabase.from("membres").select("*").eq("boutique_id", boutiqueActive.id).order("created_at");
     // Une panne réseau ne doit pas se lire comme une liste vide.
     if (error) { onStatut?.("⚠️ Équipe illisible (réseau ?). La liste peut être incomplète."); return; }
     setMembres(data || []);
-  }, [boutiqueActive]);
+    // Rattrapage : employés et entrepôts qui existaient déjà avant.
+    synchroniserEntrepots(data || []);
+  }, [boutiqueActive, synchroniserEntrepots]);
 
   React.useEffect(() => { charger(); }, [charger]);
 

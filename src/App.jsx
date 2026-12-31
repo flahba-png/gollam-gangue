@@ -2681,7 +2681,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <Equipe boutiqueActive={boutiqueActive} proprietaireId={session.user.id} historique={historique} onStatut={setStatut} />
+            <Equipe boutiqueActive={boutiqueActive} proprietaireId={session.user.id} historique={historique} boutiques={boutiques} onStatut={setStatut} />
           )
         )}
         {onglet === "inventaire" && ouvert("inventaire") && estPatron && (
