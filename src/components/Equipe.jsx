@@ -3,9 +3,10 @@ import { C, fmt, MODES_PAIEMENT, appeler, envoyerWhatsApp , styleCarte} from "..
 import { Icone } from "../icones";
 import { t } from "../i18n";
 import { supabase } from "../supabase";
-import { CATEGORIES_PERMS, PERMS_VENDEUR, PERMS_GERANT } from "../permissions";
+import { CATEGORIES_PERMS, PERMS_VENDEUR, PERMS_GERANT, PERMS_TOUT } from "../permissions";
 import { msgErreur } from "../erreurs";
 import { entrepotsDe, lignesManquantes, memeEmail } from "../entrepotsAcces";
+import { aTousLesAcces, emailsAdminParmi } from "../adminAcces";
 
 /* Une constante, pas `= []` dans la signature : un tableau neuf à chaque
    rendu relancerait le chargement de l'équipe en boucle. */
@@ -30,6 +31,9 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
   const [edTel, setEdTel] = useState("");
   const [edEmail, setEdEmail] = useState("");
   const [enCours, setEnCours] = useState(false);
+  /* Les emails d'admin présents dans l'équipe (voir adminAcces.js). */
+  const [emailsAdmin, setEmailsAdmin] = useState(() => new Set());
+  const estAdmin = (mail) => emailsAdmin.has(String(mail || "").trim().toLowerCase());
 
   /* MODIFIER LES ACCÈS D'UN EMPLOYÉ DÉJÀ EN PLACE — 23 déc. 2026.
 
@@ -131,6 +135,9 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
     // Une panne réseau ne doit pas se lire comme une liste vide.
     if (error) { onStatut?.("⚠️ Équipe illisible (réseau ?). La liste peut être incomplète."); return; }
     setMembres(data || []);
+    // Qui, dans cette équipe, est un administrateur de Gollam ?
+    const admins = await emailsAdminParmi(supabase, (data || []).map((m) => m.email));
+    setEmailsAdmin(new Set(admins));
     // Rattrapage : employés et entrepôts qui existaient déjà avant.
     synchroniserEntrepots(data || []);
   }, [boutiqueActive, synchroniserEntrepots]);
@@ -139,20 +146,40 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
 
   const ajouter = async () => {
     if (!email.trim() || !nom.trim()) { onStatut("⚠️ Renseigne le nom et l'email."); return; }
+    const mail = email.trim().toLowerCase();
+
+    /* TOUT OU RIEN POUR L'EMAIL ADMIN. Si c'est l'administrateur de
+       Gollam, on ne l'ajoute pas en vendeur : le patron accepte un accès
+       complet en connaissance de cause, ou rien ne passe. */
+    let roleFinal = role, permsFinal = perms;
+    const estMailAdmin = (await emailsAdminParmi(supabase, [mail])).length > 0;
+    if (estMailAdmin) {
+      const ok = confirm(
+        `${mail} est l'administrateur de Gollam.\n\n` +
+        `L'ajouter lui donne TOUS les accès à cette boutique : bénéfices, ` +
+        `prix d'achat, caisse, journal, toute l'équipe. Il ne peut pas être ` +
+        `ajouté avec moins.\n\nTu pourras le retirer quand tu veux. Accepter ?`
+      );
+      if (!ok) { onStatut("Ajout annulé."); return; }
+      roleFinal = "gerant"; permsFinal = PERMS_TOUT;
+    }
+
     setEnCours(true);
     const { error } = await supabase.from("membres").insert({
       boutique_id: boutiqueActive.id,
       proprietaire_id: proprietaireId,
-      email: email.trim().toLowerCase(),
+      email: mail,
       nom: nom.trim(),
       telephone: tel.trim(),
-      role,
-      permissions: perms,
+      role: roleFinal,
+      permissions: permsFinal,
     });
     setEnCours(false);
     if (error) { onStatut(msgErreur(error)); return; }
     setEmail(""); setNom(""); setTel(""); setRole("vendeur"); setPerms({ ...PERMS_VENDEUR }); setAccesOuvert(false);
-    onStatut(`✅ ${nom.trim()} ajouté. Il doit créer un compte employé avec cet email pour accéder.`);
+    onStatut(estMailAdmin
+      ? `✅ ${nom.trim()} ajouté avec TOUS les accès.`
+      : `✅ ${nom.trim()} ajouté. Il doit créer un compte employé avec cet email pour accéder.`);
     charger();
   };
 
@@ -180,6 +207,8 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
       ...(m.role === "gerant" ? PERMS_GERANT : PERMS_VENDEUR),
       ...(m.permissions && typeof m.permissions === "object" ? m.permissions : {}),
     });
+    /* L'email admin ne se règle pas à la main : tout ou rien. */
+    if (estAdmin(m.email)) { setEdRole("gerant"); setEdPerms({ ...PERMS_TOUT }); }
     setEdAccesOuvert(false);
   };
   const annulerEdition = () => setEdition(null);
@@ -189,6 +218,8 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
     if (!nomNet) { onStatut("⚠️ Le nom ne peut pas être vide."); return; }
 
     const champs = { nom: nomNet, telephone: edTel.trim(), role: edRole, permissions: edPerms };
+    /* Verrou : l'email admin garde tous les accès, quoi qu'on ait touché. */
+    if (estAdmin(m.email)) { champs.role = "gerant"; champs.permissions = { ...PERMS_TOUT }; }
     // Email modifiable seulement tant que l'employé ne s'est pas connecté.
     if (!m.user_id) {
       const mailNet = edEmail.trim().toLowerCase();
@@ -261,6 +292,21 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
     onStatut(vers
       ? `✅ ${m.nom} peut de nouveau entrer dans la boutique.`
       : `🔒 ${m.nom} n'a plus accès. Sa fiche et ses ventes sont gardées.`);
+    charger();
+  };
+
+  /* DONNER TOUS LES ACCÈS À L'EMAIL ADMIN — depuis la bannière « à
+     revoir ». C'est le geste du patron : il élève Amadou au complet. Le
+     verrou base fera pareil, mais on l'écrit ici pour l'effet immédiat. */
+  const donnerTousLesAcces = async (m) => {
+    if (!confirm(`Donner TOUS les accès à ${m.nom} (administrateur de Gollam) ?\n\nIl verra tout dans cette boutique. Tu pourras le retirer quand tu veux.`)) return;
+    setEnCours(true);
+    const champs = { role: "gerant", permissions: { ...PERMS_TOUT } };
+    const { error } = await supabase.from("membres").update(champs).eq("id", m.id);
+    setEnCours(false);
+    if (error) { onStatut(`❌ Rien n'a changé pour ${m.nom} (${error.message}).`); return; }
+    await surEntrepots(m, (q) => q.update(champs));
+    onStatut(`✅ ${m.nom} a maintenant tous les accès.`);
     charger();
   };
 
@@ -386,6 +432,26 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
             son compte.
           </div>
         )}
+        {membres.filter((m) => estAdmin(m.email) && m.actif !== false && !aTousLesAcces(m)).map((m) => (
+          <div key={`admin-${m.id}`} style={{ border: `1px solid ${C.yellow}`, background: C.yellow + "14", borderRadius: 8, padding: 10, marginBottom: 10 }}>
+            <div style={{ fontSize: 12, color: C.text, fontWeight: 600, marginBottom: 6 }}>
+              ⚠️ {m.nom} est l'administrateur de Gollam.
+            </div>
+            <div style={{ fontSize: 11, color: C.muted, marginBottom: 8, lineHeight: 1.45 }}>
+              Son accès doit être complet, ou retiré. À toi de choisir.
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={() => donnerTousLesAcces(m)} disabled={enCours}
+                style={{ flex: 1, minHeight: 40, background: C.green, color: "#fff", border: "none", borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+                Donner tous les accès
+              </button>
+              <button onClick={() => basculerActif(m)} disabled={enCours}
+                style={{ flex: 1, minHeight: 40, background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12, cursor: "pointer" }}>
+                Retirer l'accès
+              </button>
+            </div>
+          </div>
+        ))}
         {membres.length === 0 && <div style={{ color: C.muted, fontSize: 12, fontStyle: "italic" }}>Aucun employé sur cette boutique.</div>}
         {membres.map(m => (edition === m.id ? (
           /* FICHE EN COURS DE MODIFICATION — elle remplace la ligne, pour
@@ -418,6 +484,11 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
             )}
 
             {/* LE RÔLE ET LES ACCÈS, MODIFIABLES ICI AUSSI. */}
+            {estAdmin(m.email) ? (
+              <div style={{ fontSize: 11, color: C.muted, background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10, lineHeight: 1.45 }}>
+                <b style={{ color: C.text }}>Administrateur de Gollam.</b> Son accès est complet et ne se règle pas au détail : c'est tout ou rien. Pour le lui retirer, utilise le cadenas sur sa ligne.
+              </div>
+            ) : (<>
             <div style={{ fontSize: 11, color: C.muted, fontWeight: 600, marginTop: 4 }}>Rôle et accès</div>
             <div style={{ display: "flex", gap: 6 }} aria-label="Rôle de l'employé">
               {[{ id: "vendeur", label: "Vendeur" }, { id: "gerant", label: "Gérant" }].map(r => (
@@ -457,6 +528,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
                 ))}
               </div>
             )}
+            </>)}
 
             <div style={{ display: "flex", gap: 8 }}>
               <button onClick={() => enregistrerEdition(m)} disabled={enCours}

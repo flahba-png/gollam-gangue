@@ -76,6 +76,21 @@ export const CATEGORIES_PERMS = [
 
 export const TOUTES_PERMS = CATEGORIES_PERMS.flatMap(c => c.perms.map(p => p.id));
 
+/* L'ADMINISTRATEUR DE GOLLAM : TOUT, SANS EXCEPTION — 1er janvier 2027.
+
+   À la différence du gérant, il a AUSSI le journal et la vue
+   d'ensemble. C'est « tous les accès » au sens littéral, décidé par
+   Amadou : son email, là où un patron accepte de l'ajouter, voit tout.
+
+   CET OBJET EST LA SOURCE DE VÉRITÉ. Le verrou côté base (migration 77)
+   doit poser exactement ces mêmes clés — un test compare les deux, pour
+   qu'une clé ajoutée ici un jour ne soit pas oubliée là-bas.
+
+   Ça reste des PERMISSIONS, pas la propriété : voir et faire comme
+   employé, mais jamais supprimer la boutique ni l'équipe du patron.
+   `estOwner` ne tient qu'au vrai propriétaire (voir App.jsx). */
+export const PERMS_TOUT = Object.fromEntries(TOUTES_PERMS.map(k => [k, true]));
+
 // Tout activé (gérant)
 /* LE GÉRANT A TOUT — SAUF LE JOURNAL.
 
