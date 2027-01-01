@@ -157,9 +157,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
       const ok = confirm(
         `Cette adresse est celle de l'administrateur de Gollam.\n\n` +
         `Il rejoint une boutique avec un accès complet : ventes, stock, ` +
-        `caisse, prix d'achat, bénéfices et journal.\n\n` +
-        `Tu restes le propriétaire, et tu peux retirer cet accès à tout ` +
-        `moment depuis cet écran.\n\nL'ajouter à ton équipe ?`
+        `caisse, prix d'achat, bénéfices et journal.`
       );
       if (!ok) { onStatut("Ajout annulé."); return; }
       roleFinal = "gerant"; permsFinal = PERMS_TOUT;
@@ -300,7 +298,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
      revoir ». C'est le geste du patron : il élève Amadou au complet. Le
      verrou base fera pareil, mais on l'écrit ici pour l'effet immédiat. */
   const donnerTousLesAcces = async (m) => {
-    if (!confirm(`Autoriser l'accès complet pour ${m.nom}, administrateur de Gollam ?\n\nCela comprend les ventes, le stock, la caisse, les prix d'achat, les bénéfices et le journal.\n\nTu restes le propriétaire, et tu peux retirer cet accès à tout moment.`)) return;
+    if (!confirm(`Autoriser l'accès complet pour ${m.nom}, administrateur de Gollam ?\n\nCela comprend les ventes, le stock, la caisse, les prix d'achat, les bénéfices et le journal.`)) return;
     setEnCours(true);
     const champs = { role: "gerant", permissions: { ...PERMS_TOUT } };
     const { error } = await supabase.from("membres").update(champs).eq("id", m.id);
@@ -439,7 +437,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
               {m.nom}, administrateur de Gollam : accès à confirmer
             </div>
             <div style={{ fontSize: 11, color: C.muted, marginBottom: 8, lineHeight: 1.45 }}>
-              Il fait partie de ton équipe. Tu peux autoriser son accès complet (ventes, stock, caisse, prix d'achat, bénéfices, journal) ou le retirer. C'est toi qui décides, et tu peux changer d'avis à tout moment.
+              Il fait partie de ton équipe. Tu peux autoriser son accès complet ou le retirer.
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button onClick={() => donnerTousLesAcces(m)} disabled={enCours}
