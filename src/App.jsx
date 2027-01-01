@@ -13,6 +13,7 @@ import { C, fmt, todayISO, heure, envoyerWhatsApp, appliquerTheme, themeActuel, 
 import { Icone, Pastille } from "./icones";
 import { t, setLangue, langueActuelle } from "./i18n";
 import { permsDe } from "./permissions";
+import { accesAdminSuspendu as calcAccesAdminSuspendu } from "./adminAcces";
 import { useBloquerFond, DEFILEMENT_CONTENU } from "./defilement";
 import { useRetour, usePileOnglets } from "./retour";
 // Eager : écrans du démarrage / fréquents
@@ -2082,6 +2083,14 @@ export default function App() {
   const monMembre = mesMembres.find(x => x.boutique_id === boutiqueActive?.id);
   const perms = permsDe({ estOwner, role: monRole, permissions: monMembre?.permissions });
 
+  /* TOUT OU RIEN POUR L'ADMIN, MÊME SUR L'EXISTANT — 1er janvier 2027.
+     Si mon email (l'administrateur de Gollam) est membre d'une boutique
+     qui n'est pas la mienne mais n'y a PAS tous les accès, l'accès est
+     SUSPENDU : le patron doit me donner tout, ou me retirer. Pas d'accès
+     partiel pour l'admin. Ça ne fait que RESTREINDRE mon propre écran —
+     ça n'accorde jamais rien sans l'accord du patron. */
+  const accesAdminSuspendu = calcAccesAdminSuspendu({ estAdmin, estOwner, vueGlobale, monMembre });
+
   /* QUI PEUT RASSEMBLER LES BOUTIQUES. Le propriétaire toujours — son
      accès tient à son rôle, pour qu'une case décochée par mégarde ne
      puisse pas lui fermer sa propre vue d'ensemble. Les autres, à qui
@@ -2579,6 +2588,16 @@ export default function App() {
       )}
 
       <div key={onglet} className="tab-content app-content" style={{ paddingTop: 12, paddingBottom: "calc(70px + var(--marge-bas))" }}>
+       {accesAdminSuspendu ? (
+         <div style={{ padding: "24px 16px" }}>
+           <div style={{ background: C.surface, border: `1px solid ${C.yellow}`, borderRadius: 12, padding: 18, textAlign: "center" }}>
+             <div style={{ fontSize: 15, fontWeight: "bold", color: C.text, marginBottom: 8 }}>Accès en attente</div>
+             <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>
+               Ton email est administrateur : ici, c'est <b>tout ou rien</b>. Le propriétaire de cette boutique doit te donner <b>tous les accès</b> (écran Équipe, bouton sur ta fiche), ou te retirer. En attendant, l'accès est suspendu.
+             </div>
+           </div>
+         </div>
+       ) : (
        <Suspense fallback={<div style={{ padding: "0 12px" }}><Squelette lignes={3} /></div>}>
         {/* Tout premier chargement : on montre la forme des cartes à venir.
             Seulement sur les écrans alimentés par la base — la saisie, elle,
@@ -2750,6 +2769,7 @@ export default function App() {
         {onglet === "admin" && estAdmin && <Admin onStatut={setStatut} />}
         </>}
        </Suspense>
+       )}
       </div>
 
       {/* CORRECTION D'UNE VENTE — par-dessus tout le reste, parce qu'on ne

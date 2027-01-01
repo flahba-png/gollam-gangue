@@ -1,6 +1,6 @@
 /* La logique « tout ou rien » pour l'email admin — 1er janvier 2027. */
 import { describe, it, expect, vi } from "vitest";
-import { aTousLesAcces, emailsAdminParmi } from "../adminAcces";
+import { aTousLesAcces, emailsAdminParmi, accesAdminSuspendu } from "../adminAcces";
 import { PERMS_TOUT } from "../permissions";
 
 describe("aTousLesAcces", () => {
@@ -34,5 +34,23 @@ describe("emailsAdminParmi", () => {
   it("erreur réseau → liste vide, pas de plantage", async () => {
     expect(await emailsAdminParmi(faux({ data: null, error: { message: "x" } }), ["a@x.ci"])).toEqual([]);
     expect(await emailsAdminParmi({ rpc: () => Promise.reject(new Error("boom")) }, ["a@x.ci"])).toEqual([]);
+  });
+});
+
+describe("accesAdminSuspendu", () => {
+  const plein = { role: "gerant", permissions: Object.fromEntries(
+    ["stock_modifier","prix_achat_voir","credit_accorder","vente_modifier","documents_emettre","clients_modifier","journal_voir","boutiques_toutes_voir","benefice_voir","caisse_voir"].map((k) => [k, true])) };
+  const partiel = { role: "vendeur", permissions: null };
+  it("suspend l'admin membre d'une boutique d'autrui sans tout", () => {
+    expect(accesAdminSuspendu({ estAdmin: true, estOwner: false, vueGlobale: false, monMembre: partiel })).toBe(true);
+  });
+  it("ne suspend pas si l'admin a déjà tout", () => {
+    expect(accesAdminSuspendu({ estAdmin: true, estOwner: false, vueGlobale: false, monMembre: plein })).toBe(false);
+  });
+  it("ne suspend jamais le propriétaire, ni en vue globale, ni un non-admin, ni sans fiche", () => {
+    expect(accesAdminSuspendu({ estAdmin: true, estOwner: true, vueGlobale: false, monMembre: partiel })).toBe(false);
+    expect(accesAdminSuspendu({ estAdmin: true, estOwner: false, vueGlobale: true, monMembre: partiel })).toBe(false);
+    expect(accesAdminSuspendu({ estAdmin: false, estOwner: false, vueGlobale: false, monMembre: partiel })).toBe(false);
+    expect(accesAdminSuspendu({ estAdmin: true, estOwner: false, vueGlobale: false, monMembre: null })).toBe(false);
   });
 });

@@ -26,6 +26,13 @@ export const aTousLesAcces = ({ role, permissions } = {}) => {
   return TOUTES_PERMS.every((k) => eff[k] === true);
 };
 
+/* TOUT OU RIEN, MÊME SUR L'EXISTANT. L'accès de l'admin est SUSPENDU
+   tant qu'il n'a pas tout, dans une boutique qui n'est pas la sienne.
+   Ne fait que restreindre son propre écran — n'accorde jamais rien. */
+export const accesAdminSuspendu = ({ estAdmin, estOwner, vueGlobale, monMembre } = {}) =>
+  !!estAdmin && !estOwner && !vueGlobale && !!monMembre
+  && !aTousLesAcces({ role: monMembre.role, permissions: monMembre.permissions });
+
 /* Parmi une liste d'emails, lesquels sont ceux d'un administrateur ?
 
    On ne demande QUE pour des emails qu'on a déjà sous les yeux (ceux de
