@@ -72,7 +72,7 @@ describe("ajouter l'email admin", () => {
     await user.click(screen.getByText("Ajouter l'employé"));
     await waitFor(() => expect(table.some((l) => l.email === ADMIN)).toBe(true));
     expect(aTout(table.find((l) => l.email === ADMIN))).toBe(true);
-    expect(dit()).toMatch(/TOUS les accès/);
+    expect(dit()).toMatch(/accès complet/);
   });
 
   it("refusé → rien ne passe", async () => {
@@ -100,14 +100,14 @@ describe("fiche admin déjà en place", () => {
     table = [{ id: "m1", boutique_id: "b1", email: ADMIN, nom: "Amadou", role: "vendeur", user_id: "u9", actif: true }];
     afficher();
     await waitFor(() => expect(screen.getByText(/administrateur de Gollam/i)).toBeTruthy());
-    expect(screen.getByText("Donner tous les accès")).toBeTruthy();
+    expect(screen.getByText("Autoriser l'accès")).toBeTruthy();
   });
 
   it("« Donner tous les accès » élève la fiche", async () => {
     table = [{ id: "m1", boutique_id: "b1", email: ADMIN, nom: "Amadou", role: "vendeur", user_id: "u9", actif: true }];
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const { user } = afficher();
-    await user.click(await screen.findByText("Donner tous les accès"));
+    await user.click(await screen.findByText("Autoriser l'accès"));
     await waitFor(() => expect(aTout(ligne("m1"))).toBe(true));
   });
 
@@ -116,7 +116,7 @@ describe("fiche admin déjà en place", () => {
     table = [{ id: "m1", boutique_id: "b1", email: ADMIN, nom: "Amadou", role: "gerant", permissions: plein, user_id: "u9", actif: true }];
     afficher();
     await pause();
-    expect(screen.queryByText("Donner tous les accès")).toBeNull();
+    expect(screen.queryByText("Autoriser l'accès")).toBeNull();
   });
 });
 
@@ -126,7 +126,7 @@ describe("modifier une fiche admin", () => {
       permissions: Object.fromEntries(TOUTES_PERMS.map((k) => [k, true])), user_id: "u9", actif: true }];
     const { user } = afficher();
     await user.click(await screen.findByLabelText(/Modifier la fiche de Amadou/));
-    expect(screen.getByText(/ne se règle pas au détail/i)).toBeTruthy();
+    expect(screen.getByText(/Il a un accès complet à cette boutique/i)).toBeTruthy();
     expect(screen.queryByLabelText("Rôle de l'employé")).toBeNull();
   });
 });

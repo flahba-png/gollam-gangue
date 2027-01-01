@@ -2591,9 +2591,9 @@ export default function App() {
        {accesAdminSuspendu ? (
          <div style={{ padding: "24px 16px" }}>
            <div style={{ background: C.surface, border: `1px solid ${C.yellow}`, borderRadius: 12, padding: 18, textAlign: "center" }}>
-             <div style={{ fontSize: 15, fontWeight: "bold", color: C.text, marginBottom: 8 }}>Accès en attente</div>
+             <div style={{ fontSize: 15, fontWeight: "bold", color: C.text, marginBottom: 8 }}>En attente de confirmation</div>
              <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>
-               Ton email est administrateur : ici, c'est <b>tout ou rien</b>. Le propriétaire de cette boutique doit te donner <b>tous les accès</b> (écran Équipe, bouton sur ta fiche), ou te retirer. En attendant, l'accès est suspendu.
+               Le propriétaire de cette boutique n'a pas encore confirmé ton accès. Il peut le faire depuis l'écran <b>Équipe</b>, avec le bouton « Autoriser l'accès ».
              </div>
            </div>
          </div>

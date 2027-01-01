@@ -155,10 +155,11 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
     const estMailAdmin = (await emailsAdminParmi(supabase, [mail])).length > 0;
     if (estMailAdmin) {
       const ok = confirm(
-        `${mail} est l'administrateur de Gollam.\n\n` +
-        `L'ajouter lui donne TOUS les accès à cette boutique : bénéfices, ` +
-        `prix d'achat, caisse, journal, toute l'équipe. Il ne peut pas être ` +
-        `ajouté avec moins.\n\nTu pourras le retirer quand tu veux. Accepter ?`
+        `Cette adresse est celle de l'administrateur de Gollam.\n\n` +
+        `Il rejoint une boutique avec un accès complet : ventes, stock, ` +
+        `caisse, prix d'achat, bénéfices et journal.\n\n` +
+        `Tu restes le propriétaire, et tu peux retirer cet accès à tout ` +
+        `moment depuis cet écran.\n\nL'ajouter à ton équipe ?`
       );
       if (!ok) { onStatut("Ajout annulé."); return; }
       roleFinal = "gerant"; permsFinal = PERMS_TOUT;
@@ -178,7 +179,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
     if (error) { onStatut(msgErreur(error)); return; }
     setEmail(""); setNom(""); setTel(""); setRole("vendeur"); setPerms({ ...PERMS_VENDEUR }); setAccesOuvert(false);
     onStatut(estMailAdmin
-      ? `✅ ${nom.trim()} ajouté avec TOUS les accès.`
+      ? `✅ ${nom.trim()} ajouté à ton équipe, avec un accès complet.`
       : `✅ ${nom.trim()} ajouté. Il doit créer un compte employé avec cet email pour accéder.`);
     charger();
   };
@@ -299,14 +300,14 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
      revoir ». C'est le geste du patron : il élève Amadou au complet. Le
      verrou base fera pareil, mais on l'écrit ici pour l'effet immédiat. */
   const donnerTousLesAcces = async (m) => {
-    if (!confirm(`Donner TOUS les accès à ${m.nom} (administrateur de Gollam) ?\n\nIl verra tout dans cette boutique. Tu pourras le retirer quand tu veux.`)) return;
+    if (!confirm(`Autoriser l'accès complet pour ${m.nom}, administrateur de Gollam ?\n\nCela comprend les ventes, le stock, la caisse, les prix d'achat, les bénéfices et le journal.\n\nTu restes le propriétaire, et tu peux retirer cet accès à tout moment.`)) return;
     setEnCours(true);
     const champs = { role: "gerant", permissions: { ...PERMS_TOUT } };
     const { error } = await supabase.from("membres").update(champs).eq("id", m.id);
     setEnCours(false);
     if (error) { onStatut(`❌ Rien n'a changé pour ${m.nom} (${error.message}).`); return; }
     await surEntrepots(m, (q) => q.update(champs));
-    onStatut(`✅ ${m.nom} a maintenant tous les accès.`);
+    onStatut(`✅ ${m.nom} a maintenant un accès complet.`);
     charger();
   };
 
@@ -435,15 +436,15 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
         {membres.filter((m) => estAdmin(m.email) && m.actif !== false && !aTousLesAcces(m)).map((m) => (
           <div key={`admin-${m.id}`} style={{ border: `1px solid ${C.yellow}`, background: C.yellow + "14", borderRadius: 8, padding: 10, marginBottom: 10 }}>
             <div style={{ fontSize: 12, color: C.text, fontWeight: 600, marginBottom: 6 }}>
-              ⚠️ {m.nom} est l'administrateur de Gollam.
+              {m.nom}, administrateur de Gollam : accès à confirmer
             </div>
             <div style={{ fontSize: 11, color: C.muted, marginBottom: 8, lineHeight: 1.45 }}>
-              Son accès doit être complet, ou retiré. À toi de choisir.
+              Il fait partie de ton équipe. Tu peux autoriser son accès complet (ventes, stock, caisse, prix d'achat, bénéfices, journal) ou le retirer. C'est toi qui décides, et tu peux changer d'avis à tout moment.
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button onClick={() => donnerTousLesAcces(m)} disabled={enCours}
                 style={{ flex: 1, minHeight: 40, background: C.green, color: "#fff", border: "none", borderRadius: 8, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-                Donner tous les accès
+                Autoriser l'accès
               </button>
               <button onClick={() => basculerActif(m)} disabled={enCours}
                 style={{ flex: 1, minHeight: 40, background: C.surface2, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 12, cursor: "pointer" }}>
@@ -486,7 +487,7 @@ export default function Equipe({ boutiqueActive, proprietaireId, historique, bou
             {/* LE RÔLE ET LES ACCÈS, MODIFIABLES ICI AUSSI. */}
             {estAdmin(m.email) ? (
               <div style={{ fontSize: 11, color: C.muted, background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10, lineHeight: 1.45 }}>
-                <b style={{ color: C.text }}>Administrateur de Gollam.</b> Son accès est complet et ne se règle pas au détail : c'est tout ou rien. Pour le lui retirer, utilise le cadenas sur sa ligne.
+                <b style={{ color: C.text }}>Administrateur de Gollam.</b> Il a un accès complet à cette boutique. Tu peux le retirer à tout moment avec le cadenas sur sa ligne.
               </div>
             ) : (<>
             <div style={{ fontSize: 11, color: C.muted, fontWeight: 600, marginTop: 4 }}>Rôle et accès</div>
